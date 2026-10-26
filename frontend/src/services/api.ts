@@ -53,6 +53,17 @@ export interface ServerSummary {
   last_status: string | null
 }
 
+export interface ServerDetail extends ServerSummary {
+  node_name: string
+  current_players: number | null
+  max_players: number | null
+  remote_status: string | null
+  process_info: Record<string, unknown> | null
+  disk_usage: number | null
+  remote_error_code: string | null
+  remote_error_message: string | null
+}
+
 export async function listNodes(): Promise<NodeSummary[]> {
   const response = await api.get<NodeSummary[]>('/nodes')
   return response.data
@@ -84,6 +95,16 @@ export async function syncNode(nodeId: number): Promise<ServerSummary[]> {
 
 export async function listServers(): Promise<ServerSummary[]> {
   const response = await api.get<ServerSummary[]>('/servers')
+  return response.data
+}
+
+export async function getServer(serverId: number): Promise<ServerDetail> {
+  const response = await api.get<ServerDetail>(`/servers/${serverId}`)
+  return response.data
+}
+
+export async function runServerAction(serverId: number, action: 'start' | 'stop' | 'restart' | 'save'): Promise<{ success: boolean; action: string; message: string; server: ServerDetail }> {
+  const response = await api.post<{ success: boolean; action: string; message: string; server: ServerDetail }>(`/servers/${serverId}/${action}`)
   return response.data
 }
 

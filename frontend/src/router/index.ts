@@ -4,6 +4,7 @@ import LoginView from '../views/LoginView.vue'
 import DashboardView from '../views/DashboardView.vue'
 import NodesView from '../views/NodesView.vue'
 import ServersView from '../views/ServersView.vue'
+import ServerDetailView from '../views/ServerDetailView.vue'
 import { getCurrentUser } from '../services/api'
 
 const router = createRouter({
@@ -14,6 +15,7 @@ const router = createRouter({
     { path: '/dashboard', component: DashboardView, meta: { requiresAuth: true } },
     { path: '/nodes', component: NodesView, meta: { requiresAuth: true } },
     { path: '/servers', component: ServersView, meta: { requiresAuth: true } },
+    { path: '/servers/:id', component: ServerDetailView, meta: { requiresAuth: true } },
   ],
 })
 

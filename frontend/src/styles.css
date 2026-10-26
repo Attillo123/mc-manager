@@ -66,6 +66,8 @@ button { cursor: pointer; }
 .data-table td { color: #cbd4dd; font-size: 13px; }
 .data-table tr:last-child td { border-bottom: 0; }
 .data-table .server-name { color: #edf3f6; font-weight: 650; }
+.table-link { color: inherit; text-decoration: none; }
+.table-link:hover { color: #91d6a5; }
 .id-cell { color: #8592a0 !important; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px !important; }
 .server-status { color: #d2b37c; }
 .server-status.running { color: #91d6a5; }
@@ -80,6 +82,22 @@ button { cursor: pointer; }
 .login-form input:focus { border-color: #91d6a5; }
 .stage-note { margin: 22px 0 0; color: #687584; font-size: 12px; }
 .form-error { margin: 0; color: #f19a9a; font-size: 13px; }
+.detail-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.detail-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 30px; }
+.detail-card { min-height: 116px; padding: 19px; border: 1px solid #29333e; border-radius: 7px; background: #171d24; }
+.detail-card dt { color: #8895a4; font-size: 12px; }
+.detail-card dd { margin: 11px 0 0; color: #edf3f6; font-size: 22px; font-weight: 700; }
+.detail-section { margin-top: 18px; padding: 20px; border: 1px solid #29333e; border-radius: 7px; background: #171d24; }
+.detail-section h3 { margin: 0 0 14px; color: #edf3f6; font-size: 15px; }
+.detail-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 30px; color: #9aa6b4; font-size: 13px; }
+.detail-meta strong { color: #dce4eb; font-weight: 550; word-break: break-all; }
+.action-bar { display: flex; gap: 9px; flex-wrap: wrap; }
+.action-bar .secondary-button { padding: 9px 13px; }
+.action-bar .danger-button { color: #ffd5d5; background: #4a292d; }
+.remote-warning { margin-top: 20px; padding: 12px 14px; border: 1px solid #6a5835; border-radius: 5px; color: #e4c98e; background: #29241a; font-size: 13px; }
+.status-pill { display: inline-flex; align-items: center; padding: 5px 9px; border-radius: 4px; color: #e4c98e; background: #342d1d; font-size: 13px; }
+.status-pill.running { color: #a9e5b9; background: #1c3425; }
+@media (max-width: 900px) { .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
   .sidebar { width: 72px; padding-inline: 8px; }
   .brand { padding-inline: 8px; font-size: 0; }
@@ -93,4 +111,5 @@ button { cursor: pointer; }
   .node-layout { grid-template-columns: 1fr; }
   .node-card { align-items: flex-start; flex-direction: column; }
   .node-edit-form { grid-template-columns: 1fr; }
+  .detail-grid, .detail-meta { grid-template-columns: 1fr; }
 }

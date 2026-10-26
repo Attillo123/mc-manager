@@ -36,6 +36,27 @@ class RemoteInstance:
     reported_version: str | None
 
 
+@dataclass(slots=True)
+class RemoteInstanceDetail:
+    daemon_id: str
+    instance_id: str
+    name: str
+    instance_type: str | None
+    status: str
+    reported_version: str | None
+    current_players: int | None
+    max_players: int | None
+    process_info: dict[str, Any] | None
+    disk_usage: int | None
+
+
+@dataclass(slots=True)
+class OperationResult:
+    success: bool
+    message: str
+    data: Any = None
+
+
 class McsmClient:
     """Client for the MCSManager 10.19 panel API."""
 
@@ -132,3 +153,52 @@ class McsmClient:
     async def test_connection(self) -> ConnectionResult:
         daemons = await self.list_daemons()
         return ConnectionResult(success=True, message="MCSManager 连接成功", daemon_count=len(daemons))
+
+    async def get_instance_detail(self, daemon_id: str, instance_id: str) -> RemoteInstanceDetail:
+        data = await self._request(
+            "GET",
+            "/api/instance",
+            {"daemonId": daemon_id, "uuid": instance_id},
+        )
+        if not isinstance(data, dict):
+            raise McsmApiError("实例详情响应格式不正确", code="REMOTE_INVALID_RESPONSE")
+        config = data.get("config") if isinstance(data.get("config"), dict) else {}
+        info = data.get("info") if isinstance(data.get("info"), dict) else {}
+        process_info = data.get("processInfo") if isinstance(data.get("processInfo"), dict) else None
+        status = data.get("status", "unknown")
+        return RemoteInstanceDetail(
+            daemon_id=daemon_id,
+            instance_id=str(data.get("instanceUuid") or instance_id),
+            name=str(config.get("nickname") or instance_id),
+            instance_type=str(config.get("type")) if config.get("type") is not None else None,
+            status=str(status),
+            reported_version=str(info.get("version")) if info.get("version") else None,
+            current_players=self._as_int(info.get("currentPlayers")),
+            max_players=self._as_int(info.get("maxPlayers")),
+            process_info=process_info,
+            disk_usage=self._as_int(data.get("space")),
+        )
+
+    async def lifecycle_action(self, daemon_id: str, instance_id: str, action: str) -> OperationResult:
+        paths = {"start": "/api/protected_instance/open", "stop": "/api/protected_instance/stop", "restart": "/api/protected_instance/restart"}
+        if action not in paths:
+            raise ValueError(f"不支持的实例操作: {action}")
+        data = await self._request("GET", paths[action], {"daemonId": daemon_id, "uuid": instance_id})
+        return OperationResult(success=True, message={"start": "启动请求已发送", "stop": "停止请求已发送", "restart": "重启请求已发送"}[action], data=data)
+
+    async def send_command(self, daemon_id: str, instance_id: str, command: str) -> OperationResult:
+        data = await self._request(
+            "GET",
+            "/api/protected_instance/command",
+            {"daemonId": daemon_id, "uuid": instance_id, "command": command},
+        )
+        return OperationResult(success=True, message="命令已发送", data=data)
+
+    @staticmethod
+    def _as_int(value: Any) -> int | None:
+        if isinstance(value, bool) or value is None:
+            return None
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None

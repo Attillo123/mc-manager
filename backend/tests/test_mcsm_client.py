@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from typing import Self
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
 from app.services.mcsm_client import McsmClient
 
@@ -65,3 +66,70 @@ async def test_lists_instances_and_maps_version(monkeypatch: pytest.MonkeyPatch)
     assert result[0].reported_version == "26.3"
     assert FakeAsyncClient.requests[1][1] == "https://panel.test/api/service/remote_service_instances"
     assert FakeAsyncClient.requests[1][2] == {"apikey": "test-key", "daemonId": "daemon-1", "page": 1, "page_size": 50}
+
+
+@pytest.mark.asyncio
+async def test_gets_instance_detail_and_maps_players(monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeAsyncClient.responses = deque(
+        [
+            {
+                "status": 200,
+                "data": {
+                    "instanceUuid": "server-1",
+                    "status": 3,
+                    "space": 1048576,
+                    "config": {"nickname": "Survival", "type": "minecraft-java"},
+                    "info": {"version": "26.3", "currentPlayers": 2, "maxPlayers": 20},
+                    "processInfo": {"cpu": 4},
+                },
+            }
+        ]
+    )
+    FakeAsyncClient.requests = []
+    monkeypatch.setattr("app.services.mcsm_client.httpx.AsyncClient", FakeAsyncClient)
+
+    result = await McsmClient("https://panel.test", "test-key").get_instance_detail("daemon-1", "server-1")
+
+    assert result.status == "3"
+    assert result.reported_version == "26.3"
+    assert result.current_players == 2
+    assert result.max_players == 20
+    assert result.disk_usage == 1048576
+    assert FakeAsyncClient.requests[0][1] == "https://panel.test/api/instance"
+    assert FakeAsyncClient.requests[0][2] == {"apikey": "test-key", "daemonId": "daemon-1", "uuid": "server-1"}
+
+
+@pytest.mark.asyncio
+async def test_lifecycle_and_save_use_documented_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeAsyncClient.responses = deque(
+        [
+            {"status": 200, "data": {"taskId": "task-1"}},
+            {"status": 200, "data": True},
+        ]
+    )
+    FakeAsyncClient.requests = []
+    monkeypatch.setattr("app.services.mcsm_client.httpx.AsyncClient", FakeAsyncClient)
+    client = McsmClient("https://panel.test", "test-key")
+
+    await client.lifecycle_action("daemon-1", "server-1", "restart")
+    await client.send_command("daemon-1", "server-1", "save-all")
+
+    assert FakeAsyncClient.requests[0][1] == "https://panel.test/api/protected_instance/restart"
+    assert FakeAsyncClient.requests[0][2] == {"apikey": "test-key", "daemonId": "daemon-1", "uuid": "server-1"}
+    assert FakeAsyncClient.requests[1][1] == "https://panel.test/api/protected_instance/command"
+    assert FakeAsyncClient.requests[1][2]["command"] == "save-all"
+
+
+@pytest.mark.asyncio
+async def test_viewer_is_rejected_before_lifecycle_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api.dependencies import get_current_user
+    from app.main import app
+    from app.models.user import User
+
+    app.dependency_overrides[get_current_user] = lambda: User(username="viewer", password_hash="", role="viewer", is_active=True)
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/api/v1/servers/1/start")
+        assert response.status_code == 403
+    finally:
+        app.dependency_overrides.clear()

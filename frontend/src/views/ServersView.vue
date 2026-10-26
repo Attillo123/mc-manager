@@ -41,7 +41,7 @@ onMounted(async () => {
         <thead><tr><th>服务器</th><th>版本</th><th>状态</th><th>实例 ID</th><th>Daemon ID</th></tr></thead>
         <tbody>
           <tr v-for="server in servers" :key="server.id">
-            <td class="server-name">{{ server.name }}</td>
+            <td class="server-name"><RouterLink class="table-link" :to="`/servers/${server.id}`">{{ server.name }}</RouterLink></td>
             <td>{{ server.reported_version || '未识别' }}</td>
             <td><span :class="['server-status', { running: server.last_status === '3' }]">{{ statusLabel[server.last_status || ''] || server.last_status || '未知' }}</span></td>
             <td class="id-cell">{{ server.remote_instance_id }}</td>
