@@ -1,0 +1,46 @@
+<script setup lang="ts">
+import { useRouter } from 'vue-router'
+
+import { logout } from '../services/api'
+
+defineProps<{ title: string }>()
+
+const router = useRouter()
+
+async function handleLogout(): Promise<void> {
+  try {
+    await logout()
+  } finally {
+    await router.push('/login')
+  }
+}
+</script>
+
+<template>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">MC Manager</div>
+      <nav class="navigation" aria-label="主导航">
+        <RouterLink class="navigation-link" active-class="active" to="/dashboard">仪表盘</RouterLink>
+        <RouterLink class="navigation-link" active-class="active" to="/servers">服务器</RouterLink>
+        <a class="navigation-link" href="#">玩家</a>
+        <a class="navigation-link" href="#">管理工具</a>
+        <a class="navigation-link" href="#">物品图鉴</a>
+        <RouterLink class="navigation-link" active-class="active" to="/nodes">节点设置</RouterLink>
+      </nav>
+      <div class="sidebar-footer">阶段 0 · 项目初始化</div>
+    </aside>
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">服务器管理面板</p>
+          <h1>{{ title }}</h1>
+        </div>
+        <button class="secondary-button" type="button" @click="handleLogout">退出登录</button>
+      </header>
+      <section class="page-content">
+        <slot />
+      </section>
+    </main>
+  </div>
+</template>
