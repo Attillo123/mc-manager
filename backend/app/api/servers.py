@@ -50,14 +50,17 @@ def merge_remote(server: ServerInstance, node: McsmNode, remote: RemoteInstanceD
     server.instance_type = remote.instance_type
     server.reported_version = remote.reported_version
     server.last_status = remote.status
-    return ServerDetail(
-        **local_detail(server, node).model_dump(),
+    # local_detail already includes optional live fields, so merge before
+    # construction instead of passing the same keyword twice.
+    fields = local_detail(server, node).model_dump()
+    fields.update(
         current_players=remote.current_players,
         max_players=remote.max_players,
         remote_status=remote.status,
         process_info=remote.process_info,
         disk_usage=remote.disk_usage,
     )
+    return ServerDetail.model_validate(fields)
 
 
 async def read_detail(server: ServerInstance, node: McsmNode, db: AsyncSession) -> ServerDetail:

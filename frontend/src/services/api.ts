@@ -114,3 +114,68 @@ export async function checkHealth(): Promise<{ status: string; database: string 
 }
 
 export default api
+
+export interface PlayerList {
+  server_id: number
+  players: { name: string }[]
+  online_count: number | null
+  max_players: number | null
+  refreshed: boolean
+  message: string | null
+}
+
+export interface ResourceEntry {
+  id: string
+  name_zh: string
+  name_en: string
+  max_level: number
+}
+
+export interface ToolOptions {
+  version: string | null
+  available: boolean
+  message: string | null
+  items: ResourceEntry[]
+  blocks: ResourceEntry[]
+  effects: ResourceEntry[]
+  structures: ResourceEntry[]
+  biomes: ResourceEntry[]
+  pois: ResourceEntry[]
+}
+
+export interface ToolResult {
+  success: boolean
+  command: string
+  message: string
+  output: string | null
+}
+
+export type ToolName = 'give' | 'effect' | 'teleport' | 'fill' | 'locate'
+export type PlayerAction = 'kick' | 'ban' | 'pardon' | 'message'
+
+export async function getPlayers(serverId: number): Promise<PlayerList> {
+  return (await api.get<PlayerList>(`/servers/${serverId}/players`, { timeout: 30_000 })).data
+}
+
+export async function getToolOptions(serverId: number): Promise<ToolOptions> {
+  return (await api.get<ToolOptions>(`/servers/${serverId}/tools/options`, { timeout: 20_000 })).data
+}
+
+export async function runPlayerAction(serverId: number, player: string, action: PlayerAction, message?: string): Promise<ToolResult> {
+  return (await api.post<ToolResult>(`/servers/${serverId}/players/${encodeURIComponent(player)}/${action}`, action === 'message' ? { message } : undefined, { timeout: 35_000 })).data
+}
+
+export async function runTool(serverId: number, tool: ToolName, payload: Record<string, unknown>): Promise<ToolResult> {
+  return (await api.post<ToolResult>(`/servers/${serverId}/tools/${tool}`, payload, { timeout: 60_000 })).data
+}
+
+export function apiErrorMessage(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const detail = error.response?.data?.detail
+    if (typeof detail === 'string') return detail
+    if (Array.isArray(detail)) return detail.map(item => `${item.loc?.slice(1).join('.') || '参数'}：${item.msg}`).join('；')
+    if (detail && typeof detail.message === 'string') return detail.message
+    if (error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK') return '请求超时或连接中断；操作可能已发送，请核对服务器状态后再试。'
+  }
+  return error instanceof Error ? error.message : '请求失败，请稍后重试。'
+}

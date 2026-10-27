@@ -141,7 +141,7 @@ class McsmClient:
                             instance_id=str(item["instanceUuid"]),
                             name=str(config.get("nickname") or item["instanceUuid"]),
                             status=str(item.get("status", "unknown")),
-                            reported_version=str(info.get("version")) if info.get("version") else None,
+                            reported_version=self._as_version(info.get("version")),
                         )
                     )
                 max_page = int(data.get("maxPage") or page)
@@ -172,7 +172,7 @@ class McsmClient:
             name=str(config.get("nickname") or instance_id),
             instance_type=str(config.get("type")) if config.get("type") is not None else None,
             status=str(status),
-            reported_version=str(info.get("version")) if info.get("version") else None,
+            reported_version=self._as_version(info.get("version")),
             current_players=self._as_int(info.get("currentPlayers")),
             max_players=self._as_int(info.get("maxPlayers")),
             process_info=process_info,
@@ -192,7 +192,25 @@ class McsmClient:
             "/api/protected_instance/command",
             {"daemonId": daemon_id, "uuid": instance_id, "command": command},
         )
+        if data is not True:
+            raise McsmApiError("MCSManager 未确认命令发送成功", code="REMOTE_COMMAND_REJECTED")
         return OperationResult(success=True, message="命令已发送", data=data)
+
+    async def get_output_log(self, daemon_id: str, instance_id: str, size: str = "64KB") -> str:
+        data = await self._request(
+            "GET",
+            "/api/protected_instance/outputlog",
+            {"daemonId": daemon_id, "uuid": instance_id, "size": size},
+        )
+        if not isinstance(data, str):
+            raise McsmApiError("实例输出日志响应格式不正确", code="REMOTE_INVALID_RESPONSE")
+        return data
+
+    @staticmethod
+    def _as_version(value: Any) -> str | None:
+        # The documented info.version is a string and may be empty when
+        # Minecraft Ping is unavailable. Never substitute the Panel version.
+        return value.strip() or None if isinstance(value, str) else None
 
     @staticmethod
     def _as_int(value: Any) -> int | None:

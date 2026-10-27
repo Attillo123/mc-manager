@@ -7,7 +7,9 @@ from sqlalchemy import select
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.nodes import router as nodes_router
+from app.api.players import router as players_router
 from app.api.servers import router as servers_router
+from app.api.tools import router as tools_router
 from app.api.users import router as users_router
 from app.core.config import get_settings
 from app.core.database import SessionFactory, close_database
@@ -39,6 +41,8 @@ app.add_middleware(
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(nodes_router, prefix="/api/v1")
 app.include_router(servers_router, prefix="/api/v1")
+app.include_router(tools_router, prefix="/api/v1")
+app.include_router(players_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 

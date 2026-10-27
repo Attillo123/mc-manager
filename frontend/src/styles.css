@@ -97,6 +97,22 @@ button { cursor: pointer; }
 .remote-warning { margin-top: 20px; padding: 12px 14px; border: 1px solid #6a5835; border-radius: 5px; color: #e4c98e; background: #29241a; font-size: 13px; }
 .status-pill { display: inline-flex; align-items: center; padding: 5px 9px; border-radius: 4px; color: #e4c98e; background: #342d1d; font-size: 13px; }
 .status-pill.running { color: #a9e5b9; background: #1c3425; }
+.management-toolbar { display: flex; align-items: end; gap: 14px; margin: 24px 0; flex-wrap: wrap; }
+.server-picker { display: grid; gap: 8px; flex: 1; max-width: 480px; font-size: 13px; color: #b7c1cc; }
+.server-picker select, .form-panel select { width: 100%; padding: 10px 11px; border: 1px solid #35404c; border-radius: 5px; color: #eef3f6; background: #11161b; font: inherit; min-width: 0; }
+.management-form { margin-top: 22px; max-width: 740px; }
+.form-fields { padding: 0; margin: 0; border: 0; min-width: 0; display: grid; gap: 15px; }
+.tool-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
+.tool-tabs .selected { color: #a9e5b9; background: #1c3425; box-shadow: inset 0 0 0 1px #486050; }
+.coordinate-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.player-list { list-style: none; padding: 0; margin: 0; }
+.player-list li { display: flex; align-items: center; justify-content: space-between; gap: 15px; flex-wrap: wrap; padding: 13px 0; border-bottom: 1px solid #29333e; }
+.player-list li:last-child { border-bottom: 0; }
+.command-output { display: block; padding: 12px; border-radius: 4px; background: #101419; color: #a9e5b9; overflow-wrap: anywhere; white-space: pre-wrap; }
+.detail-notice { margin-top: 18px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+input:disabled, select:disabled { opacity: .6; }
+select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #91d6a5; outline-offset: 2px; }
 @media (max-width: 900px) { .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
   .sidebar { width: 72px; padding-inline: 8px; }

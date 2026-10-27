@@ -5,7 +5,7 @@ from typing import Self
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.services.mcsm_client import McsmClient
+from app.services.mcsm_client import McsmApiError, McsmClient
 
 
 class FakeAsyncClient:
@@ -133,3 +133,42 @@ async def test_viewer_is_rejected_before_lifecycle_request(monkeypatch: pytest.M
         assert response.status_code == 403
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_outputlog_uses_documented_path_and_returns_string(monkeypatch: pytest.MonkeyPatch):
+    FakeAsyncClient.responses = deque([{"status": 200, "data": "console output"}])
+    FakeAsyncClient.requests = []
+    monkeypatch.setattr("app.services.mcsm_client.httpx.AsyncClient", FakeAsyncClient)
+    result = await McsmClient("https://panel.test/prefix", "test-key").get_output_log("daemon", "instance")
+    assert result == "console output"
+    assert FakeAsyncClient.requests[0][1] == "https://panel.test/prefix/api/protected_instance/outputlog"
+    assert FakeAsyncClient.requests[0][2] == {"apikey": "test-key", "daemonId": "daemon", "uuid": "instance", "size": "64KB"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("data", [False, None, {}, 1])
+async def test_command_requires_explicit_remote_ack(monkeypatch: pytest.MonkeyPatch, data):
+    FakeAsyncClient.responses = deque([{"status": 200, "data": data}])
+    FakeAsyncClient.requests = []
+    monkeypatch.setattr("app.services.mcsm_client.httpx.AsyncClient", FakeAsyncClient)
+    with pytest.raises(McsmApiError, match="未确认命令发送成功") as error:
+        await McsmClient("https://panel.test", "test-key").send_command("daemon", "instance", "list")
+    assert error.value.code == "REMOTE_COMMAND_REJECTED"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value,expected", [(" 26.3 ", "26.3"), ("", None), ("   ", None), (None, None), ({"name": "26.3"}, None), (False, None)])
+async def test_version_normalization_matches_in_list_and_detail(monkeypatch, value, expected):
+    info = {"version": value}
+    instance = {"instanceUuid": "server-1", "status": 3, "config": {"nickname": "Survival"}, "info": info}
+    FakeAsyncClient.responses = deque([
+        {"status": 200, "data": [{"uuid": "daemon-1", "available": True}]},
+        {"status": 200, "data": {"data": [instance], "maxPage": 1}},
+        {"status": 200, "data": instance},
+    ])
+    FakeAsyncClient.requests = []
+    monkeypatch.setattr("app.services.mcsm_client.httpx.AsyncClient", FakeAsyncClient)
+    client = McsmClient("https://panel.test", "test-key")
+    assert (await client.list_instances())[0].reported_version == expected
+    assert (await client.get_instance_detail("daemon-1", "server-1")).reported_version == expected

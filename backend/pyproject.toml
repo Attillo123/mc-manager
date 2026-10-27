@@ -31,5 +31,8 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["data/minecraft/*/*.json"]
+
 [tool.ruff.lint]
 ignore = ["B008"]

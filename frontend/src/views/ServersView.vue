@@ -42,7 +42,7 @@ onMounted(async () => {
         <tbody>
           <tr v-for="server in servers" :key="server.id">
             <td class="server-name"><RouterLink class="table-link" :to="`/servers/${server.id}`">{{ server.name }}</RouterLink></td>
-            <td>{{ server.reported_version || '未识别' }}</td>
+            <td :title="server.reported_version ? undefined : 'MCSManager 尚未上报 Minecraft 版本，请打开实例查看排查说明。'">{{ server.reported_version || '未识别' }}</td>
             <td><span :class="['server-status', { running: server.last_status === '3' }]">{{ statusLabel[server.last_status || ''] || server.last_status || '未知' }}</span></td>
             <td class="id-cell">{{ server.remote_instance_id }}</td>
             <td class="id-cell">{{ server.remote_daemon_id }}</td>

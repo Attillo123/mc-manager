@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { logout } from '../services/api'
 
 defineProps<{ title: string }>()
 
 const router = useRouter()
+const route = useRoute()
+const serverQuery = computed(() => {
+  const id = route.query.server || route.params.id
+  return typeof id === 'string' ? { server: id } : {}
+})
 
 async function handleLogout(): Promise<void> {
   try {
@@ -23,12 +29,12 @@ async function handleLogout(): Promise<void> {
       <nav class="navigation" aria-label="主导航">
         <RouterLink class="navigation-link" active-class="active" to="/dashboard">仪表盘</RouterLink>
         <RouterLink class="navigation-link" active-class="active" to="/servers">服务器</RouterLink>
-        <a class="navigation-link" href="#">玩家</a>
-        <a class="navigation-link" href="#">管理工具</a>
+        <RouterLink class="navigation-link" active-class="active" :to="{ path: '/players', query: serverQuery }">玩家</RouterLink>
+        <RouterLink class="navigation-link" active-class="active" :to="{ path: '/tools', query: serverQuery }">管理工具</RouterLink>
         <a class="navigation-link" href="#">物品图鉴</a>
         <RouterLink class="navigation-link" active-class="active" to="/nodes">节点设置</RouterLink>
       </nav>
-      <div class="sidebar-footer">阶段 0 · 项目初始化</div>
+      <div class="sidebar-footer">MC Manager · Java Edition</div>
     </aside>
     <main class="main-content">
       <header class="topbar">

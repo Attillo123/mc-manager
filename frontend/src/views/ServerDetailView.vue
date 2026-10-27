@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import AppLayout from '../layouts/AppLayout.vue'
-import { getCurrentUser, getServer, runServerAction, type AuthUser, type ServerDetail } from '../services/api'
+import { apiErrorMessage, getCurrentUser, getServer, runServerAction, type AuthUser, type ServerDetail } from '../services/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -49,8 +49,8 @@ async function loadServer(): Promise<void> {
   errorMessage.value = ''
   try {
     server.value = await getServer(serverId)
-  } catch {
-    errorMessage.value = '无法读取服务器详情，请确认服务器仍存在且后端可用。'
+  } catch (error: unknown) {
+    errorMessage.value = `无法读取服务器详情：${apiErrorMessage(error)}`
   } finally {
     isLoading.value = false
   }
@@ -96,6 +96,8 @@ onMounted(async () => {
         <p class="muted">{{ server?.node_name || '正在读取节点信息' }}</p>
       </div>
       <div class="detail-toolbar">
+        <RouterLink class="secondary-button button-link" :to="{ path: '/players', query: { server: serverId } }">玩家管理</RouterLink>
+        <RouterLink class="secondary-button button-link" :to="{ path: '/tools', query: { server: serverId } }">管理工具</RouterLink>
         <RouterLink class="secondary-button button-link" to="/servers">返回列表</RouterLink>
         <button class="secondary-button" type="button" :disabled="isLoading" @click="loadServer">刷新状态</button>
       </div>
@@ -118,6 +120,10 @@ onMounted(async () => {
         <div class="detail-card"><dt>在线玩家</dt><dd>{{ formatPlayers(server.current_players, server.max_players) }}</dd></div>
         <div class="detail-card"><dt>磁盘占用</dt><dd>{{ formatBytes(server.disk_usage) }}</dd></div>
       </dl>
+
+      <p v-if="!server.reported_version && !server.remote_error_message" class="muted">
+        MCSManager 尚未返回 Minecraft 版本。请确认服务器已完成启动，并在 MCSManager 中检查实例的 Minecraft Ping 查询配置。Docker 部署时，查询地址和游戏端口须能从 Daemon 所在环境访问。
+      </p>
 
       <section class="detail-section">
         <h3>生命周期操作</h3>
