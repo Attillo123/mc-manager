@@ -28,6 +28,7 @@ from app.services.gamerule_service import (
     parse_rule_line,
 )
 from app.services.mcsm_client import McsmApiError, McsmClient
+from app.services.player_service import console_message
 from app.services.whitelist_service import parse_whitelist_line, whitelist_enabled
 
 # Synthetic definitions, deliberately not shipped as a real 26.3 catalog.
@@ -51,6 +52,47 @@ def test_rule_types_commands_and_output():
     for rule, value in [(boolean, 1), (integer, True), (integer, 1.5), (integer, -1), (decimal, float("nan")), (decimal, float("inf"))]:
         with pytest.raises(ValueError):
             build_rule_command(rule, value)
+
+
+@pytest.mark.parametrize("feedback,expected", [
+    ("Game rule freeze_damage is currently set to true", True),
+    ("Game rule freeze_damage is currently set to false", False),
+    ("Game rule minecraft:freeze_damage is currently set to true", True),
+    ("Game rule minecraft:freeze_damage is currently set to: false", False),
+    ("Gamerule freeze_damage is currently set to: true", True),
+    ("freeze_damage is currently set to: false", False),
+])
+def test_rule_query_feedback_formats(feedback, expected):
+    rule = RuleDefinition(name="minecraft:freeze_damage", type="bool", default=True)
+    line = console_message(f"[12:38:18] [Server thread/INFO]: System chat: {feedback}")
+    assert parse_rule_line(line, rule) is expected
+
+
+@pytest.mark.parametrize("feedback", [
+    "Game rule fire_damage is currently set to true",
+    "Game rule custom:freeze_damage is currently set to true",
+    "Game rule freeze_damage is now set to true",
+    "Game rule freeze_damage is currently set to 1",
+    "Game rule freeze_damage is currently set to True",
+    "Game rule freeze_damage is currently set to true trailing text",
+    "<Eve> Game rule freeze_damage is currently set to true",
+    "<Eve> System chat: Game rule freeze_damage is currently set to true",
+    "System chat: <Eve> Game rule freeze_damage is currently set to true",
+])
+def test_rule_query_feedback_rejects_other_rules_and_player_chat(feedback):
+    rule = RuleDefinition(name="minecraft:freeze_damage", type="bool", default=True)
+    line = console_message(f"[12:38:18] [Server thread/INFO]: {feedback}")
+    assert parse_rule_line(line, rule) is None
+
+
+def test_modern_rule_numeric_feedback():
+    integer = RuleDefinition.model_validate(RULES[1])
+    decimal = RuleDefinition.model_validate(RULES[2])
+    assert parse_rule_line("Game rule random_tick_speed is currently set to 0", integer) == 0
+    assert parse_rule_line("Game rule minecraft:random_tick_speed is currently set to 12", integer) == 12
+    assert parse_rule_line("Game rule random_tick_speed is currently set to -1", integer) is None
+    assert parse_rule_line("Game rule random_tick_speed is currently set to 1.5", integer) is None
+    assert parse_rule_line("Game rule test_float_rule is currently set to 1.5", decimal) == 1.5
 
 
 @pytest.mark.parametrize("definition", [
@@ -142,6 +184,7 @@ class FakeRemote:
         self.compress_error = None
         self.stale = False
         self.output = None
+        self.log_limit = None
 
     async def get_instance_detail(self, *_):
         if self.detail_error:
@@ -156,6 +199,8 @@ class FakeRemote:
         if not self.stale:
             line = self.output or ("There are 1 whitelisted player(s): Steve" if command == "whitelist list" else f"Gamerule {command.split()[1]} is currently set to: false")
             self.log += f"[12:00:00] [Server thread/INFO]: {line}\n"
+            if self.log_limit is not None:
+                self.log = self.log[-self.log_limit:]
 
     async def read_file(self, daemon, instance, path):
         if self.file_error:
@@ -234,6 +279,62 @@ async def test_rule_queries_and_version_is_checked_on_every_write(harness):
     result = await h.client.put("/api/v1/servers/1/gamerules/minecraft:keep_inventory", json={"value": True})
     assert result.status_code == 422
     assert len(h.remote.commands) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [True, False])
+async def test_rule_query_reads_26_3_system_chat(harness, tmp_path, value):
+    catalog_path = tmp_path / "26.3" / "gamerules.json"
+    catalog = json.loads(catalog_path.read_text())
+    catalog["rules"].append({"name": "minecraft:freeze_damage", "type": "bool", "default": True})
+    catalog_path.write_text(json.dumps(catalog))
+    harness.remote.output = f"System chat: Game rule freeze_damage is currently set to {str(value).lower()}"
+    result = await harness.client.get("/api/v1/servers/1/gamerules/minecraft:freeze_damage")
+    assert result.status_code == 200
+    assert result.json() == {"name": "minecraft:freeze_damage", "value": value, "refreshed": True, "message": None}
+    assert harness.remote.commands == ["gamerule minecraft:freeze_damage"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name,value", [("freeze_damage", True), ("freeze_damage", False), ("random_tick_speed", 0)])
+async def test_rule_query_returns_new_value_from_full_64kb_window(harness, tmp_path, name, value):
+    catalog_path = tmp_path / "26.3" / "gamerules.json"
+    catalog = json.loads(catalog_path.read_text())
+    catalog["rules"].append({"name": "minecraft:freeze_damage", "type": "bool", "default": True})
+    catalog_path.write_text(json.dumps(catalog))
+    old_value = "false" if value is True else "true" if value is False else "3"
+    old = f"[11:00:00] [Server thread/INFO]: System chat: Game rule {name} is currently set to {old_value}\n"
+    harness.remote.log = ("old history filling the output window\n" * 2000 + old)[-65536:]
+    harness.remote.log_limit = 65536
+    harness.remote.output = f"System chat: Game rule {name} is currently set to {str(value).lower()}"
+    result = await harness.client.get(f"/api/v1/servers/1/gamerules/minecraft:{name}")
+    assert len(harness.remote.log) == 65536
+    assert result.status_code == 200
+    assert result.json() == {"name": f"minecraft:{name}", "value": value, "refreshed": True, "message": None}
+    assert harness.remote.commands == [f"gamerule minecraft:{name}"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("output", [
+    "System chat: Game rule fire_damage is currently set to true",
+    "<Eve> Game rule keep_inventory is currently set to true",
+])
+async def test_rule_query_ignores_unrelated_modern_feedback(harness, output):
+    harness.remote.output = output
+    result = await harness.client.get("/api/v1/servers/1/gamerules/minecraft:keep_inventory")
+    assert result.status_code == 200
+    assert result.json()["value"] is None and result.json()["refreshed"] is False
+    assert len(harness.remote.commands) == 1
+
+
+@pytest.mark.asyncio
+async def test_rule_query_ignores_stale_26_3_system_chat(harness):
+    harness.remote.stale = True
+    harness.remote.log = "[12:38:18] [Server thread/INFO]: System chat: Game rule keep_inventory is currently set to true\n"
+    result = await harness.client.get("/api/v1/servers/1/gamerules/minecraft:keep_inventory")
+    assert result.status_code == 200
+    assert result.json()["value"] is None and result.json()["refreshed"] is False
+    assert len(harness.remote.commands) == 1
 
 
 @pytest.mark.asyncio

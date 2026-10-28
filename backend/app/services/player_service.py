@@ -30,22 +30,58 @@ def query_lock(client: McsmClient, daemon: str, instance: str) -> asyncio.Lock:
     return lock
 
 
+def _log_overlap(baseline: str, output: str) -> int:
+    """Longest baseline suffix matching the output prefix, in linear time."""
+    # Log byte limits may cut the first line in half, so whole-line matching
+    # cannot find the overlap even when almost all of a 64 KB window is shared.
+    prefix = [0] * len(output)
+    for index in range(1, len(output)):
+        size = prefix[index - 1]
+        while size and output[index] != output[size]:
+            size = prefix[size - 1]
+        if output[index] == output[size]:
+            size += 1
+        prefix[index] = size
+    size = 0
+    for char in baseline:
+        while size and (size == len(output) or char != output[size]):
+            size = prefix[size - 1]
+        if char == output[size]:
+            size += 1
+    return size
+
+
 def new_log_lines(baseline: str, output: str) -> list[str]:
-    if output == baseline:
+    if not output or output == baseline:
         return []
     if output.startswith(baseline):
-        suffix = output[len(baseline):]
-        lines = suffix.splitlines()
-        if baseline and not baseline.endswith(("\n", "\r")) and not suffix.startswith(("\n", "\r")):
-            return lines[1:]
-        return lines
-    old, new = baseline.splitlines(), output.splitlines()
-    # A rotated ring buffer can still share a suffix. With no overlap we cannot
-    # establish freshness, so fail closed rather than expose an old roster.
-    for size in range(min(len(old), len(new)), 0, -1):
-        if old[-size:] == new[:size]:
-            return new[size:]
-    return []
+        overlap = len(baseline)
+    else:
+        # A byte window can start inside a UTF-8 character; decoding then adds
+        # replacement characters at the head. Match the intact text after them.
+        intact_output = output.lstrip("\ufffd")
+        if not intact_output:
+            return []
+        overlap = _log_overlap(baseline, intact_output)
+        # A few shared characters (especially just a newline) do not establish
+        # continuity. Require at least one whole, nonempty existing line at
+        # the end of the baseline; without it, fail closed as before.
+        anchor = 0
+        for line in reversed(baseline.splitlines(keepends=True)):
+            anchor += len(line)
+            if line.rstrip("\r\n"):
+                break
+        else:
+            return []
+        if overlap < anchor:
+            return []
+        overlap += len(output) - len(intact_output)
+    suffix = output[overlap:]
+    lines = suffix.splitlines()
+    if baseline and not baseline.endswith(("\n", "\r")):
+        # Do not reinterpret the continuation of a pre-query partial line.
+        return lines[1:]
+    return lines
 
 
 def parse_player_lines(lines: list[str]) -> tuple[list[PlayerSummary], int, int] | None:

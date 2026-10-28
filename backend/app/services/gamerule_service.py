@@ -46,11 +46,11 @@ def build_rule_command(rule: RuleDefinition, value: bool | float) -> str:
 
 
 def parse_rule_line(line: str, rule: RuleDefinition) -> bool | int | float | None:
-    # Different Java releases use either bare or namespaced rule names in feedback.
+    # Java releases differ in the label, namespace and colon before the value.
     names = [rule.name]
     if rule.name.startswith("minecraft:"):
         names.append(rule.name.removeprefix("minecraft:"))
-    match = re.fullmatch(r"(?:Gamerule )?(?:" + "|".join(re.escape(n) for n in names) + r") is currently set to: (true|false|-?\d+(?:\.\d+)?)", line)
+    match = re.fullmatch(r"(?:Game rule |Gamerule )?(?:" + "|".join(re.escape(n) for n in names) + r") is currently set to:? (true|false|-?\d+(?:\.\d+)?)", line)
     if not match:
         return None
     raw = match[1]
