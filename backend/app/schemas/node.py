@@ -3,11 +3,18 @@ from datetime import datetime
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 
 
+def validate_panel_url(value: AnyHttpUrl | None) -> AnyHttpUrl | None:
+    if value and (value.username or value.password or value.query or value.fragment):
+        raise ValueError("Panel 地址不能包含账号密码、查询参数或片段；API Key 请填写在独立字段中")
+    return value
+
+
 class NodeCreate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     base_url: AnyHttpUrl
     api_key: str = Field(min_length=1, max_length=512)
     is_enabled: bool = True
+    _safe_url = field_validator("base_url")(validate_panel_url)
 
     @field_validator("api_key")
     @classmethod
@@ -23,6 +30,7 @@ class NodeUpdate(BaseModel):
     base_url: AnyHttpUrl | None = None
     api_key: str | None = Field(default=None, min_length=1, max_length=512)
     is_enabled: bool | None = None
+    _safe_url = field_validator("base_url")(validate_panel_url)
 
     @field_validator("api_key")
     @classmethod

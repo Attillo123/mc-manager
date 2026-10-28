@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.services.minecraft_commands import validate_resource_id
 
@@ -34,6 +34,20 @@ class ResourceEntry(BaseModel):
     icon: str | None = None
     since: str | None = None
     until: str | None = None
+
+    @field_validator("icon")
+    @classmethod
+    def safe_icon(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*\.png", value):
+            raise ValueError("图标必须是 icons 目录内的相对 PNG 路径")
+        return value
+
+    @field_validator("since", "until")
+    @classmethod
+    def release_bound(cls, value: str | None) -> str | None:
+        if value is not None and not VERSION_RE.fullmatch(value):
+            raise ValueError("资源版本边界必须是精确版本")
+        return value
 
 
 class ToolOptions(BaseModel):
@@ -64,7 +78,9 @@ def load_version_data(version: str | None) -> ToolOptions:
             ids = [entry.id for entry in entries]
             if len(set(ids)) != len(ids) or any(validate_resource_id(item) != item for item in ids):
                 raise ValueError("Invalid registry IDs")
-            content[category] = entries
+            def release(value: str) -> tuple[int, ...]:
+                return tuple(int(part) for part in value.split(".")) + (0,) * (3 - len(value.split(".")))
+            content[category] = [entry for entry in entries if (not entry.since or release(entry.since) <= release(version)) and (not entry.until or release(version) <= release(entry.until))]
         return ToolOptions(version=version, available=True, **content)
     except (OSError, ValueError, KeyError, TypeError):
         return ToolOptions(version=version, available=False, message=f"缺少或无法读取 {version} 版本数据，请导入对应版本注册表后刷新。")

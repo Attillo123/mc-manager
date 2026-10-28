@@ -10,6 +10,7 @@ import ToolsView from '../views/ToolsView.vue'
 import GamerulesView from '../views/GamerulesView.vue'
 import WhitelistView from '../views/WhitelistView.vue'
 import BackupsView from '../views/BackupsView.vue'
+import CatalogView from '../views/CatalogView.vue'
 import { getCurrentUser } from '../services/api'
 
 const router = createRouter({
@@ -26,6 +27,7 @@ const router = createRouter({
     { path: '/gamerules', component: GamerulesView, meta: { requiresAuth: true } },
     { path: '/whitelist', component: WhitelistView, meta: { requiresAuth: true } },
     { path: '/backups', component: BackupsView, meta: { requiresAuth: true } },
+    { path: '/catalog', component: CatalogView, meta: { requiresAuth: true } },
   ],
 })
 

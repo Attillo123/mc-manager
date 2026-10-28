@@ -3,7 +3,7 @@
 import argparse
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from app.services.minecraft_commands import validate_resource_id
@@ -67,7 +67,7 @@ def main() -> None:
         "command_profile": "java-1.20+",
         "source": args.source.strip(),
         "registries_sha256": hashlib.sha256(raw_bytes).hexdigest(),
-        "generated_at": datetime.now(UTC).isoformat(),
+        "generated_at": datetime.now(timezone.utc).isoformat(),  # noqa: UP017 - standalone importer supports Python 3.10
         "counts": {category: len(rows) for category, rows in converted.items()},
     }
     destination.mkdir(parents=True, exist_ok=True)

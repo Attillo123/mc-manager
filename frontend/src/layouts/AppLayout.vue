@@ -34,7 +34,7 @@ async function handleLogout(): Promise<void> {
         <RouterLink class="navigation-link" active-class="active" :to="{ path: '/gamerules', query: serverQuery }">世界规则</RouterLink>
         <RouterLink class="navigation-link" active-class="active" :to="{ path: '/whitelist', query: serverQuery }">白名单</RouterLink>
         <RouterLink class="navigation-link" active-class="active" :to="{ path: '/backups', query: serverQuery }">备份</RouterLink>
-        <a class="navigation-link" href="#">物品图鉴</a>
+        <RouterLink class="navigation-link" active-class="active" :to="{ path: '/catalog', query: serverQuery }">物品图鉴 / Buff</RouterLink>
         <RouterLink class="navigation-link" active-class="active" to="/nodes">节点设置</RouterLink>
       </nav>
       <div class="sidebar-footer">MC Manager · Java Edition</div>

@@ -1,6 +1,7 @@
 import axios from 'axios'
 
 function defaultApiBaseUrl(): string {
+  if (import.meta.env.PROD) return '/api/v1'
   if (typeof window === 'undefined') return 'http://127.0.0.1:8000/api/v1'
   return `${window.location.protocol}//${window.location.hostname}:8000/api/v1`
 }
@@ -129,6 +130,16 @@ export interface ResourceEntry {
   name_zh: string
   name_en: string
   max_level: number
+  aliases?: string[]
+  category?: string
+  max_stack_size?: number | null
+  icon?: string | null
+  since?: string | null
+  until?: string | null
+}
+
+export function resourceIconUrl(version: string, icon: string): string {
+  return `${api.defaults.baseURL}/catalog/${encodeURIComponent(version)}/icons/${icon.split('/').map(encodeURIComponent).join('/')}`
 }
 
 export interface ToolOptions {
@@ -171,10 +182,13 @@ export async function runTool(serverId: number, tool: ToolName, payload: Record<
 
 export function apiErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
+    const body = error.response?.data
+    if (body?.code === 'INTERNAL_ERROR' && body.request_id) return `${body.message}（请求编号：${body.request_id}）`
     const detail = error.response?.data?.detail
     if (typeof detail === 'string') return detail
     if (Array.isArray(detail)) return detail.map(item => `${item.loc?.slice(1).join('.') || '参数'}：${item.msg}`).join('；')
     if (detail && typeof detail.message === 'string') return detail.message
+    if (typeof error.response?.data?.message === 'string') return error.response.data.message
     if (error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK') return '请求超时或连接中断；操作可能已发送，请核对服务器状态后再试。'
   }
   return error instanceof Error ? error.message : '请求失败，请稍后重试。'

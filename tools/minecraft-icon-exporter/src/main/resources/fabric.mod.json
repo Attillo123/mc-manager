@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "mc_manager_icon_exporter",
+  "version": "0.1.0",
+  "name": "MC Manager Icon Exporter",
+  "description": "Export static inventory icons using the Minecraft 26.3 client renderer.",
+  "environment": "client",
+  "license": "MIT",
+  "entrypoints": {
+    "client": ["local.mcmanager.icons.IconExporter"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabric-command-api-v2": "*",
+    "fabric-lifecycle-events-v1": "*"
+  }
+}

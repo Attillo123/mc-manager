@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppLayout from '../layouts/AppLayout.vue'
 import ServerPicker from '../components/ServerPicker.vue'
@@ -9,7 +9,7 @@ import { apiErrorMessage, getPlayers, getToolOptions, runTool, type ResourceEntr
 const route = useRoute()
 const { servers, serverId, isAdmin, selectedServer, contextError, ready } = useServerContext()
 const tabs: { key: ToolName; label: string }[] = [{ key: 'give', label: '给予物品' }, { key: 'effect', label: 'Buff 效果' }, { key: 'teleport', label: '传送' }, { key: 'fill', label: '填充' }, { key: 'locate', label: '查询' }]
-const tool = ref<ToolName>('give')
+const tool = ref<ToolName>(route.query.tool === 'effect' ? 'effect' : 'give')
 const options = ref<ToolOptions | null>(null)
 const loading = ref(false)
 const sending = ref(false)
@@ -38,7 +38,7 @@ const resources = computed<ResourceEntry[]>(() => {
 })
 const filteredResources = computed(() => {
   const text = search.value.trim().toLowerCase()
-  return resources.value.filter(entry => `${entry.id} ${entry.name_zh} ${entry.name_en}`.toLowerCase().includes(text))
+  return resources.value.filter(entry => `${entry.id} ${entry.name_zh} ${entry.name_en} ${(entry.aliases || []).join(' ')}`.toLowerCase().includes(text))
 })
 const selectedResource = computed(() => resources.value.find(entry => entry.id === resourceId.value))
 const volume = computed(() => (Math.abs(Number(corners.x2) - Number(corners.x1)) + 1) * (Math.abs(Number(corners.y2) - Number(corners.y1)) + 1) * (Math.abs(Number(corners.z2) - Number(corners.z1)) + 1))
@@ -72,7 +72,10 @@ async function loadOptions() {
   loading.value = true
   try {
     const data = await getToolOptions(id)
-    if (ticket === generation) options.value = data
+    if (ticket === generation) {
+      options.value = data
+      await applyCatalogSelection()
+    }
   } catch (failure) {
     if (ticket === generation) error.value = apiErrorMessage(failure)
   } finally {
@@ -106,6 +109,20 @@ watch(serverId, (_, previous) => {
   void loadOptions()
 })
 watch([tool, queryType], () => { resourceId.value = ''; search.value = ''; result.value = null })
+
+async function applyCatalogSelection() {
+  const ticket = generation
+  const id = serverId.value
+  const identifier = route.query.resource
+  if (typeof identifier !== 'string' || String(serverId.value) !== route.query.server) return
+  const requestedTool = route.query.tool === 'effect' ? 'effect' : 'give'
+  tool.value = requestedTool
+  await nextTick()
+  if (ticket !== generation || id !== serverId.value || identifier !== route.query.resource) return
+  if (resources.value.some(entry => entry.id === identifier)) resourceId.value = identifier
+  else error.value = '图鉴中的资源不在当前服务器版本中，请重新选择。'
+}
+watch(() => [route.query.resource, route.query.tool], () => { if (options.value) void applyCatalogSelection() })
 
 function payload(): Record<string, unknown> {
   switch (tool.value) {

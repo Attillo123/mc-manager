@@ -1,29 +1,54 @@
+import json
 from functools import lru_cache
+from typing import Annotated, Literal
 
-from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from cryptography.fernet import Fernet
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     app_name: str = "MC Manager API"
-    app_env: str = "development"
+    app_env: Literal["development", "test", "production"] = "development"
     app_secret_key: str = "change-me-development-secret-key-32"
     app_encryption_key: str | None = None
     database_url: str = "sqlite+aiosqlite:///./data/mc_manager.db"
-    backend_cors_origins: list[str] = ["http://127.0.0.1:5173", "http://localhost:5173"]
+    backend_cors_origins: Annotated[list[str], NoDecode] = ["http://127.0.0.1:5173", "http://localhost:5173"]
+    session_cookie_secure: bool | None = None
     sql_echo: bool = False
-    access_token_expire_minutes: int = 480
+    access_token_expire_minutes: int = Field(default=480, ge=1, le=1440)
     initial_admin_username: str | None = None
     initial_admin_password: str | None = None
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True)
 
     @field_validator("backend_cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: str | list[str]) -> list[str]:
         if isinstance(value, str):
+            if value.strip().startswith("["):
+                return json.loads(value)
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @model_validator(mode="after")
+    def production_config(self) -> "Settings":
+        if self.app_encryption_key:
+            Fernet(self.app_encryption_key.encode("ascii"))
+        if self.app_env == "production":
+            if len(self.app_secret_key) < 32 or self.app_secret_key.startswith(("change-me", "replace-with")):
+                raise ValueError("生产环境 APP_SECRET_KEY 必须是至少 32 字符的随机密钥")
+            if not self.app_encryption_key:
+                raise ValueError("生产环境必须配置 APP_ENCRYPTION_KEY 并在升级时保留")
+            if self.session_cookie_secure is False:
+                raise ValueError("生产环境必须启用 Secure Cookie，并通过 HTTPS 访问")
+            if self.sql_echo or "*" in self.backend_cors_origins:
+                raise ValueError("生产环境不能启用 SQL_ECHO 或通配 CORS 来源")
+        return self
+
+    @property
+    def secure_cookie(self) -> bool:
+        return self.session_cookie_secure if self.session_cookie_secure is not None else self.app_env == "production"
 
 
 @lru_cache

@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.api.auth import router as auth_router
 from app.api.backups import router as backups_router
+from app.api.catalog import router as catalog_router
 from app.api.gamerules import router as gamerules_router
 from app.api.health import router as health_router
 from app.api.nodes import router as nodes_router
@@ -16,6 +17,7 @@ from app.api.users import router as users_router
 from app.api.whitelist import router as whitelist_router
 from app.core.config import get_settings
 from app.core.database import SessionFactory, close_database
+from app.core.http_errors import install_http_handling
 from app.core.security import hash_password
 from app.models.user import User
 from app.services.backup_service import close_backup_tasks
@@ -36,6 +38,7 @@ async def lifespan(_: FastAPI):
 
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+install_http_handling(app)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.backend_cors_origins,
@@ -51,6 +54,7 @@ app.include_router(players_router, prefix="/api/v1")
 app.include_router(gamerules_router, prefix="/api/v1")
 app.include_router(whitelist_router, prefix="/api/v1")
 app.include_router(backups_router, prefix="/api/v1")
+app.include_router(catalog_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 

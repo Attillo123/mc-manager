@@ -1,7 +1,13 @@
+import logging
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
+
+# Official MCSManager authentication uses a URL query parameter. httpx INFO and
+# httpcore DEBUG logs include that URL, so keep those libraries at WARNING.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 class McsmApiError(RuntimeError):

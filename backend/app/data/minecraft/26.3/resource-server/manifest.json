@@ -1,0 +1,15 @@
+{
+  "version": "26.3",
+  "command_profile": "java-1.20+",
+  "source": "Minecraft Java 26.3 官方 Vanilla 服务端数据生成器",
+  "registries_sha256": "51f62d56f8bd0e9134ee88dd9226b64e9e56cf6a32377540d44291bf47ecdac6",
+  "generated_at": "2026-10-28T05:04:42.672247+00:00",
+  "counts": {
+    "items": 1658,
+    "blocks": 1286,
+    "effects": 40,
+    "structures": 0,
+    "biomes": 0,
+    "pois": 21
+  }
+}

@@ -1,7 +1,9 @@
+import asyncio
 import os
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
+from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 from app.core.config import get_settings
@@ -14,23 +16,41 @@ if config.config_file_name is not None:
 
 settings = get_settings()
 database_url = os.getenv("DATABASE_URL", settings.database_url)
-sync_database_url = database_url.replace("+aiosqlite", "").replace("+asyncpg", "")
-config.set_main_option("sqlalchemy.url", sync_database_url)
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
-    context.configure(url=sync_database_url, target_metadata=target_metadata, literal_binds=True, dialect_opts={"paramstyle": "named"})
+    context.configure(url=database_url, target_metadata=target_metadata, literal_binds=True, dialect_opts={"paramstyle": "named"})
     with context.begin_transaction():
         context.run_migrations()
 
 
+def migrate(connection) -> None:
+    context.configure(connection=connection, target_metadata=target_metadata)
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+async def run_async_migrations() -> None:
+    connectable = async_engine_from_config(config.get_section(config.config_ini_section, {}), prefix="sqlalchemy.", poolclass=pool.NullPool)
+    try:
+        async with connectable.connect() as connection:
+            await connection.run_sync(migrate)
+    finally:
+        await connectable.dispose()
+
+
 def run_migrations_online() -> None:
+    if "+asyncpg" in database_url or "+aiosqlite" in database_url:
+        asyncio.run(run_async_migrations())
+        return
     connectable = engine_from_config(config.get_section(config.config_ini_section, {}), prefix="sqlalchemy.", poolclass=pool.NullPool)
-    with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
-        with context.begin_transaction():
-            context.run_migrations()
+    try:
+        with connectable.connect() as connection:
+            migrate(connection)
+    finally:
+        connectable.dispose()
 
 
 if context.is_offline_mode():

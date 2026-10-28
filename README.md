@@ -2,7 +2,9 @@
 
 项目开发严格按照 [开发阶段文档](./开发阶段文档.md) 进行。
 
-阶段 4 已新增“玩家”和“管理工具”入口。功能、接口、校验范围、版本数据导入及联调限制见 [阶段 4 使用说明](./docs/阶段4-玩家与管理工具.md)。仓库尚未包含真实 26.3 注册表；依赖物品/方块/效果/查询资源的工具需先导入对应版本数据。
+阶段 4 已新增“玩家”和“管理工具”入口。功能、接口、校验范围、版本数据导入及联调限制见 [阶段 4 使用说明](./docs/阶段4-玩家与管理工具.md)。当前工作区已导入用户的 26.3 注册表，物品/方块/效果可用，结构和群系仍待补充。
+
+阶段 6 已接通“物品图鉴 / Buff”页面，增加同版本客户端资源补充、错误脱敏与请求编号、生产配置检查、异步 PostgreSQL 迁移和 Docker Compose 发布配置。部署、升级、数据补充与验收限制见 [阶段 6 说明](./docs/阶段6-兼容性与发布.md)。现有注册表缺少名称和图标时先显示 ID 和占位图，不影响浏览与资源选择。
 
 阶段 5 已新增“世界规则”“白名单”“备份”。首次运行本阶段代码前，在 `backend` 执行 `python -m alembic upgrade head`，创建备份任务表。规则导入、停服 ZIP 备份、状态含义和联调步骤见 [阶段 5 使用说明](./docs/阶段5-世界规则白名单与备份.md)。世界规则需要精确版本的 `gamerules.json`；备份保存在远端实例根目录。
 
@@ -12,10 +14,13 @@
 
 ```powershell
 cd backend
+# 使用 Python 3.12 或更新版本
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e .
 Copy-Item .env.example .env
+New-Item -ItemType Directory -Force data
+python -m alembic upgrade head
 uvicorn app.main:app --reload
 ```
 

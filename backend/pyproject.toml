@@ -14,7 +14,7 @@ dependencies = [
   "fastapi>=0.115,<1",
   "httpx>=0.27,<1",
   "PyJWT>=2.9,<3",
-  "pydantic-settings>=2.6,<3",
+  "pydantic-settings>=2.9,<3",
   "pwdlib[argon2]>=0.2,<1",
   "cryptography>=43,<47",
   "sqlalchemy[asyncio]>=2.0,<3",
@@ -32,7 +32,7 @@ dev = [
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["data/minecraft/*/*.json"]
+app = ["data/minecraft/*/*.json", "data/minecraft/*/icons/**/*.png", "data/minecraft/*/icons/*.png"]
 
 [tool.ruff.lint]
 ignore = ["B008"]
