@@ -98,6 +98,9 @@ onMounted(async () => {
       <div class="detail-toolbar">
         <RouterLink class="secondary-button button-link" :to="{ path: '/players', query: { server: serverId } }">玩家管理</RouterLink>
         <RouterLink class="secondary-button button-link" :to="{ path: '/tools', query: { server: serverId } }">管理工具</RouterLink>
+        <RouterLink class="secondary-button button-link" :to="{ path: '/gamerules', query: { server: serverId } }">世界规则</RouterLink>
+        <RouterLink class="secondary-button button-link" :to="{ path: '/whitelist', query: { server: serverId } }">白名单</RouterLink>
+        <RouterLink class="secondary-button button-link" :to="{ path: '/backups', query: { server: serverId } }">备份</RouterLink>
         <RouterLink class="secondary-button button-link" to="/servers">返回列表</RouterLink>
         <button class="secondary-button" type="button" :disabled="isLoading" @click="loadServer">刷新状态</button>
       </div>

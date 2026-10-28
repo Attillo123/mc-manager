@@ -15,6 +15,12 @@ POLL_INTERVAL = 0.3
 _locks: WeakValueDictionary[tuple, asyncio.Lock] = WeakValueDictionary()
 
 
+def console_message(raw: str) -> str:
+    # Recent Java versions label console command feedback as system chat.
+    # Strip only this exact wrapper, never arbitrary player/chat prefixes.
+    return PREFIX_RE.sub("", ANSI_RE.sub("", raw), count=1).removeprefix("System chat: ")
+
+
 def query_lock(client: McsmClient, daemon: str, instance: str) -> asyncio.Lock:
     key = (client.base_url, daemon, instance)
     lock = _locks.get(key)
@@ -44,7 +50,7 @@ def new_log_lines(baseline: str, output: str) -> list[str]:
 
 def parse_player_lines(lines: list[str]) -> tuple[list[PlayerSummary], int, int] | None:
     for raw in reversed(lines):
-        line = PREFIX_RE.sub("", ANSI_RE.sub("", raw), count=1)
+        line = console_message(raw)
         match = PLAYER_LIST_RE.fullmatch(line)
         if not match:
             continue
@@ -80,7 +86,7 @@ async def query_locate(client: McsmClient, daemon: str, instance: str, command: 
                 while True:
                     output = await client.get_output_log(daemon, instance)
                     for raw in new_log_lines(baseline, output):
-                        line = PREFIX_RE.sub("", ANSI_RE.sub("", raw), count=1)
+                        line = console_message(raw)
                         if re.fullmatch(r"(?:The nearest .+ is at .+|Could not find .+)", line) and command.split()[-1] in line.split(" is at ")[0]:
                             return line[:1000]
                     await asyncio.sleep(POLL_INTERVAL)

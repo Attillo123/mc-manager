@@ -41,6 +41,14 @@ async function tab(label: string) {
 }
 
 describe('玩家页面', () => {
+  it('有效的零人名单显示无人在线，不显示发送失败', async () => {
+    vi.mocked(api.getPlayers).mockResolvedValue({ server_id: 1, players: [], online_count: 0, max_players: 20, refreshed: true, message: null })
+    await open(PlayersView, '/players?server=1')
+    expect(wrapper.text()).toContain('0 / 20')
+    expect(wrapper.text()).toContain('本次查询没有在线玩家')
+    expect(wrapper.find('[role=alert]').exists()).toBe(false)
+  })
+
   it('viewer 可以读名单，但没有操作表单', async () => {
     vi.mocked(api.getCurrentUser).mockResolvedValue({ id: 2, username: 'viewer', role: 'viewer', is_active: true })
     await open(PlayersView, '/players?server=1')
@@ -85,6 +93,17 @@ describe('玩家页面', () => {
 })
 
 describe('工具页面', () => {
+  it('在线玩家选项为空时正常提示 0 人并允许手动输入', async () => {
+    vi.mocked(api.getPlayers).mockResolvedValue({ server_id: 1, players: [], online_count: 0, max_players: 20, refreshed: true, message: null })
+    await open(ToolsView)
+    await wrapper.findAll('button').find(button => button.text() === '读取在线玩家选项')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('本次读取 0 名在线玩家；也可手动输入。')
+    expect(wrapper.findAll('datalist option')).toHaveLength(0)
+    expect(wrapper.find('input[list]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.text()).not.toContain('未确认命令发送成功')
+  })
+
   it('按需读取在线玩家选项，保留手动玩家输入', async () => {
     await open(ToolsView, '/tools?server=1')
     await wrapper.findAll('button').find(button => button.text() === '读取在线玩家选项')!.trigger('click')

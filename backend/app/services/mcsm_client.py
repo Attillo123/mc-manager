@@ -65,15 +65,15 @@ class McsmClient:
         self.api_key = api_key
         self.timeout = timeout
 
-    async def _request(self, method: str, path: str, params: dict[str, Any] | None = None) -> Any:
+    async def _request(self, method: str, path: str, params: dict[str, Any] | None = None, *, json: dict[str, Any] | None = None, timeout: float | None = None) -> Any:
         query = {"apikey": self.api_key, **(params or {})}
         headers = {
             "X-Requested-With": "XMLHttpRequest",
             "Content-Type": "application/json; charset=utf-8",
         }
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.request(method, f"{self.base_url}{path}", params=query, headers=headers)
+            async with httpx.AsyncClient(timeout=self.timeout if timeout is None else timeout) as client:
+                response = await client.request(method, f"{self.base_url}{path}", params=query, headers=headers, json=json)
         except httpx.TimeoutException as exc:
             raise McsmApiError("连接 MCSManager 超时", code="REMOTE_TIMEOUT") from exc
         except httpx.RequestError as exc:
@@ -192,7 +192,11 @@ class McsmClient:
             "/api/protected_instance/command",
             {"daemonId": daemon_id, "uuid": instance_id, "command": command},
         )
-        if data is not True:
+        # The API documentation shows true, but the official 10.19 Daemon
+        # acknowledges instance/command with { instanceUuid } after execPreset.
+        # Validate the exact instance and reject error-bearing/unknown objects.
+        instance_ack = isinstance(data, dict) and set(data) == {"instanceUuid"} and data["instanceUuid"] == instance_id
+        if data is not True and not instance_ack:
             raise McsmApiError("MCSManager 未确认命令发送成功", code="REMOTE_COMMAND_REJECTED")
         return OperationResult(success=True, message="命令已发送", data=data)
 
@@ -205,6 +209,40 @@ class McsmClient:
         if not isinstance(data, str):
             raise McsmApiError("实例输出日志响应格式不正确", code="REMOTE_INVALID_RESPONSE")
         return data
+
+    async def read_file(self, daemon_id: str, instance_id: str, target: str) -> str:
+        data = await self._request("PUT", "/api/files/", {"daemonId": daemon_id, "uuid": instance_id}, json={"target": target})
+        if not isinstance(data, str):
+            raise McsmApiError("文件内容响应格式不正确", code="REMOTE_INVALID_RESPONSE")
+        return data
+
+    async def file_status(self, daemon_id: str, instance_id: str) -> dict:
+        data = await self._request("GET", "/api/files/status", {"daemonId": daemon_id, "uuid": instance_id})
+        if not isinstance(data, dict) or type(data.get("instanceFileTask")) is not int or data["instanceFileTask"] < 0:
+            raise McsmApiError("文件任务状态响应格式不正确", code="REMOTE_INVALID_RESPONSE")
+        return data
+
+    async def list_root_directories(self, daemon_id: str, instance_id: str) -> list[str]:
+        names = []
+        # Bounded pagination. Never silently claim to list all directories on an excessive response.
+        for page in range(20):
+            data = await self._request("GET", "/api/files/list", {"daemonId": daemon_id, "uuid": instance_id, "target": "/", "page": page, "page_size": 100})
+            if not isinstance(data, dict) or not isinstance(data.get("items"), list) or type(data.get("total")) is not int:
+                raise McsmApiError("文件列表响应格式不正确", code="REMOTE_INVALID_RESPONSE")
+            for row in data["items"]:
+                if not isinstance(row, dict) or not isinstance(row.get("name"), str) or type(row.get("type")) is not int:
+                    raise McsmApiError("文件列表条目格式不正确", code="REMOTE_INVALID_RESPONSE")
+                if row["type"] == 0:
+                    names.append(row["name"])
+            if (page + 1) * 100 >= data["total"]:
+                return sorted(set(names))
+        raise McsmApiError("实例根目录条目过多，请在 MCSManager 中整理后重试", code="REMOTE_DIRECTORY_LIMIT")
+
+    async def compress_backup(self, daemon_id: str, instance_id: str, archive: str, directories: list[str]) -> None:
+        data = await self._request("POST", "/api/files/compress", {"daemonId": daemon_id, "uuid": instance_id}, json={"type": 1, "code": "utf-8", "source": archive, "targets": [f"/{name}" for name in directories]}, timeout=1800.0)
+        # Official 10.19 awaits fileManager.zip before acknowledging true.
+        if data is not True:
+            raise McsmApiError("MCSManager 未确认压缩完成", code="REMOTE_BACKUP_UNCONFIRMED")
 
     @staticmethod
     def _as_version(value: Any) -> str | None:

@@ -21,7 +21,7 @@ class FakeAsyncClient:
     async def __aexit__(self, *_: object) -> None:
         return None
 
-    async def request(self, method: str, url: str, *, params: dict, headers: dict) -> SimpleNamespace:
+    async def request(self, method: str, url: str, *, params: dict, headers: dict, json: dict | None = None) -> SimpleNamespace:
         self.requests.append((method, url, params, headers))
         assert params.get("apikey") == "test-key"
         response = self.responses.popleft()
@@ -147,7 +147,7 @@ async def test_outputlog_uses_documented_path_and_returns_string(monkeypatch: py
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("data", [False, None, {}, 1])
+@pytest.mark.parametrize("data", [False, None, {}, 1, {"instanceUuid": "other-instance"}, {"instanceUuid": "instance", "err": "command failed"}, {"instanceUuid": "instance", "success": False}])
 async def test_command_requires_explicit_remote_ack(monkeypatch: pytest.MonkeyPatch, data):
     FakeAsyncClient.responses = deque([{"status": 200, "data": data}])
     FakeAsyncClient.requests = []
@@ -155,6 +155,18 @@ async def test_command_requires_explicit_remote_ack(monkeypatch: pytest.MonkeyPa
     with pytest.raises(McsmApiError, match="未确认命令发送成功") as error:
         await McsmClient("https://panel.test", "test-key").send_command("daemon", "instance", "list")
     assert error.value.code == "REMOTE_COMMAND_REJECTED"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("data", [True, {"instanceUuid": "instance"}])
+async def test_command_accepts_documented_and_official_daemon_ack(monkeypatch, data):
+    FakeAsyncClient.responses = deque([{"status": 200, "data": data}])
+    FakeAsyncClient.requests = []
+    monkeypatch.setattr("app.services.mcsm_client.httpx.AsyncClient", FakeAsyncClient)
+    result = await McsmClient("https://panel.test", "test-key").send_command("daemon", "instance", "list")
+    assert result.success is True
+    assert result.data == data
+    assert len(FakeAsyncClient.requests) == 1
 
 
 @pytest.mark.asyncio

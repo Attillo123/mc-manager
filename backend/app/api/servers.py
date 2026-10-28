@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_current_user, require_admin
 from app.core.crypto import decrypt_secret
 from app.core.database import get_db
+from app.models.backup_job import BackupJob
 from app.models.mcsm_node import McsmNode
 from app.models.server_instance import ServerInstance
 from app.models.user import User
@@ -93,6 +94,8 @@ async def get_server_status(server_id: int, _: User = Depends(get_current_user),
 
 async def perform_action(server_id: int, action: str, db: AsyncSession) -> ServerOperationResult:
     server, node = await get_server_with_node(server_id, db)
+    if action in ("start", "restart") and await db.scalar(select(BackupJob.id).where(BackupJob.active_server_id == server_id)):
+        raise HTTPException(409, detail={"code": "BACKUP_BUSY", "message": "备份正在执行或结果待确认，请先在备份页刷新并核对任务。"})
     client = McsmClient(node.base_url, decrypt_secret(node.api_key_encrypted))
     try:
         if action == "save":

@@ -52,8 +52,8 @@ def main() -> None:
     if not VERSION_RE.fullmatch(args.version) or not args.source.strip():
         parser.error("需要受支持的精确版本号和非空来源说明")
     destination = DATA_ROOT / args.version
-    if destination.exists():
-        parser.error(f"目录已存在：{destination}；请先人工备份并移走后重新导入")
+    if destination.exists() and (not destination.is_dir() or any(path.name != "gamerules.json" for path in destination.iterdir())):
+        parser.error(f"目录已有注册表或其他文件：{destination}；请先人工备份并移走后重新导入")
     raw_bytes = args.registries.read_bytes()
     translations = {}
     if args.assets:
@@ -70,10 +70,12 @@ def main() -> None:
         "generated_at": datetime.now(UTC).isoformat(),
         "counts": {category: len(rows) for category, rows in converted.items()},
     }
-    destination.mkdir(parents=True)
+    destination.mkdir(parents=True, exist_ok=True)
     for category, rows in converted.items():
-        (destination / f"{category}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (destination / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        with (destination / f"{category}.json").open("x", encoding="utf-8") as output:
+            output.write(json.dumps(rows, ensure_ascii=False, indent=2) + "\n")
+    with (destination / "manifest.json").open("x", encoding="utf-8") as output:
+        output.write(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     print(f"已导入 {args.version} 到 {destination}。请确认来源版本；导入不会验证实际服务端命令兼容性。")
 
 

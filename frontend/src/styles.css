@@ -129,3 +129,12 @@ select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible
   .node-edit-form { grid-template-columns: 1fr; }
   .detail-grid, .detail-meta { grid-template-columns: 1fr; }
 }
+.checkbox-label, .form-panel .checkbox-label { display: flex; align-items: center; gap: 0.65rem; }
+.detail-section > label, .rule-editor label { display: grid; gap: 7px; max-width: 740px; margin-bottom: 14px; color: #b7c1cc; font-size: 13px; }
+.detail-section > label input, .detail-section > label select, .rule-editor input[type="number"] { min-width: 0; width: 100%; padding: 10px 11px; border: 1px solid #35404c; border-radius: 5px; color: #eef3f6; background: #11161b; font: inherit; }
+.rule-editor { display: grid; gap: 15px; justify-items: start; }
+.rule-editor .checkbox-label { display: flex; margin: 0; }
+.checkbox-label input[type="checkbox"] { width: auto; min-width: 1.1rem; accent-color: var(--primary, #37805a); }
+.backup-directories { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
+.backup-jobs { display: grid; gap: 1rem; padding: 0; list-style: none; }
+.backup-path { overflow-wrap: anywhere; font-family: monospace; }

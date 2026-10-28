@@ -7,6 +7,9 @@ import ServersView from '../views/ServersView.vue'
 import ServerDetailView from '../views/ServerDetailView.vue'
 import PlayersView from '../views/PlayersView.vue'
 import ToolsView from '../views/ToolsView.vue'
+import GamerulesView from '../views/GamerulesView.vue'
+import WhitelistView from '../views/WhitelistView.vue'
+import BackupsView from '../views/BackupsView.vue'
 import { getCurrentUser } from '../services/api'
 
 const router = createRouter({
@@ -20,6 +23,9 @@ const router = createRouter({
     { path: '/servers/:id', component: ServerDetailView, meta: { requiresAuth: true } },
     { path: '/players', component: PlayersView, meta: { requiresAuth: true } },
     { path: '/tools', component: ToolsView, meta: { requiresAuth: true } },
+    { path: '/gamerules', component: GamerulesView, meta: { requiresAuth: true } },
+    { path: '/whitelist', component: WhitelistView, meta: { requiresAuth: true } },
+    { path: '/backups', component: BackupsView, meta: { requiresAuth: true } },
   ],
 })
 

@@ -2,6 +2,7 @@ import json
 from collections import deque
 from types import SimpleNamespace
 
+import httpx
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -23,7 +24,7 @@ from app.schemas.stage4 import (
     MessageRequest,
     TeleportRequest,
 )
-from app.services.mcsm_client import McsmApiError
+from app.services.mcsm_client import McsmApiError, McsmClient
 from app.services.minecraft_commands import (
     build_effect_command,
     build_fill_command,
@@ -91,6 +92,16 @@ def test_player_parser_and_log_freshness():
     assert new_log_lines("old\nanchor", "anchor\nfresh") == ["fresh"]
     assert new_log_lines("old", "unrelated") == []
     assert new_log_lines("same", "same") == []
+
+
+@pytest.mark.parametrize("prefix", ["", "[15:09:50] [Server thread/INFO]: ", "[15:09:50 INFO]: "])
+def test_system_chat_player_feedback_and_spoof_rejection(prefix):
+    assert parse_player_lines([f"{prefix}System chat: There are 0 of a max of 20 players online: "]) == ([], 0, 20)
+    result = parse_player_lines([f"{prefix}System chat: There are 2 of a max of 20 players online: Steve, Alex"])
+    assert [player.name for player in result[0]] == ["Steve", "Alex"]
+    assert parse_player_lines([f"{prefix}<Eve> System chat: There are 0 of a max of 20 players online: "]) is None
+    assert parse_player_lines([f"{prefix}System chat: <Eve> There are 0 of a max of 20 players online: "]) is None
+    assert parse_player_lines([f"{prefix}System chat: There are 1 of a max of 20 players online: "]) is None
 
 
 class FakeRemote:
@@ -183,6 +194,49 @@ async def test_delayed_empty_roster_is_not_unavailable(harness):
     response = await harness.client.get("/api/v1/servers/1/players")
     assert response.json()["refreshed"] is True
     assert response.json()["online_count"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("names", [[], ["Steve", "Alex"]])
+async def test_real_adapter_ack_and_system_chat_roster(harness, monkeypatch, names):
+    # Exercise the real HTTP adapter and query service through the API, so an
+    # accepted UUID acknowledgment cannot regress back into an early 502.
+    original_client = httpx.AsyncClient
+    commands = []
+    log = "baseline\n"
+
+    def handler(request):
+        nonlocal log
+        assert request.url.params["apikey"] == "key"
+        if request.url.path == "/api/instance":
+            data = {"instanceUuid": "instance", "status": 3, "config": {}, "info": {"currentPlayers": len(names), "maxPlayers": 20}}
+        elif request.url.path == "/api/protected_instance/outputlog":
+            data = log
+        elif request.url.path == "/api/protected_instance/command":
+            commands.append(request.url.params["command"])
+            log += f"[15:09:50] [Server thread/INFO]: System chat: There are {len(names)} of a max of 20 players online: {', '.join(names)}\nlist\n"
+            data = {"instanceUuid": "instance"}
+        else:
+            pytest.fail(f"Unexpected remote endpoint: {request.url.path}")
+        return httpx.Response(200, json={"status": 200, "data": data})
+
+    monkeypatch.setattr("app.services.mcsm_client.httpx.AsyncClient", lambda **kw: original_client(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr("app.api.players.McsmClient", McsmClient)
+    response = await harness.client.get("/api/v1/servers/1/players")
+    assert response.status_code == 200
+    assert response.json()["refreshed"] is True
+    assert response.json()["players"] == [{"name": name} for name in names]
+    assert response.json()["online_count"] == len(names)
+    assert response.json()["max_players"] == 20
+    assert commands == ["list"]
+
+
+@pytest.mark.asyncio
+async def test_old_system_chat_empty_roster_is_still_not_fresh(harness):
+    harness.remote.logs = deque(["[15:09:50] [Server thread/INFO]: System chat: There are 0 of a max of 20 players online: \nlist\n"])
+    response = await harness.client.get("/api/v1/servers/1/players")
+    assert response.json()["refreshed"] is False
+    assert response.json()["message"]
 
 
 ACTIONS = [
