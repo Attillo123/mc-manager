@@ -1,0 +1,778 @@
+{
+  "version": "26.3",
+  "source": "26.3 Fabric 服务端，导出模组 0.2.0",
+  "source_sha256": "4b73848e96a37b336abb01b295f353c1315ae0eea6e24f2ce481563a0d509be0",
+  "generated_at": "2026-10-28T12:15:39.237374+00:00",
+  "rules": [
+    {
+      "name": "minecraft:advance_time",
+      "name_zh": "游戏内时间流逝",
+      "description": "控制游戏内时间是否流逝，即昼夜循环。关闭后时间停止，常用于固定白天或固定夜晚；不会自动将当前时间改成白天。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:advance_weather",
+      "name_zh": "天气更替",
+      "description": "控制天气是否自然更替。关闭后保持当前天气，常用于关闭天气变化、保持晴天；不会自动将当前天气改成晴天。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:allow_entering_nether_using_portals",
+      "name_zh": "允许进入下界",
+      "description": "控制玩家能否进入下界。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:block_drops",
+      "name_zh": "方块掉落",
+      "description": "控制方块是否掉落资源，包括经验球。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:block_explosion_drop_decay",
+      "name_zh": "在方块交互爆炸中，一些方块不会掉落战利品",
+      "description": "在与方块交互引起的爆炸中，部分被破坏方块的掉落物会被炸毁。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:command_block_output",
+      "name_zh": "广播命令方块输出",
+      "description": "控制命令方块执行命令的反馈是否向管理员广播。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:command_blocks_work",
+      "name_zh": "启用命令方块",
+      "description": "控制命令方块能否执行命令。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:drowning_damage",
+      "name_zh": "溺水伤害",
+      "description": "控制玩家是否受到溺水伤害。关闭可免疫溺水伤害。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:elytra_movement_check",
+      "name_zh": "启用鞘翅移动检测",
+      "description": "控制服务器是否执行鞘翅移动检测；开启表示启用检测。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:ender_pearls_vanish_on_death",
+      "name_zh": "掷出的末影珍珠在死亡时消失",
+      "description": "玩家投掷的末影珍珠是否在玩家死亡时消失。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:entity_drops",
+      "name_zh": "非生物实体掉落",
+      "description": "控制各种矿车（含内容物）、物品展示框、船等的物品掉落。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:fall_damage",
+      "name_zh": "摔落伤害",
+      "description": "控制玩家是否受到摔落伤害。关闭可免疫摔落伤害。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:fire_damage",
+      "name_zh": "火焰伤害",
+      "description": "控制玩家是否受到火焰伤害。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:fire_spread_radius_around_player",
+      "name_zh": "火焰蔓延半径",
+      "description": "玩家周围火可以蔓延的方块半径。",
+      "type": "int",
+      "default": 128,
+      "minimum": -1,
+      "maximum": 2147483647
+    },
+    {
+      "name": "minecraft:forgive_dead_players",
+      "name_zh": "宽恕死亡玩家",
+      "description": "愤怒的中立生物将在其目标玩家于附近死亡后息怒。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:freeze_damage",
+      "name_zh": "冰冻伤害",
+      "description": "控制玩家是否受到冰冻伤害。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:global_sound_events",
+      "name_zh": "全局声音事件",
+      "description": "特定游戏事件（如Boss生成）发生时，声音可在所有地方听见。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:immediate_respawn",
+      "name_zh": "立即重生",
+      "description": "控制玩家死亡后是否跳过死亡界面并立即重生。",
+      "type": "bool",
+      "default": false,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:keep_inventory",
+      "name_zh": "死亡后保留物品栏",
+      "description": "开启后，玩家死亡时保留物品栏和经验；常称为“死亡不掉落”“死亡不掉物品”或“死亡不掉经验”。关闭则按正常死亡规则掉落。",
+      "type": "bool",
+      "default": false,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:lava_source_conversion",
+      "name_zh": "允许流动熔岩转化为熔岩源",
+      "description": "相邻两面方块为熔岩源的流动熔岩会转化为熔岩源。",
+      "type": "bool",
+      "default": false,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:limited_crafting",
+      "name_zh": "合成需要配方",
+      "description": "若启用，玩家只能使用已解锁的配方合成。",
+      "type": "bool",
+      "default": false,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:locator_bar",
+      "name_zh": "启用玩家定位栏",
+      "description": "启用后，屏幕上会显示指示玩家方位的定位栏。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:log_admin_commands",
+      "name_zh": "通告管理员命令",
+      "description": "控制管理员命令的执行信息是否通告到服务器日志。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:max_block_modifications",
+      "name_zh": "命令修改方块数量限制",
+      "description": "单条命令（如fill和clone）最多能更改的方块数量。",
+      "type": "int",
+      "default": 32768,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    {
+      "name": "minecraft:max_command_forks",
+      "name_zh": "命令上下文数量限制",
+      "description": "“execute as”等命令可以使用的上下文数量最大值。",
+      "type": "int",
+      "default": 65536,
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    {
+      "name": "minecraft:max_command_sequence_length",
+      "name_zh": "命令连锁执行数量限制",
+      "description": "应用于命令方块链和函数。",
+      "type": "int",
+      "default": 65536,
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    {
+      "name": "minecraft:max_entity_cramming",
+      "name_zh": "实体挤压上限",
+      "description": "控制同一处实体的挤压上限，影响实体因过度拥挤而受到的挤压伤害。",
+      "type": "int",
+      "default": 24,
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    {
+      "name": "minecraft:max_snow_accumulation_height",
+      "name_zh": "积雪厚度",
+      "description": "降雪时，地面上的雪最多堆积到此处指定的层数。",
+      "type": "int",
+      "default": 1,
+      "minimum": 0,
+      "maximum": 8
+    },
+    {
+      "name": "minecraft:mob_drops",
+      "name_zh": "生物战利品掉落",
+      "description": "控制生物是否掉落资源，包括经验球。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:mob_explosion_drop_decay",
+      "name_zh": "在生物爆炸中，一些方块不会掉落战利品",
+      "description": "在生物引起的爆炸中，部分被破坏方块的掉落物会被炸毁。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:mob_griefing",
+      "name_zh": "允许破坏性生物行为",
+      "description": "控制生物对世界的破坏或其他交互，例如苦力怕炸毁方块、末影人搬运方块等。常用于“苦力怕防爆”，也会影响村民等生物的交互；不等同于关闭所有爆炸。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:natural_health_regeneration",
+      "name_zh": "生命值自然恢复",
+      "description": "控制玩家满足条件时是否自然恢复生命值，即自然回血；不影响所有其他治疗来源。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:player_movement_check",
+      "name_zh": "启用玩家移动检测",
+      "description": "控制服务器是否执行玩家移动检测；开启表示启用检测。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:players_nether_portal_creative_delay",
+      "name_zh": "创造模式下玩家在下界传送门中等待的时间",
+      "description": "创造模式下的玩家通过下界传送门前往其他维度前需要站在其中等待的时间（以刻为单位）。",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    {
+      "name": "minecraft:players_nether_portal_default_delay",
+      "name_zh": "非创造模式下玩家在下界传送门中等待的时间",
+      "description": "非创造模式下的玩家通过下界传送门前往其他维度前需要站在其中等待的时间（以刻为单位）。",
+      "type": "int",
+      "default": 80,
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    {
+      "name": "minecraft:players_sleeping_percentage",
+      "name_zh": "入睡占比",
+      "description": "跳过夜晚所需的入睡玩家占比。",
+      "type": "int",
+      "default": 100,
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    {
+      "name": "minecraft:projectiles_can_break_blocks",
+      "name_zh": "弹射物能否破坏方块",
+      "description": "控制弹射物能否破坏可被其破坏的方块。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:pvp",
+      "name_zh": "启用PvP",
+      "description": "控制玩家间能否互相伤害。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:raids",
+      "name_zh": "启用袭击",
+      "description": "控制是否启用袭击；开启表示允许袭击，关闭表示禁用袭击。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:random_tick_speed",
+      "name_zh": "随机刻速率",
+      "description": "控制每游戏刻的方块随机刻采样次数，影响作物生长等随机更新。常用于调整随机刻速度，不是服务器 TPS 或所有过程的全局加速。",
+      "type": "int",
+      "default": 3,
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    {
+      "name": "minecraft:reduced_debug_info",
+      "name_zh": "简化调试信息",
+      "description": "限制调试屏幕内容。",
+      "type": "bool",
+      "default": false,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:respawn_radius",
+      "name_zh": "重生点半径",
+      "description": "控制适合玩家生成的出生点周围区域大小。",
+      "type": "int",
+      "default": 10,
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    {
+      "name": "minecraft:send_command_feedback",
+      "name_zh": "发送命令反馈",
+      "description": "控制命令执行反馈是否显示。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:show_advancement_messages",
+      "name_zh": "进度通知",
+      "description": "控制玩家取得进度时是否在聊天中广播通知。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:show_death_messages",
+      "name_zh": "显示死亡消息",
+      "description": "控制是否在聊天中显示死亡消息。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:spawn_mobs",
+      "name_zh": "生成生物",
+      "description": "一些实体可能有其特定的规则。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:spawn_monsters",
+      "name_zh": "生成怪物",
+      "description": "控制怪物能否自然生成。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:spawn_patrols",
+      "name_zh": "生成灾厄巡逻队",
+      "description": "控制灾厄巡逻队是否生成。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:spawn_phantoms",
+      "name_zh": "生成幻翼",
+      "description": "控制是否生成幻翼，常用于关闭因长期不睡觉而出现的幻翼。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:spawn_wandering_traders",
+      "name_zh": "生成流浪商人",
+      "description": "控制流浪商人是否生成。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:spawn_wardens",
+      "name_zh": "生成监守者",
+      "description": "控制监守者是否生成。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:spawner_blocks_work",
+      "name_zh": "启用刷怪笼方块",
+      "description": "控制刷怪笼方块是否正常工作。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:spectators_generate_chunks",
+      "name_zh": "允许旁观者生成地形",
+      "description": "控制旁观模式玩家是否可以生成新的地形区块。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:spread_vines",
+      "name_zh": "藤蔓蔓延",
+      "description": "控制藤蔓方块能否随机向相邻的方块蔓延。不会影响其他藤蔓类方块（例如垂泪藤和缠怨藤等）。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:tnt_explodes",
+      "name_zh": "允许TNT被点燃并爆炸",
+      "description": "控制 TNT 是否可以被点燃并爆炸，常用于关闭 TNT 爆炸。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:tnt_explosion_drop_decay",
+      "name_zh": "在TNT爆炸中，一些方块不会掉落战利品",
+      "description": "在TNT引起的爆炸中，部分被破坏方块的掉落物会被炸毁。",
+      "type": "bool",
+      "default": false,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:universal_anger",
+      "name_zh": "无差别愤怒",
+      "description": "愤怒的中立生物将攻击附近的所有玩家，而不再限于激怒它们的玩家。禁用forgive_dead_players可达到最佳效果。",
+      "type": "bool",
+      "default": false,
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "name": "minecraft:water_source_conversion",
+      "name_zh": "允许流动水转化为水源",
+      "description": "相邻两面方块为水源的流动水会转化为水源。",
+      "type": "bool",
+      "default": true,
+      "minimum": null,
+      "maximum": null
+    }
+  ],
+  "localization": {
+    "version": "26.3",
+    "source": "与版本 manifest.enrichment 相同的官方 Java 26.3 简体中文语言文件；显示名称逐项映射；缺失说明由面板补充常用中文解释",
+    "zh_cn_sha256": "10da480179ef720771e27aebec6f33a6d4cec5063401310ceb82bb576a6b7af0",
+    "input_catalog_sha256": "4ecfb35a818210259753715e61aa5ad38a093334035dc685049b8e8ea8b08cd8",
+    "generated_at": "2026-10-28T12:22:13.260153+00:00",
+    "counts": {
+      "rules": 58,
+      "official_names": 58,
+      "official_descriptions": 30,
+      "panel_descriptions": 28
+    },
+    "translation_keys": {
+      "minecraft:advance_time": {
+        "name_key": "gamerule.doDaylightCycle",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:advance_weather": {
+        "name_key": "gamerule.doWeatherCycle",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:allow_entering_nether_using_portals": {
+        "name_key": "gamerule.allowEnteringNetherUsingPortals",
+        "description_key": "gamerule.allowEnteringNetherUsingPortals.description"
+      },
+      "minecraft:block_drops": {
+        "name_key": "gamerule.doTileDrops",
+        "description_key": "gamerule.doTileDrops.description"
+      },
+      "minecraft:block_explosion_drop_decay": {
+        "name_key": "gamerule.blockExplosionDropDecay",
+        "description_key": "gamerule.blockExplosionDropDecay.description"
+      },
+      "minecraft:command_block_output": {
+        "name_key": "gamerule.commandBlockOutput",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:command_blocks_work": {
+        "name_key": "gamerule.commandBlocksEnabled",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:drowning_damage": {
+        "name_key": "gamerule.drowningDamage",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:elytra_movement_check": {
+        "name_key": "gamerule.minecraft.elytra_movement_check",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:ender_pearls_vanish_on_death": {
+        "name_key": "gamerule.enderPearlsVanishOnDeath",
+        "description_key": "gamerule.enderPearlsVanishOnDeath.description"
+      },
+      "minecraft:entity_drops": {
+        "name_key": "gamerule.doEntityDrops",
+        "description_key": "gamerule.doEntityDrops.description"
+      },
+      "minecraft:fall_damage": {
+        "name_key": "gamerule.fallDamage",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:fire_damage": {
+        "name_key": "gamerule.fireDamage",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:fire_spread_radius_around_player": {
+        "name_key": "gamerule.minecraft.fire_spread_radius_around_player",
+        "description_key": "gamerule.minecraft.fire_spread_radius_around_player.description"
+      },
+      "minecraft:forgive_dead_players": {
+        "name_key": "gamerule.forgiveDeadPlayers",
+        "description_key": "gamerule.forgiveDeadPlayers.description"
+      },
+      "minecraft:freeze_damage": {
+        "name_key": "gamerule.freezeDamage",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:global_sound_events": {
+        "name_key": "gamerule.globalSoundEvents",
+        "description_key": "gamerule.globalSoundEvents.description"
+      },
+      "minecraft:immediate_respawn": {
+        "name_key": "gamerule.doImmediateRespawn",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:keep_inventory": {
+        "name_key": "gamerule.keepInventory",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:lava_source_conversion": {
+        "name_key": "gamerule.lavaSourceConversion",
+        "description_key": "gamerule.lavaSourceConversion.description"
+      },
+      "minecraft:limited_crafting": {
+        "name_key": "gamerule.doLimitedCrafting",
+        "description_key": "gamerule.doLimitedCrafting.description"
+      },
+      "minecraft:locator_bar": {
+        "name_key": "gamerule.locatorBar",
+        "description_key": "gamerule.locatorBar.description"
+      },
+      "minecraft:log_admin_commands": {
+        "name_key": "gamerule.logAdminCommands",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:max_block_modifications": {
+        "name_key": "gamerule.commandModificationBlockLimit",
+        "description_key": "gamerule.commandModificationBlockLimit.description"
+      },
+      "minecraft:max_command_forks": {
+        "name_key": "gamerule.maxCommandForkCount",
+        "description_key": "gamerule.maxCommandForkCount.description"
+      },
+      "minecraft:max_command_sequence_length": {
+        "name_key": "gamerule.maxCommandChainLength",
+        "description_key": "gamerule.maxCommandChainLength.description"
+      },
+      "minecraft:max_entity_cramming": {
+        "name_key": "gamerule.maxEntityCramming",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:max_snow_accumulation_height": {
+        "name_key": "gamerule.snowAccumulationHeight",
+        "description_key": "gamerule.snowAccumulationHeight.description"
+      },
+      "minecraft:mob_drops": {
+        "name_key": "gamerule.doMobLoot",
+        "description_key": "gamerule.doMobLoot.description"
+      },
+      "minecraft:mob_explosion_drop_decay": {
+        "name_key": "gamerule.mobExplosionDropDecay",
+        "description_key": "gamerule.mobExplosionDropDecay.description"
+      },
+      "minecraft:mob_griefing": {
+        "name_key": "gamerule.mobGriefing",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:natural_health_regeneration": {
+        "name_key": "gamerule.naturalRegeneration",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:player_movement_check": {
+        "name_key": "gamerule.minecraft.player_movement_check",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:players_nether_portal_creative_delay": {
+        "name_key": "gamerule.playersNetherPortalCreativeDelay",
+        "description_key": "gamerule.playersNetherPortalCreativeDelay.description"
+      },
+      "minecraft:players_nether_portal_default_delay": {
+        "name_key": "gamerule.playersNetherPortalDefaultDelay",
+        "description_key": "gamerule.playersNetherPortalDefaultDelay.description"
+      },
+      "minecraft:players_sleeping_percentage": {
+        "name_key": "gamerule.playersSleepingPercentage",
+        "description_key": "gamerule.playersSleepingPercentage.description"
+      },
+      "minecraft:projectiles_can_break_blocks": {
+        "name_key": "gamerule.projectilesCanBreakBlocks",
+        "description_key": "gamerule.projectilesCanBreakBlocks.description"
+      },
+      "minecraft:pvp": {
+        "name_key": "gamerule.pvp",
+        "description_key": "gamerule.pvp.description"
+      },
+      "minecraft:raids": {
+        "name_key": "gamerule.minecraft.raids",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:random_tick_speed": {
+        "name_key": "gamerule.randomTickSpeed",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:reduced_debug_info": {
+        "name_key": "gamerule.reducedDebugInfo",
+        "description_key": "gamerule.reducedDebugInfo.description"
+      },
+      "minecraft:respawn_radius": {
+        "name_key": "gamerule.spawnRadius",
+        "description_key": "gamerule.spawnRadius.description"
+      },
+      "minecraft:send_command_feedback": {
+        "name_key": "gamerule.sendCommandFeedback",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:show_advancement_messages": {
+        "name_key": "gamerule.announceAdvancements",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:show_death_messages": {
+        "name_key": "gamerule.showDeathMessages",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:spawn_mobs": {
+        "name_key": "gamerule.doMobSpawning",
+        "description_key": "gamerule.doMobSpawning.description"
+      },
+      "minecraft:spawn_monsters": {
+        "name_key": "gamerule.spawnMonsters",
+        "description_key": "gamerule.spawnMonsters.description"
+      },
+      "minecraft:spawn_patrols": {
+        "name_key": "gamerule.doPatrolSpawning",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:spawn_phantoms": {
+        "name_key": "gamerule.doInsomnia",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:spawn_wandering_traders": {
+        "name_key": "gamerule.doTraderSpawning",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:spawn_wardens": {
+        "name_key": "gamerule.doWardenSpawning",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:spawner_blocks_work": {
+        "name_key": "gamerule.spawnerBlocksEnabled",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:spectators_generate_chunks": {
+        "name_key": "gamerule.spectatorsGenerateChunks",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:spread_vines": {
+        "name_key": "gamerule.doVinesSpread",
+        "description_key": "gamerule.doVinesSpread.description"
+      },
+      "minecraft:tnt_explodes": {
+        "name_key": "gamerule.tntExplodes",
+        "description_source": "面板补充中文说明及常用说法"
+      },
+      "minecraft:tnt_explosion_drop_decay": {
+        "name_key": "gamerule.tntExplosionDropDecay",
+        "description_key": "gamerule.tntExplosionDropDecay.description"
+      },
+      "minecraft:universal_anger": {
+        "name_key": "gamerule.universalAnger",
+        "description_key": "gamerule.minecraft.universal_anger.description"
+      },
+      "minecraft:water_source_conversion": {
+        "name_key": "gamerule.waterSourceConversion",
+        "description_key": "gamerule.waterSourceConversion.description"
+      }
+    },
+    "note": "旧语言键仅用于匹配显示文本，实际命令名称仍使用导出的 26.3 命名空间 ID；移动检测、袭击使用启用语义的翻译键。"
+  }
+}

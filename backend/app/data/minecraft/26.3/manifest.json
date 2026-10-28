@@ -8,9 +8,19 @@
     "items": 1658,
     "blocks": 1286,
     "effects": 40,
-    "structures": 0,
-    "biomes": 0,
+    "structures": 52,
+    "biomes": 67,
     "pois": 21
+  },
+  "runtime_registries": {
+    "version": "26.3",
+    "source": "Minecraft 26.3 server runtime registries after world/data-pack load",
+    "server_core": "fabric",
+    "generated_at": "2026-10-28T09:47:03.167342025Z",
+    "counts": {
+      "structures": 52,
+      "biomes": 67
+    }
   },
   "enrichment": {
     "source": "官方 Java 26.3 客户端和相同资源索引的中文语言文件",
@@ -29,5 +39,215 @@
     "background": "#161e2e",
     "animation": "single frame; glint disabled; default leather; representative potion color",
     "replace_existing": false
+  },
+  "worldgen_localization": {
+    "version": "26.3",
+    "source": "与 enrichment 相同 SHA-256 的官方 Java 26.3 简体中文语言资源；群系逐项读取官方键，结构使用地图名称去除地图后缀或按官方用词补充显示名",
+    "zh_cn_sha256": "10da480179ef720771e27aebec6f33a6d4cec5063401310ceb82bb576a6b7af0",
+    "generated_at": "2026-10-28T11:10:11.175821+00:00",
+    "counts": {
+      "structures": 52,
+      "biomes": 67
+    },
+    "biome_translation_keys": "biome.<namespace>.<path>",
+    "structure_name_sources": {
+      "minecraft:abandoned_camp_bamboo_jungle": {
+        "key": "filled_map.bamboo_jungle_abandoned_camp",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:abandoned_camp_birch_forest": {
+        "key": "filled_map.birch_forest_abandoned_camp",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:abandoned_camp_cherry_grove": {
+        "key": "filled_map.cherry_grove_abandoned_camp",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:abandoned_camp_dappled_forest": {
+        "key": "filled_map.dappled_forest_abandoned_camp",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:abandoned_camp_flower_forest": {
+        "key": "filled_map.flower_forest_abandoned_camp",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:abandoned_camp_forest": {
+        "biome_key": "biome.minecraft.forest",
+        "suffix_key": "item.minecraft.abandoned_camp_map",
+        "transform": "官方群系名 + 废弃营地"
+      },
+      "minecraft:abandoned_camp_meadow": {
+        "biome_key": "biome.minecraft.meadow",
+        "suffix_key": "item.minecraft.abandoned_camp_map",
+        "transform": "官方群系名 + 废弃营地"
+      },
+      "minecraft:abandoned_camp_old_growth_birch_forest": {
+        "biome_key": "biome.minecraft.old_growth_birch_forest",
+        "suffix_key": "item.minecraft.abandoned_camp_map",
+        "transform": "官方群系名 + 废弃营地"
+      },
+      "minecraft:abandoned_camp_old_growth_pine_taiga": {
+        "biome_key": "biome.minecraft.old_growth_pine_taiga",
+        "suffix_key": "item.minecraft.abandoned_camp_map",
+        "transform": "官方群系名 + 废弃营地"
+      },
+      "minecraft:abandoned_camp_old_growth_spruce_taiga": {
+        "biome_key": "biome.minecraft.old_growth_spruce_taiga",
+        "suffix_key": "item.minecraft.abandoned_camp_map",
+        "transform": "官方群系名 + 废弃营地"
+      },
+      "minecraft:abandoned_camp_pale_garden": {
+        "key": "filled_map.pale_garden_abandoned_camp",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:abandoned_camp_savanna": {
+        "biome_key": "biome.minecraft.savanna",
+        "suffix_key": "item.minecraft.abandoned_camp_map",
+        "transform": "官方群系名 + 废弃营地"
+      },
+      "minecraft:abandoned_camp_snowy_taiga": {
+        "biome_key": "biome.minecraft.snowy_taiga",
+        "suffix_key": "item.minecraft.abandoned_camp_map",
+        "transform": "官方群系名 + 废弃营地"
+      },
+      "minecraft:abandoned_camp_sparse_jungle": {
+        "biome_key": "biome.minecraft.sparse_jungle",
+        "suffix_key": "item.minecraft.abandoned_camp_map",
+        "transform": "官方群系名 + 废弃营地"
+      },
+      "minecraft:abandoned_camp_swamp": {
+        "key": "filled_map.swamp_abandoned_camp",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:abandoned_camp_taiga": {
+        "biome_key": "biome.minecraft.taiga",
+        "suffix_key": "item.minecraft.abandoned_camp_map",
+        "transform": "官方群系名 + 废弃营地"
+      },
+      "minecraft:abandoned_camp_windswept_forest": {
+        "key": "filled_map.windswept_forest_abandoned_camp",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:abandoned_camp_wooded_badlands": {
+        "biome_key": "biome.minecraft.wooded_badlands",
+        "suffix_key": "item.minecraft.abandoned_camp_map",
+        "transform": "官方群系名 + 废弃营地"
+      },
+      "minecraft:ancient_city": {
+        "key": "item.minecraft.ancient_city_map",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:bastion_remnant": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:buried_treasure": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:desert_pyramid": {
+        "key": "item.minecraft.desert_pyramid_map",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:end_city": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:fortress": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:igloo": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:jungle_pyramid": {
+        "key": "item.minecraft.jungle_pyramid_map",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:mansion": {
+        "key": "item.minecraft.woodland_mansion_map",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:mineshaft": {
+        "key": "item.minecraft.mineshaft_map",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:mineshaft_mesa": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:monument": {
+        "key": "item.minecraft.ocean_monument_map",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:nether_fossil": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:ocean_ruin_cold": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:ocean_ruin_warm": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:pillager_outpost": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:ruined_portal": {
+        "method": "面板补充显示名，区分地形变体"
+      },
+      "minecraft:ruined_portal_desert": {
+        "method": "面板补充显示名，区分地形变体"
+      },
+      "minecraft:ruined_portal_jungle": {
+        "method": "面板补充显示名，区分地形变体"
+      },
+      "minecraft:ruined_portal_mountain": {
+        "method": "面板补充显示名，区分地形变体"
+      },
+      "minecraft:ruined_portal_nether": {
+        "method": "面板补充显示名，区分地形变体"
+      },
+      "minecraft:ruined_portal_ocean": {
+        "method": "面板补充显示名，区分地形变体"
+      },
+      "minecraft:ruined_portal_swamp": {
+        "method": "面板补充显示名，区分地形变体"
+      },
+      "minecraft:shipwreck": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:shipwreck_beached": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:stronghold": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:swamp_hut": {
+        "key": "item.minecraft.swamp_hut_map",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:trail_ruins": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:trial_chambers": {
+        "method": "面板补充显示名，沿用 Minecraft 中文结构术语"
+      },
+      "minecraft:village_desert": {
+        "key": "filled_map.village_desert",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:village_plains": {
+        "key": "filled_map.village_plains",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:village_savanna": {
+        "key": "filled_map.village_savanna",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:village_snowy": {
+        "key": "filled_map.village_snowy",
+        "transform": "移除地图后缀"
+      },
+      "minecraft:village_taiga": {
+        "key": "filled_map.village_taiga",
+        "transform": "移除地图后缀"
+      }
+    },
+    "note": "结构变体与无独立官方翻译键的条目为面板显示名，不声称官方语言资源提供全部结构名称。"
   }
 }

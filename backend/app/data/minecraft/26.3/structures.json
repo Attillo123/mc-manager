@@ -1,1 +1,262 @@
-[]
+[
+  {
+    "id": "minecraft:abandoned_camp_bamboo_jungle",
+    "since": "26.3",
+    "name_zh": "竹林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_birch_forest",
+    "since": "26.3",
+    "name_zh": "桦木森林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_cherry_grove",
+    "since": "26.3",
+    "name_zh": "樱花树林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_dappled_forest",
+    "since": "26.3",
+    "name_zh": "斑驳森林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_flower_forest",
+    "since": "26.3",
+    "name_zh": "繁花森林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_forest",
+    "since": "26.3",
+    "name_zh": "森林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_meadow",
+    "since": "26.3",
+    "name_zh": "草甸废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_old_growth_birch_forest",
+    "since": "26.3",
+    "name_zh": "原始桦木森林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_old_growth_pine_taiga",
+    "since": "26.3",
+    "name_zh": "原始松木针叶林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_old_growth_spruce_taiga",
+    "since": "26.3",
+    "name_zh": "原始云杉针叶林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_pale_garden",
+    "since": "26.3",
+    "name_zh": "苍白之园废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_savanna",
+    "since": "26.3",
+    "name_zh": "热带草原废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_snowy_taiga",
+    "since": "26.3",
+    "name_zh": "积雪针叶林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_sparse_jungle",
+    "since": "26.3",
+    "name_zh": "稀疏丛林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_swamp",
+    "since": "26.3",
+    "name_zh": "沼泽废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_taiga",
+    "since": "26.3",
+    "name_zh": "针叶林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_windswept_forest",
+    "since": "26.3",
+    "name_zh": "风袭森林废弃营地"
+  },
+  {
+    "id": "minecraft:abandoned_camp_wooded_badlands",
+    "since": "26.3",
+    "name_zh": "疏林恶地废弃营地"
+  },
+  {
+    "id": "minecraft:ancient_city",
+    "since": "26.3",
+    "name_zh": "远古城市"
+  },
+  {
+    "id": "minecraft:bastion_remnant",
+    "since": "26.3",
+    "name_zh": "堡垒遗迹"
+  },
+  {
+    "id": "minecraft:buried_treasure",
+    "since": "26.3",
+    "name_zh": "埋藏的宝藏"
+  },
+  {
+    "id": "minecraft:desert_pyramid",
+    "since": "26.3",
+    "name_zh": "沙漠神殿"
+  },
+  {
+    "id": "minecraft:end_city",
+    "since": "26.3",
+    "name_zh": "末地城"
+  },
+  {
+    "id": "minecraft:fortress",
+    "since": "26.3",
+    "name_zh": "下界要塞"
+  },
+  {
+    "id": "minecraft:igloo",
+    "since": "26.3",
+    "name_zh": "雪屋"
+  },
+  {
+    "id": "minecraft:jungle_pyramid",
+    "since": "26.3",
+    "name_zh": "丛林神庙"
+  },
+  {
+    "id": "minecraft:mansion",
+    "since": "26.3",
+    "name_zh": "林地府邸"
+  },
+  {
+    "id": "minecraft:mineshaft",
+    "since": "26.3",
+    "name_zh": "废弃矿井"
+  },
+  {
+    "id": "minecraft:mineshaft_mesa",
+    "since": "26.3",
+    "name_zh": "恶地废弃矿井"
+  },
+  {
+    "id": "minecraft:monument",
+    "since": "26.3",
+    "name_zh": "海底神殿"
+  },
+  {
+    "id": "minecraft:nether_fossil",
+    "since": "26.3",
+    "name_zh": "下界化石"
+  },
+  {
+    "id": "minecraft:ocean_ruin_cold",
+    "since": "26.3",
+    "name_zh": "冷水海底废墟"
+  },
+  {
+    "id": "minecraft:ocean_ruin_warm",
+    "since": "26.3",
+    "name_zh": "暖水海底废墟"
+  },
+  {
+    "id": "minecraft:pillager_outpost",
+    "since": "26.3",
+    "name_zh": "掠夺者前哨站"
+  },
+  {
+    "id": "minecraft:ruined_portal",
+    "since": "26.3",
+    "name_zh": "废弃传送门"
+  },
+  {
+    "id": "minecraft:ruined_portal_desert",
+    "since": "26.3",
+    "name_zh": "废弃传送门（沙漠）"
+  },
+  {
+    "id": "minecraft:ruined_portal_jungle",
+    "since": "26.3",
+    "name_zh": "废弃传送门（丛林）"
+  },
+  {
+    "id": "minecraft:ruined_portal_mountain",
+    "since": "26.3",
+    "name_zh": "废弃传送门（山地）"
+  },
+  {
+    "id": "minecraft:ruined_portal_nether",
+    "since": "26.3",
+    "name_zh": "废弃传送门（下界）"
+  },
+  {
+    "id": "minecraft:ruined_portal_ocean",
+    "since": "26.3",
+    "name_zh": "废弃传送门（海洋）"
+  },
+  {
+    "id": "minecraft:ruined_portal_swamp",
+    "since": "26.3",
+    "name_zh": "废弃传送门（沼泽）"
+  },
+  {
+    "id": "minecraft:shipwreck",
+    "since": "26.3",
+    "name_zh": "沉船"
+  },
+  {
+    "id": "minecraft:shipwreck_beached",
+    "since": "26.3",
+    "name_zh": "搁浅沉船"
+  },
+  {
+    "id": "minecraft:stronghold",
+    "since": "26.3",
+    "name_zh": "要塞"
+  },
+  {
+    "id": "minecraft:swamp_hut",
+    "since": "26.3",
+    "name_zh": "沼泽小屋"
+  },
+  {
+    "id": "minecraft:trail_ruins",
+    "since": "26.3",
+    "name_zh": "古迹废墟"
+  },
+  {
+    "id": "minecraft:trial_chambers",
+    "since": "26.3",
+    "name_zh": "试炼密室"
+  },
+  {
+    "id": "minecraft:village_desert",
+    "since": "26.3",
+    "name_zh": "沙漠村庄"
+  },
+  {
+    "id": "minecraft:village_plains",
+    "since": "26.3",
+    "name_zh": "平原村庄"
+  },
+  {
+    "id": "minecraft:village_savanna",
+    "since": "26.3",
+    "name_zh": "热带草原村庄"
+  },
+  {
+    "id": "minecraft:village_snowy",
+    "since": "26.3",
+    "name_zh": "雪原村庄"
+  },
+  {
+    "id": "minecraft:village_taiga",
+    "since": "26.3",
+    "name_zh": "针叶林村庄"
+  }
+]

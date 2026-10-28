@@ -11,6 +11,7 @@ __pycache__/
 backend/build/
 tools/minecraft-icon-exporter/.build/
 tools/minecraft-icon-exporter/dist/
+tools/minecraft-registry-exporter/.build/
 backend/data/*.db
 backend/data/icon-review/
 backend/data/rendered-26.3-*/

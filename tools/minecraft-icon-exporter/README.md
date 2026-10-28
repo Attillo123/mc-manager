@@ -22,6 +22,8 @@ D:\1ayouxi\PCL\.minecraft\versions\26.3-Fabric 0.19.5\mods
 
 该目录现有的 `fabric-api-0.161.0+26.3.jar` 必须保留。不要使用纯原版 26.3 配置启动，也不要把本模组放到服务端。导出结束后可以移除本辅助模组。
 
+结构和生物群系由独立的服务端运行时模组导出，不能用这个客户端图标模组替代。参见 [`tools/minecraft-registry-exporter/README.md`](../minecraft-registry-exporter/README.md)；其 JAR 也放在本目录的 `dist/` 下。
+
 如果成品被清理，可在项目根目录使用本地现有资源重新编译，不下载 Gradle 或依赖：
 
 ```powershell

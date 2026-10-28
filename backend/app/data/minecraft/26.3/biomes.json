@@ -1,1 +1,337 @@
-[]
+[
+  {
+    "id": "minecraft:badlands",
+    "since": "26.3",
+    "name_zh": "恶地"
+  },
+  {
+    "id": "minecraft:bamboo_jungle",
+    "since": "26.3",
+    "name_zh": "竹林"
+  },
+  {
+    "id": "minecraft:basalt_deltas",
+    "since": "26.3",
+    "name_zh": "玄武岩三角洲"
+  },
+  {
+    "id": "minecraft:beach",
+    "since": "26.3",
+    "name_zh": "沙滩"
+  },
+  {
+    "id": "minecraft:birch_forest",
+    "since": "26.3",
+    "name_zh": "桦木森林"
+  },
+  {
+    "id": "minecraft:cherry_grove",
+    "since": "26.3",
+    "name_zh": "樱花树林"
+  },
+  {
+    "id": "minecraft:cold_ocean",
+    "since": "26.3",
+    "name_zh": "冷水海洋"
+  },
+  {
+    "id": "minecraft:crimson_forest",
+    "since": "26.3",
+    "name_zh": "绯红森林"
+  },
+  {
+    "id": "minecraft:dappled_forest",
+    "since": "26.3",
+    "name_zh": "斑驳森林"
+  },
+  {
+    "id": "minecraft:dark_forest",
+    "since": "26.3",
+    "name_zh": "黑森林"
+  },
+  {
+    "id": "minecraft:deep_cold_ocean",
+    "since": "26.3",
+    "name_zh": "冷水深海"
+  },
+  {
+    "id": "minecraft:deep_dark",
+    "since": "26.3",
+    "name_zh": "深暗之域"
+  },
+  {
+    "id": "minecraft:deep_frozen_ocean",
+    "since": "26.3",
+    "name_zh": "冰冻深海"
+  },
+  {
+    "id": "minecraft:deep_lukewarm_ocean",
+    "since": "26.3",
+    "name_zh": "温水深海"
+  },
+  {
+    "id": "minecraft:deep_ocean",
+    "since": "26.3",
+    "name_zh": "深海"
+  },
+  {
+    "id": "minecraft:desert",
+    "since": "26.3",
+    "name_zh": "沙漠"
+  },
+  {
+    "id": "minecraft:dripstone_caves",
+    "since": "26.3",
+    "name_zh": "溶洞"
+  },
+  {
+    "id": "minecraft:end_barrens",
+    "since": "26.3",
+    "name_zh": "末地荒地"
+  },
+  {
+    "id": "minecraft:end_highlands",
+    "since": "26.3",
+    "name_zh": "末地高地"
+  },
+  {
+    "id": "minecraft:end_midlands",
+    "since": "26.3",
+    "name_zh": "末地内陆"
+  },
+  {
+    "id": "minecraft:eroded_badlands",
+    "since": "26.3",
+    "name_zh": "风蚀恶地"
+  },
+  {
+    "id": "minecraft:flower_forest",
+    "since": "26.3",
+    "name_zh": "繁花森林"
+  },
+  {
+    "id": "minecraft:forest",
+    "since": "26.3",
+    "name_zh": "森林"
+  },
+  {
+    "id": "minecraft:frozen_ocean",
+    "since": "26.3",
+    "name_zh": "冻洋"
+  },
+  {
+    "id": "minecraft:frozen_peaks",
+    "since": "26.3",
+    "name_zh": "冰封山峰"
+  },
+  {
+    "id": "minecraft:frozen_river",
+    "since": "26.3",
+    "name_zh": "冻河"
+  },
+  {
+    "id": "minecraft:grove",
+    "since": "26.3",
+    "name_zh": "雪林"
+  },
+  {
+    "id": "minecraft:ice_spikes",
+    "since": "26.3",
+    "name_zh": "冰刺之地"
+  },
+  {
+    "id": "minecraft:jagged_peaks",
+    "since": "26.3",
+    "name_zh": "尖峭山峰"
+  },
+  {
+    "id": "minecraft:jungle",
+    "since": "26.3",
+    "name_zh": "丛林"
+  },
+  {
+    "id": "minecraft:lukewarm_ocean",
+    "since": "26.3",
+    "name_zh": "温水海洋"
+  },
+  {
+    "id": "minecraft:lush_caves",
+    "since": "26.3",
+    "name_zh": "繁茂洞穴"
+  },
+  {
+    "id": "minecraft:mangrove_swamp",
+    "since": "26.3",
+    "name_zh": "红树林沼泽"
+  },
+  {
+    "id": "minecraft:meadow",
+    "since": "26.3",
+    "name_zh": "草甸"
+  },
+  {
+    "id": "minecraft:mushroom_fields",
+    "since": "26.3",
+    "name_zh": "蘑菇岛"
+  },
+  {
+    "id": "minecraft:nether_wastes",
+    "since": "26.3",
+    "name_zh": "下界荒地"
+  },
+  {
+    "id": "minecraft:ocean",
+    "since": "26.3",
+    "name_zh": "海洋"
+  },
+  {
+    "id": "minecraft:old_growth_birch_forest",
+    "since": "26.3",
+    "name_zh": "原始桦木森林"
+  },
+  {
+    "id": "minecraft:old_growth_pine_taiga",
+    "since": "26.3",
+    "name_zh": "原始松木针叶林"
+  },
+  {
+    "id": "minecraft:old_growth_spruce_taiga",
+    "since": "26.3",
+    "name_zh": "原始云杉针叶林"
+  },
+  {
+    "id": "minecraft:pale_garden",
+    "since": "26.3",
+    "name_zh": "苍白之园"
+  },
+  {
+    "id": "minecraft:plains",
+    "since": "26.3",
+    "name_zh": "平原"
+  },
+  {
+    "id": "minecraft:river",
+    "since": "26.3",
+    "name_zh": "河流"
+  },
+  {
+    "id": "minecraft:savanna",
+    "since": "26.3",
+    "name_zh": "热带草原"
+  },
+  {
+    "id": "minecraft:savanna_plateau",
+    "since": "26.3",
+    "name_zh": "热带高原"
+  },
+  {
+    "id": "minecraft:small_end_islands",
+    "since": "26.3",
+    "name_zh": "末地小型岛屿"
+  },
+  {
+    "id": "minecraft:snowy_beach",
+    "since": "26.3",
+    "name_zh": "积雪沙滩"
+  },
+  {
+    "id": "minecraft:snowy_plains",
+    "since": "26.3",
+    "name_zh": "雪原"
+  },
+  {
+    "id": "minecraft:snowy_slopes",
+    "since": "26.3",
+    "name_zh": "积雪山坡"
+  },
+  {
+    "id": "minecraft:snowy_taiga",
+    "since": "26.3",
+    "name_zh": "积雪针叶林"
+  },
+  {
+    "id": "minecraft:soul_sand_valley",
+    "since": "26.3",
+    "name_zh": "灵魂沙峡谷"
+  },
+  {
+    "id": "minecraft:sparse_jungle",
+    "since": "26.3",
+    "name_zh": "稀疏丛林"
+  },
+  {
+    "id": "minecraft:stony_peaks",
+    "since": "26.3",
+    "name_zh": "裸岩山峰"
+  },
+  {
+    "id": "minecraft:stony_shore",
+    "since": "26.3",
+    "name_zh": "石岸"
+  },
+  {
+    "id": "minecraft:sulfur_caves",
+    "since": "26.3",
+    "name_zh": "硫黄洞穴"
+  },
+  {
+    "id": "minecraft:sunflower_plains",
+    "since": "26.3",
+    "name_zh": "向日葵平原"
+  },
+  {
+    "id": "minecraft:swamp",
+    "since": "26.3",
+    "name_zh": "沼泽"
+  },
+  {
+    "id": "minecraft:taiga",
+    "since": "26.3",
+    "name_zh": "针叶林"
+  },
+  {
+    "id": "minecraft:the_end",
+    "since": "26.3",
+    "name_zh": "末地"
+  },
+  {
+    "id": "minecraft:the_void",
+    "since": "26.3",
+    "name_zh": "虚空"
+  },
+  {
+    "id": "minecraft:warm_ocean",
+    "since": "26.3",
+    "name_zh": "暖水海洋"
+  },
+  {
+    "id": "minecraft:warped_forest",
+    "since": "26.3",
+    "name_zh": "诡异森林"
+  },
+  {
+    "id": "minecraft:windswept_forest",
+    "since": "26.3",
+    "name_zh": "风袭森林"
+  },
+  {
+    "id": "minecraft:windswept_gravelly_hills",
+    "since": "26.3",
+    "name_zh": "风袭沙砾丘陵"
+  },
+  {
+    "id": "minecraft:windswept_hills",
+    "since": "26.3",
+    "name_zh": "风袭丘陵"
+  },
+  {
+    "id": "minecraft:windswept_savanna",
+    "since": "26.3",
+    "name_zh": "风袭热带草原"
+  },
+  {
+    "id": "minecraft:wooded_badlands",
+    "since": "26.3",
+    "name_zh": "疏林恶地"
+  }
+]

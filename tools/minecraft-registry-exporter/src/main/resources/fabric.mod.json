@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "mc_manager_registry_exporter",
+  "version": "0.2.0+26.3",
+  "name": "MC Manager Runtime Registry Exporter",
+  "description": "Exports Minecraft 26.3 structures, biomes and enabled game rule definitions after world data packs load.",
+  "environment": "server",
+  "license": "MIT",
+  "entrypoints": {
+    "main": ["local.mcmanager.registry.RegistryExporter"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
