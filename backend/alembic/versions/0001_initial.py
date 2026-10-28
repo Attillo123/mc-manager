@@ -14,7 +14,8 @@ depends_on = None
 
 def upgrade() -> None:
     user_role = sa.Enum("admin", "viewer", name="user_role")
-    user_role.create(op.get_bind(), checkfirst=True)
+    # PostgreSQL creates the native enum through create_table's type event.
+    # Explicitly creating it here would issue CREATE TYPE twice on a fresh DB.
     op.create_table(
         "users",
         sa.Column("id", sa.Integer(), primary_key=True),

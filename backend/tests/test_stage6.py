@@ -234,12 +234,19 @@ def test_sqlite_async_migration(tmp_path):
 async def test_postgres_migration_and_constraints():
     url = os.environ["TEST_POSTGRES_URL"]
     env = {**os.environ, "DATABASE_URL": url}
-    await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "alembic", "upgrade", "head"], env=env, check=True, capture_output=True)
+    async def upgrade():
+        result = await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "alembic", "upgrade", "head"], env=env, check=False, capture_output=True, text=True)
+        assert result.returncode == 0, f"Alembic upgrade failed:\n{result.stdout}\n{result.stderr}"
+
+    await upgrade()
+    # A normal subsequent startup must leave the already upgraded database intact.
+    await upgrade()
     engine = create_async_engine(url)
     try:
         async with engine.connect() as connection:
             tables = set(await connection.scalars(text("SELECT table_name FROM information_schema.tables WHERE table_schema='public'")))
             assert {"users", "mcsm_nodes", "server_instances", "backup_jobs"} <= tables
             assert await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0003_backup_jobs"
+            assert list(await connection.scalars(text("SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid JOIN pg_namespace n ON n.oid=t.typnamespace WHERE t.typname='user_role' AND n.nspname='public' ORDER BY e.enumsortorder"))) == ["admin", "viewer"]
     finally:
         await engine.dispose()
