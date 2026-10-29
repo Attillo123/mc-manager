@@ -23,4 +23,8 @@ async def resource_icon(version: str, icon: str, _: User = Depends(get_current_u
         raise HTTPException(404, detail="图标不存在")
     if path.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
         raise HTTPException(404, detail="图标格式无效")
-    return FileResponse(Path(path), media_type="image/png", headers={"X-Content-Type-Options": "nosniff"})
+    return FileResponse(Path(path), media_type="image/png", headers={
+        "X-Content-Type-Options": "nosniff",
+        # Versioned PNGs can be reused by browsers and shared caches for a week.
+        "Cache-Control": "public, max-age=604800",
+    })

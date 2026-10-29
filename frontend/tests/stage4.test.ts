@@ -5,6 +5,7 @@ import { AxiosError } from 'axios'
 import PlayersView from '../src/views/PlayersView.vue'
 import ToolsView from '../src/views/ToolsView.vue'
 import * as api from '../src/services/api'
+import { selectValue } from './select'
 
 vi.mock('../src/services/api', async importOriginal => ({
   ...await importOriginal<typeof import('../src/services/api')>(),
@@ -68,7 +69,7 @@ describe('玩家页面', () => {
   it('确认后解除封禁；取消确认不发送', async () => {
     await open(PlayersView, '/players?server=1')
     await wrapper.find('input[pattern]').setValue('Steve')
-    await wrapper.find('form select').setValue('pardon')
+    await selectValue(wrapper, 'form .app-select', 'pardon')
     vi.mocked(window.confirm).mockReturnValueOnce(false)
     await wrapper.find('form').trigger('submit')
     expect(api.runPlayerAction).not.toHaveBeenCalled()
@@ -82,7 +83,7 @@ describe('玩家页面', () => {
     let resolveOld!: (value: api.PlayerList) => void
     vi.mocked(api.getPlayers).mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }))
     await open(PlayersView, '/players?server=1')
-    await wrapper.find('.server-picker select').setValue('2')
+    await selectValue(wrapper, '.server-picker .app-select', '2')
     await flushPromises()
     resolveOld({ server_id: 1, players: [{ name: 'OldPlayer' }], online_count: 1, max_players: 20, refreshed: true, message: null })
     await flushPromises()
@@ -113,21 +114,41 @@ describe('工具页面', () => {
     expect(wrapper.find('input[list]').element.value).toBe('')
   })
 
-  it('查询使用选定类型资源，并显示收到的坐标输出', async () => {
-    vi.mocked(api.runTool).mockResolvedValue({ ...sent, output: 'The nearest minecraft:plains is at [10, 64, 20]' })
+  it('查询使用选定类型资源，并将坐标和距离整理为结果卡片', async () => {
+    vi.mocked(api.runTool).mockResolvedValue({ ...sent, command: 'locate biome minecraft:plains', output: 'The nearest minecraft:plains is at [10, ~, 20] (850 blocks away)' })
     await open(ToolsView)
     await tab('查询')
-    await wrapper.find('fieldset select').setValue('biome')
-    await wrapper.find('select[required]').setValue('minecraft:plains')
+    await selectValue(wrapper, 'fieldset .app-select', 'biome')
+    await selectValue(wrapper, '.resource-select', 'minecraft:plains')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(api.runTool).toHaveBeenCalledWith(1, 'locate', { query_type: 'biome', resource_id: 'minecraft:plains' })
-    expect(wrapper.text()).toContain('[10, 64, 20]')
+    expect(window.confirm).not.toHaveBeenCalled()
+    const coordinates = wrapper.findAll('.locate-coordinates strong').map(element => element.text())
+    expect(coordinates).toEqual(['10', '~', '20'])
+    expect(wrapper.text()).toContain('由地形决定')
+    expect(wrapper.text()).toContain('850 方块')
+    expect(wrapper.find('.command-details').attributes('open')).toBeUndefined()
+    await wrapper.find('.command-details summary').trigger('click')
+    expect(wrapper.find('.command-details').attributes('open')).toBeDefined()
+    expect(wrapper.find('.command-details').text()).toContain('The nearest minecraft:plains')
+  })
+
+  it('查询未找到目标时保留服务器原始回执，不伪造坐标', async () => {
+    vi.mocked(api.runTool).mockResolvedValue({ ...sent, command: 'locate biome minecraft:plains', output: 'Could not find a minecraft:plains within reasonable distance' })
+    await open(ToolsView)
+    await tab('查询')
+    await selectValue(wrapper, 'fieldset .app-select', 'biome')
+    await selectValue(wrapper, '.resource-select', 'minecraft:plains')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('.locate-coordinates').exists()).toBe(false)
+    expect(wrapper.find('.command-details').text()).toContain('Could not find a minecraft:plains')
   })
 
   it('使用后端版本选项，拒绝非法数量，发送时不附带版本', async () => {
     await open(ToolsView)
-    await wrapper.find('select[required]').setValue('minecraft:diamond')
+    await selectValue(wrapper, '.resource-select', 'minecraft:diamond')
     await wrapper.find('input[type=number]').setValue(65)
     await wrapper.find('form').trigger('submit')
     expect(api.runTool).not.toHaveBeenCalled()
@@ -141,7 +162,7 @@ describe('工具页面', () => {
   it('校验效果等级和时长，并保留 inf 交给后端转换', async () => {
     await open(ToolsView)
     await tab('Buff 效果')
-    await wrapper.find('select[required]').setValue('minecraft:speed')
+    await selectValue(wrapper, '.resource-select', 'minecraft:speed')
     await wrapper.find('input[type=number]').setValue(0)
     await wrapper.find('form').trigger('submit')
     expect(api.runTool).not.toHaveBeenCalled()
@@ -169,17 +190,18 @@ describe('工具页面', () => {
     expect(api.runTool).toHaveBeenCalledWith(1, 'teleport', { target_player: 'Steve', x: 1234567.125, y: 64, z: 0 })
   })
 
-  it('过大填充区域被阻止，有效操作确认时包含区域体积', async () => {
+  it('过大填充区域被阻止，有效操作直接发送且保留体积提示', async () => {
     await open(ToolsView)
     await tab('填充')
-    await wrapper.find('select[required]').setValue('minecraft:stone')
+    await selectValue(wrapper, '.resource-select', 'minecraft:stone')
     const coordinates = wrapper.findAll('input[type=number]')
     await coordinates[3]!.setValue(32768)
     await wrapper.find('form').trigger('submit')
     expect(api.runTool).not.toHaveBeenCalled()
     await coordinates[3]!.setValue(1)
     await wrapper.find('form').trigger('submit')
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('区域体积：2'))
+    expect(wrapper.text()).toContain('区域体积 2 / 32768')
+    expect(window.confirm).not.toHaveBeenCalled()
     expect(api.runTool).toHaveBeenCalledWith(1, 'fill', expect.objectContaining({ x2: 1, block_id: 'minecraft:stone' }))
   })
 

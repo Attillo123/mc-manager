@@ -3,8 +3,9 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppLayout from '../layouts/AppLayout.vue'
 import ServerPicker from '../components/ServerPicker.vue'
+import AppSelect from '../components/AppSelect.vue'
 import { useServerContext } from '../composables/useServerContext'
-import { apiErrorMessage, getPlayers, getToolOptions, runTool, type ResourceEntry, type ToolName, type ToolOptions, type ToolResult } from '../services/api'
+import { apiErrorMessage, getPlayers, getToolOptions, resourceIconUrl, runTool, type ResourceEntry, type ToolName, type ToolOptions, type ToolResult } from '../services/api'
 
 const route = useRoute()
 const { servers, serverId, isAdmin, selectedServer, contextError, ready } = useServerContext()
@@ -41,6 +42,27 @@ const filteredResources = computed(() => {
   return resources.value.filter(entry => `${entry.id} ${entry.name_zh} ${entry.name_en} ${(entry.aliases || []).join(' ')}`.toLowerCase().includes(text))
 })
 const selectedResource = computed(() => resources.value.find(entry => entry.id === resourceId.value))
+const locateResult = computed(() => {
+  if (!result.value?.command.startsWith('locate ') || !result.value.output) return null
+  const match = result.value.output.match(/The nearest (.+?) is at \[(-?\d+), (~|-?\d+), (-?\d+)\](?: \((\d+) blocks? away\))?/)
+  if (!match) return null
+  return { target: match[1]!, x: match[2]!, y: match[3]!, z: match[4]!, distance: match[5] || null }
+})
+const locateFailure = computed(() => Boolean(result.value?.command.startsWith('locate ') && result.value.output?.startsWith('Could not find ')))
+const resourceOptions = computed(() => filteredResources.value.map(entry => ({
+  value: entry.id,
+  label: entry.name_zh || entry.name_en || entry.id,
+  description: entry.id,
+  icon: entry.icon && options.value?.version ? resourceIconUrl(options.value.version, entry.icon) : null,
+})))
+const queryTypeOptions = [{ value: 'structure', label: '结构' }, { value: 'biome', label: '生物群系' }, { value: 'poi', label: '兴趣点 POI' }]
+const fillModeOptions = [
+  { value: 'replace', label: '替换 replace' },
+  { value: 'destroy', label: '破坏 destroy' },
+  { value: 'keep', label: '仅填空气 keep' },
+  { value: 'hollow', label: '空心 hollow' },
+  { value: 'outline', label: '轮廓 outline' },
+]
 const volume = computed(() => (Math.abs(Number(corners.x2) - Number(corners.x1)) + 1) * (Math.abs(Number(corners.y2) - Number(corners.y1)) + 1) * (Math.abs(Number(corners.z2) - Number(corners.z1)) + 1))
 function coordinate(value: string, integer = false) {
   const n = Number(value)
@@ -61,7 +83,7 @@ const validation = computed(() => {
 })
 const canSubmit = computed(() => isAdmin.value && !loading.value && !sending.value && !validation.value)
 
-async function loadOptions() {
+async function loadOptions(forceRefresh = false) {
   const id = serverId.value
   const ticket = ++generation
   options.value = null
@@ -71,7 +93,7 @@ async function loadOptions() {
   if (!id) return
   loading.value = true
   try {
-    const data = await getToolOptions(id)
+    const data = await getToolOptions(id, forceRefresh)
     if (ticket === generation) {
       options.value = data
       await applyCatalogSelection()
@@ -138,7 +160,6 @@ async function submit() {
   const id = serverId.value
   const name = tool.value
   const body = payload()
-  if (!window.confirm(`服务器：${selectedServer.value?.name}\n操作：${tabs.find(tab => tab.key === name)?.label}\n参数：${JSON.stringify(body)}${name === 'fill' ? `\n区域体积：${volume.value}；此操作可能覆盖或破坏已有方块。` : ''}\n确认发送？`)) return
   sending.value = true
   error.value = ''
   result.value = null
@@ -158,7 +179,7 @@ async function submit() {
     <div class="page-intro"><div><p class="eyebrow">结构化操作</p><h2>管理工具</h2><p class="muted">选择服务器、玩家和参数，生成经过校验的 Minecraft 命令。</p></div>
       <RouterLink v-if="serverId" class="secondary-button button-link" :to="{ path: '/players', query: { server: serverId } }">查看在线玩家</RouterLink>
     </div>
-    <div class="management-toolbar"><ServerPicker v-model="serverId" :servers="servers" :disabled="sending" /><button class="secondary-button" :disabled="loading || sending || !serverId" @click="loadOptions">刷新版本数据</button></div>
+    <div class="management-toolbar"><ServerPicker v-model="serverId" :servers="servers" :disabled="sending" /><button class="secondary-button" :disabled="loading || sending || !serverId" @click="loadOptions(true)">刷新版本数据</button></div>
     <p v-if="contextError || error" class="form-error detail-notice" role="alert">{{ contextError || error }}</p>
     <p v-if="loading" class="muted">正在读取服务器版本和可用资源…</p>
     <p v-else-if="options && !options.available" class="remote-warning">{{ options.message }} 传送工具仍可使用。</p>
@@ -169,12 +190,12 @@ async function submit() {
       <h3>{{ tabs.find(tab => tab.key === tool)?.label }}</h3>
       <fieldset class="form-fields" :disabled="sending || !serverId || !isAdmin">
         <label v-if="['give', 'effect', 'teleport'].includes(tool)">目标玩家<input v-model="target" list="tool-player-names" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" placeholder="输入玩家名，或从玩家页面选择" /><datalist id="tool-player-names"><option v-for="player in players" :key="player" :value="player" /></datalist></label>
-        <label v-if="tool === 'locate'">查询类型<select v-model="queryType"><option value="structure">结构</option><option value="biome">生物群系</option><option value="poi">兴趣点 POI</option></select></label>
+        <label v-if="tool === 'locate'">查询类型<AppSelect v-model="queryType" :options="queryTypeOptions" aria-label="查询类型" /></label>
       </fieldset>
       <div v-if="['give', 'effect', 'teleport'].includes(tool)"><button type="button" class="secondary-button" :disabled="!serverId || sending || playerLoading" @click="loadPlayers">{{ playerLoading ? '正在读取名单…' : '读取在线玩家选项' }}</button><p v-if="playerNotice" class="muted" role="status">{{ playerNotice }}</p></div>
       <template v-if="tool !== 'teleport'">
         <label>搜索资源<input v-model="search" :disabled="loading || sending" placeholder="中文、英文名称或命名空间 ID" /></label>
-        <label>目标版本资源<select v-model="resourceId" :disabled="loading || sending" required><option value="">请选择（{{ filteredResources.length }} 项）</option><option v-for="entry in filteredResources" :key="entry.id" :value="entry.id">{{ entry.name_zh || entry.name_en || entry.id }} · {{ entry.id }}</option></select></label>
+        <label>目标版本资源<AppSelect v-model="resourceId" class="resource-select" :options="resourceOptions" :placeholder="`请选择（${filteredResources.length} 项）`" :disabled="loading || sending" required aria-label="目标版本资源" /></label>
         <p v-if="options?.available && !resources.length" class="muted">该版本尚未导入此类资源，当前工具不可提交。</p>
       </template>
       <fieldset class="form-fields" :disabled="sending || !serverId || !isAdmin">
@@ -187,7 +208,7 @@ async function submit() {
         <div v-if="tool === 'teleport'" class="coordinate-grid"><label v-for="(_, axis) in position" :key="axis">{{ axis }}<input v-model="position[axis]" type="number" step="any" min="-30000000" max="30000000" required /></label></div>
         <template v-if="tool === 'fill'">
           <div class="coordinate-grid"><label v-for="(_, axis) in corners" :key="axis">{{ axis }}<input v-model="corners[axis]" type="number" step="1" min="-30000000" max="30000000" required /></label></div>
-          <label>填充模式<select v-model="mode"><option value="replace">替换 replace</option><option value="destroy">破坏 destroy</option><option value="keep">仅填空气 keep</option><option value="hollow">空心 hollow</option><option value="outline">轮廓 outline</option></select></label>
+          <label>填充模式<AppSelect v-model="mode" :options="fillModeOptions" aria-label="填充模式" /></label>
           <p class="field-help">区域体积 {{ Number.isFinite(volume) ? volume : '无效' }} / 32768。坐标使用主世界的绝对坐标；区块需已加载。</p>
         </template>
         <p v-if="tool === 'teleport' || tool === 'locate'" class="field-help">命令由服务器控制台执行，使用主世界坐标和查询原点。查询可能耗时，请勿重复发送。</p>
@@ -196,6 +217,20 @@ async function submit() {
       <button class="primary-button" :disabled="!canSubmit">{{ sending ? '正在发送…' : '确认并发送' }}</button>
       <p class="field-help">命令发送成功不代表游戏内执行完成；世界高度、区块加载和服务端权限等仍由 Minecraft 校验。</p>
     </form>
-    <section v-if="result" class="detail-section" role="status"><h3>发送结果</h3><p>{{ result.message }}</p><code class="command-output">{{ result.command }}</code><p v-if="result.output" class="command-output">{{ result.output }}</p></section>
+    <section v-if="result" class="detail-section" role="status">
+      <template v-if="locateResult">
+        <div class="locate-result-heading"><div><h3>查询结果</h3><p class="locate-result-status">已找到最近的位置</p></div><span class="locate-result-badge">定位成功</span></div>
+        <div class="locate-target"><span>查询目标</span><strong>{{ locateResult.target }}</strong></div>
+        <div class="locate-coordinates" aria-label="目标坐标">
+          <div><span>X</span><strong>{{ locateResult.x }}</strong></div>
+          <div><span>Y</span><strong :class="{ 'coordinate-unknown': locateResult.y === '~' }">{{ locateResult.y }}</strong><small v-if="locateResult.y === '~'">由地形决定</small></div>
+          <div><span>Z</span><strong>{{ locateResult.z }}</strong></div>
+        </div>
+        <p class="locate-distance">与查询原点相距 <strong>{{ locateResult.distance ?? '未知' }}</strong><span v-if="locateResult.distance"> 方块</span></p>
+      </template>
+      <template v-else-if="locateFailure"><h3>未找到目标</h3><p class="locate-result-status">服务器未能找到符合条件的位置，可尝试在其他区域查询。</p></template>
+      <template v-else><h3>{{ result.command.startsWith('locate ') ? '查询结果' : '发送结果' }}</h3><p>{{ result.message }}</p></template>
+      <details class="command-details" :open="!locateResult"><summary>查看原始命令与服务器回执</summary><code class="command-output">{{ result.command }}</code><p v-if="result.output" class="command-output">{{ result.output }}</p></details>
+    </section>
   </AppLayout>
 </template>

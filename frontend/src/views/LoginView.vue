@@ -28,17 +28,21 @@ async function submit(): Promise<void> {
 <template>
   <main class="login-page">
     <section class="login-panel">
-      <p class="eyebrow">MC MANAGER</p>
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+        <span class="brand-name">MC Manager<small>JAVA EDITION</small></span>
+      </div>
+      <p class="eyebrow">服务器管理控制台</p>
       <h1>登录管理面板</h1>
       <p class="muted">使用管理员或只读账号继续。</p>
       <form class="login-form" @submit.prevent="submit">
         <label>
           用户名
-          <input v-model="username" autocomplete="username" required />
+          <input v-model="username" autocomplete="username" placeholder="请输入用户名" required autofocus />
         </label>
         <label>
           密码
-          <input v-model="password" type="password" autocomplete="current-password" required />
+          <input v-model="password" type="password" autocomplete="current-password" placeholder="请输入密码" required />
         </label>
         <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
         <button class="primary-button" type="submit" :disabled="isSubmitting">{{ isSubmitting ? '登录中…' : '登录' }}</button>

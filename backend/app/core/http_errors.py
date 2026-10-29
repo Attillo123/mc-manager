@@ -36,7 +36,8 @@ def install_http_handling(app: FastAPI) -> None:
                 response = error_response(request, 500, {"code": "INTERNAL_ERROR", "message": "服务暂时不可用，请向管理员提供请求编号"})
         response.headers["X-Request-ID"] = request.state.request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Cache-Control"] = "no-store"
+        if "Cache-Control" not in response.headers:
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.exception_handler(HTTPException)

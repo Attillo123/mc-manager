@@ -7,6 +7,7 @@ import WhitelistView from '../src/views/WhitelistView.vue'
 import BackupsView from '../src/views/BackupsView.vue'
 import * as api from '../src/services/api'
 import * as stage5 from '../src/services/stage5'
+import { selectValue } from './select'
 
 vi.mock('../src/services/api', async importOriginal => ({
   ...await importOriginal<typeof import('../src/services/api')>(), getCurrentUser: vi.fn(), listServers: vi.fn(),
@@ -74,7 +75,7 @@ describe('世界规则', () => {
 
   it('整数拒绝小数和越界值，浮点规则支持有效小数', async () => {
     await open(GamerulesView)
-    await wrapper.find('.detail-section select').setValue(integer.name)
+    await selectValue(wrapper, '.detail-section .app-select', integer.name)
     vi.mocked(stage5.getRule).mockResolvedValue({ name: integer.name, value: 3, refreshed: true, message: null })
     await click('查询当前值')
     await wrapper.find('input[type=number]').setValue(1.5)
@@ -82,7 +83,7 @@ describe('世界规则', () => {
     await wrapper.find('input[type=number]').setValue(-1)
     await wrapper.find('form').trigger('submit')
     expect(stage5.setRule).not.toHaveBeenCalled()
-    await wrapper.find('.detail-section select').setValue(floating.name)
+    await selectValue(wrapper, '.detail-section .app-select', floating.name)
     vi.mocked(stage5.getRule).mockResolvedValue({ name: floating.name, value: 1, refreshed: true, message: null })
     await click('查询当前值')
     await wrapper.find('input[type=number]').setValue(1.125)
@@ -110,7 +111,7 @@ describe('世界规则', () => {
     vi.mocked(stage5.getRule).mockReturnValueOnce(new Promise(done => { resolve = done }))
     await open(GamerulesView)
     await click('查询当前值')
-    await wrapper.find('.detail-section select').setValue(integer.name)
+    await selectValue(wrapper, '.detail-section .app-select', integer.name)
     resolve({ name: boolean.name, value: true, refreshed: true, message: null })
     await flushPromises()
     expect(wrapper.text()).toContain('当前值：未知')
@@ -155,7 +156,7 @@ describe('白名单', () => {
     let resolve!: (value: stage5.WhitelistSnapshot) => void
     vi.mocked(stage5.getWhitelist).mockReturnValueOnce(new Promise(done => { resolve = done }))
     await open(WhitelistView)
-    await wrapper.find('.server-picker select').setValue('2')
+    await selectValue(wrapper, '.server-picker .app-select', '2')
     await flushPromises()
     resolve({ ...whitelist, players: ['OldPlayer'] })
     await flushPromises()
@@ -226,7 +227,7 @@ describe('备份', () => {
     await open(BackupsView)
     expect(wrapper.text()).toContain('结果未知，请核对归档')
     expect(wrapper.text()).not.toContain('已完成')
-    await wrapper.find('.server-picker select').setValue('2')
+    await selectValue(wrapper, '.server-picker .app-select', '2')
     await flushPromises()
     expect(wrapper.text()).not.toContain('/archive.zip')
     expect(stage5.getBackupCapability).toHaveBeenLastCalledWith(2)

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import AppLayout from '../layouts/AppLayout.vue'
 import ServerPicker from '../components/ServerPicker.vue'
+import AppSelect from '../components/AppSelect.vue'
 import { useServerContext } from '../composables/useServerContext'
 import { apiErrorMessage, getPlayers, runPlayerAction, type PlayerAction, type PlayerList } from '../services/api'
 
@@ -15,6 +16,7 @@ const player = ref('')
 const message = ref('')
 const action = ref<PlayerAction>('message')
 const labels = { kick: '踢出', ban: '封禁', pardon: '解除封禁', message: '私聊' }
+const actionOptions = Object.entries(labels).map(([value, label]) => ({ value, label }))
 let generation = 0
 const validPlayer = computed(() => /^[A-Za-z0-9_]{3,16}$/.test(player.value))
 const canSubmit = computed(() => isAdmin.value && !!serverId.value && !sending.value && validPlayer.value && (action.value !== 'message' || (message.value.trim().length > 0 && message.value.length <= 256 && !/[\x00-\x1f\x7f]/.test(message.value))))
@@ -104,7 +106,7 @@ async function submit() {
       <fieldset :disabled="sending || !serverId" class="form-fields">
         <label>玩家名称<input v-model="player" required pattern="[A-Za-z0-9_]{3,16}" minlength="3" maxlength="16" placeholder="Steve" /></label>
         <p class="field-help">可手动输入离线玩家名称以封禁或解除封禁；只接受单个玩家，不接受选择器。</p>
-        <label>操作<select v-model="action"><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option></select></label>
+        <label>操作<AppSelect v-model="action" :options="actionOptions" aria-label="玩家操作" /></label>
         <label v-if="action === 'message'">私聊内容<input v-model="message" required maxlength="256" placeholder="输入消息（最多 256 字符）" /></label>
       </fieldset>
       <button class="primary-button" :disabled="!canSubmit">{{ sending ? '正在发送…' : `确认${labels[action]}` }}</button>

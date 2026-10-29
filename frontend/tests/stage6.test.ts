@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import CatalogView from '../src/views/CatalogView.vue'
 import ToolsView from '../src/views/ToolsView.vue'
 import * as api from '../src/services/api'
+import { selectValue } from './select'
 
 vi.mock('../src/services/api', async importOriginal => ({
   ...await importOriginal<typeof import('../src/services/api')>(),
@@ -36,7 +37,7 @@ it('图鉴按名称、ID、别名搜索并按分类筛选', async () => {
   expect(wrapper.findAll('.catalog-card')).toHaveLength(1)
   expect(wrapper.find('.catalog-card').text()).toContain('钻石')
   await wrapper.find('input[type=search]').setValue('')
-  await wrapper.find('.catalog-filters select').setValue('blocks')
+  await selectValue(wrapper, '.catalog-filters .app-select', 'blocks')
   expect(wrapper.find('.catalog-card').text()).toContain('minecraft:stone')
   expect(wrapper.find('.catalog-card').text()).toContain('未提供')
 })
@@ -59,15 +60,18 @@ it('物品与效果跳转保留服务器和资源，viewer 只读浏览', async 
   expect(api.runTool).not.toHaveBeenCalled()
 })
 
-it('分页并在剪贴板不可用时提供手动复制 ID', async () => {
-  vi.mocked(api.getToolOptions).mockResolvedValue({ ...data, items: Array.from({ length: 61 }, (_, index) => item(`item_${index}`)) })
+it('分页保留已加载图标，返回第一页不会重新创建图片元素', async () => {
+  vi.mocked(api.getToolOptions).mockResolvedValue({ ...data, items: Array.from({ length: 61 }, (_, index) => ({ ...item(`item_${index}`), icon: 'items/minecraft/diamond.png' })) })
   await open()
-  expect(wrapper.findAll('.catalog-card')).toHaveLength(60)
+  expect(wrapper.findAll('.catalog-card:not([style*="display: none"])')).toHaveLength(60)
+  const firstPageImage = wrapper.find('.catalog-card img').element
   await wrapper.findAll('button').find(button => button.text() === '下一页')!.trigger('click')
-  expect(wrapper.findAll('.catalog-card')).toHaveLength(1)
-  await wrapper.find('.catalog-card button').trigger('click')
+  expect(wrapper.findAll('.catalog-card:not([style*="display: none"])')).toHaveLength(1)
+  await wrapper.find('.catalog-card:not([style*="display: none"]) button').trigger('click')
   await flushPromises()
   expect(wrapper.find('[role=status]').text()).toContain('minecraft:item_60')
+  await wrapper.findAll('button').find(button => button.text() === '上一页')!.trigger('click')
+  expect(wrapper.find('.catalog-card img').element).toBe(firstPageImage)
 })
 
 it('切换服务器后丢弃迟到的数据，版本缺失明确提示', async () => {
@@ -75,7 +79,7 @@ it('切换服务器后丢弃迟到的数据，版本缺失明确提示', async (
   vi.mocked(api.getToolOptions).mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }))
   await open()
   vi.mocked(api.getToolOptions).mockResolvedValue({ ...data, available: false, message: '缺少 26.3.1 版本数据', items: [] })
-  await wrapper.find('.server-picker select').setValue('2')
+  await selectValue(wrapper, '.server-picker .app-select', '2')
   await flushPromises()
   resolveOld(data)
   await flushPromises()
@@ -85,7 +89,7 @@ it('切换服务器后丢弃迟到的数据，版本缺失明确提示', async (
 
 it('图鉴选择自动填入工具，仍需管理员填写玩家并确认', async () => {
   await open(ToolsView, '/tools?server=1&tool=effect&resource=minecraft%3Aspeed')
-  expect((wrapper.find('select[required]').element as HTMLSelectElement).value).toBe('minecraft:speed')
+  expect(wrapper.find('.resource-select').text()).toContain('minecraft:speed')
   expect(wrapper.find('h3').text()).toBe('Buff 效果')
   expect(wrapper.find('button.primary-button').attributes('disabled')).toBeDefined()
   expect(api.runTool).not.toHaveBeenCalled()
@@ -94,7 +98,7 @@ it('图鉴选择自动填入工具，仍需管理员填写玩家并确认', asyn
 it('工具拒绝图鉴链接中不属于目标版本的资源', async () => {
   await open(ToolsView, '/tools?server=1&resource=minecraft%3Afake_item')
   expect(wrapper.find('[role=alert]').text()).toContain('不在当前服务器版本')
-  expect((wrapper.find('select[required]').element as HTMLSelectElement).value).toBe('')
+  expect(wrapper.find('.resource-select').text()).toContain('请选择')
 })
 
 it('显示已导入的平面图标并支持只查看有图标的资源', async () => {

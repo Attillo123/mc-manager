@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import AppLayout from '../layouts/AppLayout.vue'
 import ServerPicker from '../components/ServerPicker.vue'
+import AppSelect from '../components/AppSelect.vue'
 import { useServerContext } from '../composables/useServerContext'
 import { apiErrorMessage, getToolOptions, resourceIconUrl, type ToolOptions } from '../services/api'
 
@@ -19,6 +20,7 @@ const failedIcons = ref(new Set<string>())
 let generation = 0
 const entries = computed(() => data.value?.available ? data.value[kind.value] : [])
 const categories = computed(() => [...new Set(entries.value.map(entry => entry.category || 'uncategorized'))].sort())
+const categoryOptions = computed(() => [{ value: '', label: '全部分类' }, ...categories.value.map(value => ({ value, label: value === 'uncategorized' ? '未分类' : value }))])
 const iconCount = computed(() => entries.value.filter(entry => entry.icon).length)
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase()
@@ -33,7 +35,7 @@ watch([search, category, kind, iconsOnly], () => { page.value = 1; notice.value 
 watch(kind, () => { category.value = '' })
 watch(serverId, () => { search.value = ''; category.value = ''; void load() })
 
-async function load() {
+async function load(forceRefresh = false) {
   const id = serverId.value
   const ticket = ++generation
   data.value = null
@@ -44,7 +46,7 @@ async function load() {
   loading.value = !!id
   if (!id) return
   try {
-    const response = await getToolOptions(id)
+    const response = await getToolOptions(id, forceRefresh)
     if (ticket === generation) data.value = response
   } catch (failure) {
     if (ticket === generation) error.value = apiErrorMessage(failure)
@@ -66,7 +68,7 @@ async function copyId(id: string) {
 <template>
   <AppLayout title="物品图鉴 / Buff">
     <div class="page-intro"><div><p class="eyebrow">版本资源</p><h2>物品图鉴与效果列表</h2><p class="muted">按所选服务器的实际版本浏览；管理工具使用相同数据校验。</p></div></div>
-    <div class="management-toolbar"><ServerPicker v-model="serverId" :servers="servers" /><button class="secondary-button" :disabled="loading || !serverId" @click="load">刷新图鉴</button></div>
+    <div class="management-toolbar"><ServerPicker v-model="serverId" :servers="servers" /><button class="secondary-button" :disabled="loading || !serverId" @click="load(true)">刷新图鉴</button></div>
     <p v-if="contextError || error" class="form-error" role="alert">{{ contextError || error }}</p>
     <p v-if="ready && !servers.length" class="muted">请先在节点设置中连接并同步服务器。</p>
     <p v-if="loading" class="muted">正在读取版本数据…</p>
@@ -75,14 +77,20 @@ async function copyId(id: string) {
       <p class="muted">Minecraft {{ data.version }} · 物品 {{ data.items.length }} · Buff {{ data.effects.length }}</p>
       <p v-if="incomplete" class="remote-warning">部分名称、图标或属性尚未导入，显示 ID 和占位图；可补充同版本客户端资源。未知属性以“未提供”显示。</p>
       <div class="tool-tabs" role="group" aria-label="图鉴类型"><button class="secondary-button" :class="{ selected: kind === 'items' }" @click="kind = 'items'">物品</button><button class="secondary-button" :class="{ selected: kind === 'effects' }" @click="kind = 'effects'">Buff 效果</button></div>
-      <div class="catalog-filters"><label>搜索名称、ID 或别名<input v-model="search" type="search" placeholder="minecraft:diamond" /></label><label>分类<select v-model="category"><option value="">全部分类</option><option v-for="name in categories" :key="name" :value="name">{{ name === 'uncategorized' ? '未分类' : name }}</option></select></label></div>
+      <div class="catalog-filters"><label>搜索名称、ID 或别名<input v-model="search" type="search" placeholder="minecraft:diamond" /></label><label>分类<AppSelect v-model="category" :options="categoryOptions" aria-label="图鉴分类" /></label></div>
       <div class="management-toolbar"><label class="catalog-icon-toggle"><input v-model="iconsOnly" type="checkbox" />仅显示有图标的资源</label><span class="muted">当前列表已收录图标 {{ iconCount }} / {{ entries.length }}</span></div>
       <p v-if="notice" role="status">{{ notice }}</p>
       <p class="muted">匹配 {{ filtered.length }} 项</p>
       <div class="catalog-grid">
-        <article v-for="entry in visible" :key="entry.id" class="catalog-card">
-          <img v-if="entry.icon && data.version && !failedIcons.has(entry.id)" :src="resourceIconUrl(data.version, entry.icon)" alt="" loading="lazy" @error="failedIcons.add(entry.id)" />
-          <div v-else class="catalog-placeholder" aria-label="暂无图标">{{ kind === 'effects' ? '✦' : '◇' }}</div>
+        <article v-for="entry in filtered" v-show="visible.includes(entry)" :key="entry.id" class="catalog-card">
+          <div v-show="kind === 'items'">
+            <img v-if="entry.icon && data.version && !failedIcons.has(entry.id)" :src="resourceIconUrl(data.version, entry.icon)" alt="" loading="lazy" @error="failedIcons.add(entry.id)" />
+            <div v-else class="catalog-placeholder" aria-label="暂无图标">◇</div>
+          </div>
+          <div v-show="kind === 'effects'">
+            <img v-if="entry.icon && data.version && !failedIcons.has(entry.id)" :src="resourceIconUrl(data.version, entry.icon)" alt="" loading="lazy" @error="failedIcons.add(entry.id)" />
+            <div v-else class="catalog-placeholder" aria-label="暂无图标">✦</div>
+          </div>
           <h3>{{ entry.name_zh || entry.name_en || entry.id.split(':')[1] }}</h3><p v-if="entry.name_en" class="muted">{{ entry.name_en }}</p><code>{{ entry.id }}</code>
           <p class="muted">分类：{{ !entry.category || entry.category === 'uncategorized' ? '未分类' : entry.category }}</p>
           <p v-if="kind === 'items'" class="muted">最大堆叠：{{ entry.max_stack_size ?? '未提供' }}</p>

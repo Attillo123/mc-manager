@@ -70,6 +70,8 @@ async def test_catalog_icons_authenticated_and_allowlisted(registries):
             response = await client.get("/api/v1/catalog/26.3/icons/items/diamond.png")
             assert response.status_code == 200 and response.content == PNG
             assert response.headers["content-type"] == "image/png"
+            assert response.headers["cache-control"] == "public, max-age=604800"
+            assert "etag" in response.headers
             for path in ("gamerules.json", "unlisted.png", "%2e%2e/manifest.json"):
                 assert (await client.get(f"/api/v1/catalog/26.3/icons/{path}")).status_code == 404
             assert (await client.get("/api/v1/catalog/26.4/icons/items/diamond.png")).status_code == 404

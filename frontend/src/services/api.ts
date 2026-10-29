@@ -168,8 +168,23 @@ export async function getPlayers(serverId: number): Promise<PlayerList> {
   return (await api.get<PlayerList>(`/servers/${serverId}/players`, { timeout: 30_000 })).data
 }
 
-export async function getToolOptions(serverId: number): Promise<ToolOptions> {
-  return (await api.get<ToolOptions>(`/servers/${serverId}/tools/options`, { timeout: 20_000 })).data
+const toolOptionsCache = new Map<number, { expires: number; data: ToolOptions }>()
+const toolOptionsRequests = new Map<number, Promise<ToolOptions>>()
+const TOOL_OPTIONS_CACHE_MS = 5 * 60 * 1000
+
+export async function getToolOptions(serverId: number, forceRefresh = false): Promise<ToolOptions> {
+  const cached = toolOptionsCache.get(serverId)
+  if (!forceRefresh && cached && cached.expires > Date.now()) return cached.data
+  const pending = toolOptionsRequests.get(serverId)
+  if (!forceRefresh && pending) return pending
+  const request = api.get<ToolOptions>(`/servers/${serverId}/tools/options`, { timeout: 20_000 })
+    .then(response => {
+      toolOptionsCache.set(serverId, { expires: Date.now() + TOOL_OPTIONS_CACHE_MS, data: response.data })
+      return response.data
+    })
+    .finally(() => { toolOptionsRequests.delete(serverId) })
+  toolOptionsRequests.set(serverId, request)
+  return request
 }
 
 export async function runPlayerAction(serverId: number, player: string, action: PlayerAction, message?: string): Promise<ToolResult> {

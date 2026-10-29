@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import AppLayout from '../layouts/AppLayout.vue'
 import ServerPicker from '../components/ServerPicker.vue'
+import AppSelect from '../components/AppSelect.vue'
 import { useServerContext } from '../composables/useServerContext'
 import { apiErrorMessage } from '../services/api'
 import { getRule, getRules, setRule, type RuleCatalog, type RuleCurrent } from '../services/stage5'
@@ -22,6 +23,7 @@ let generation = 0
 let queryGeneration = 0
 const selectedRule = computed(() => catalog.value?.rules.find(rule => rule.name === name.value))
 const filteredRules = computed(() => catalog.value?.rules.filter(rule => `${rule.name} ${rule.name_zh} ${rule.description}`.toLowerCase().includes(search.value.trim().toLowerCase())) ?? [])
+const ruleOptions = computed(() => filteredRules.value.map(rule => ({ value: rule.name, label: rule.name_zh || rule.name, description: rule.name })))
 const valid = computed(() => {
   const rule = selectedRule.value
   if (!rule || !current.value?.refreshed || current.value.name !== rule.name) return false
@@ -112,7 +114,7 @@ async function save() {
     <section v-if="catalog?.available" class="detail-section">
       <label>搜索规则<input v-model="search" :disabled="sending" placeholder="名称、规则 ID 或说明，如死亡不掉落" /></label>
       <p class="field-help">规则默认值来自版本资料；当前值需从服务器查询。</p>
-      <label>世界规则<select v-model="name" :disabled="sending"><option v-for="rule in filteredRules" :key="rule.name" :value="rule.name">{{ rule.name_zh || rule.name }} · {{ rule.name }}</option></select></label>
+      <label>世界规则<AppSelect v-model="name" :options="ruleOptions" :disabled="sending" aria-label="世界规则" /></label>
       <template v-if="selectedRule">
         <p class="muted">{{ selectedRule.description }} · 默认值：{{ selectedRule.default }}</p>
         <p>当前值：<strong>{{ current?.refreshed ? String(current.value) : '未知' }}</strong></p>
