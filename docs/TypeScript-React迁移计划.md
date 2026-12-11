@@ -28,7 +28,7 @@
 | 文档准备 | 完成设计与代码证据核对，检查结果见文档 PR | 从文档提交创建实现短分支 |
 | 阶段一 React 前端 | 1A 代码已实现：`frontend-react/` 登录、列表、详情/状态；默认入口仍为 Vue，验证边界见 [验收记录](./React-1A验收.md) | 1A 审查与 CI 后可接续只读 Fastify 试点；1B 管理页面尚未迁移 |
 | 阶段二 Fastify 试点 | PR #5、#6 已合入；`main` 的 `113751eabbfc2fcc08a9eb441fc0498b032f5837` 在 Linux Verify [48819514573](https://github.com/Attillo123/mc-manager/actions/runs/48819514573) 全部通过，含隔离 PostgreSQL、真实 FastAPI/Fastify、Nginx 精确选路、React/Vue 与回退合同；本机 Docker Linux 引擎不可用 | 阶段三 3A 在独立分支实施；生产切流与真实 Minecraft 部署未执行 |
-| 阶段三业务 API | 3A 草稿 [PR #7](https://github.com/Attillo123/mc-manager/pull/7) 已实现 auth/users、同一 TS 实例列表认证、管理员工具和初始化、单写锁及可选代理；users 复用参数化 SQL，未引入 Drizzle 或改 DDL；基线见 [用户认证基线](./阶段3A-用户认证基线.md)，交接见 [运行手册](./阶段3A-交接运行手册.md) | Linux 真实服务合同正在 CI 验证，保持草稿，不合并或部署；3B–3E 未迁移 |
+| 阶段三业务 API | 3A [PR #7](https://github.com/Attillo123/mc-manager/pull/7) 已实现并自动化验收：代码提交 `c209f1b1d3c9bfdcca445c94b8be2bae9f619ec2` 的 Linux Verify [48828620359](https://github.com/Attillo123/mc-manager/actions/runs/48828620359) 全部成功；auth/users、同一 TS 实例列表认证、管理员工具和初始化、单写锁、可选代理与实际写方回退均覆盖；users 复用参数化 SQL，未引入 Drizzle 或改 DDL | 3A 可审查，默认部署仍为 FastAPI，不合并或部署；详见 5.5、[用户认证基线](./阶段3A-用户认证基线.md) 和 [运行手册](./阶段3A-交接运行手册.md)；3B–3E 未迁移 |
 | 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |
 
 每个实现 PR 更新此表及对应验收记录，写清“代码已实现 / 自动化已通过 / 真实环境已验证 / 未验证项”。小切片先交付，后续阶段按依赖接续；这是执行和回归清单，无需为每个条目另设人工审批。
@@ -195,6 +195,19 @@
 - 前端：现有 `frontend/tests/` 与新增 React 测试并行；图鉴和工具选项缓存、切换实例时状态隔离仍要验证。
 
 **阶段三完成定义**：所有纳入的业务路由与管理工具已由 TS 承担，旧消费者合同和新前端回归通过；旧数据可读写、旧 Cookie/密码/节点凭据兼容、任务单一归属与中断语义通过；新建库与旧库升级、回退演练有记录；Compose、环境变量示例、迁移入口与 CI 同步。只有无剩余 Python 调用和恢复依赖后才移除 Python 业务服务；未完成的模块继续明确保留旧负责人，不宣称全量完成。真实 Minecraft、容器与数据验收分别记录，不能用 mock 测试替代。
+
+### 5.5 阶段 3A 实施与验收记录
+
+2026-12-12 核对 GitHub main 仍为 `113751eabbfc2fcc08a9eb441fc0498b032f5837`，按协调员接续已有独立分支 `feat/ts-auth-users-3a` 和 PR #7。代码验收提交为 `c209f1b1d3c9bfdcca445c94b8be2bae9f619ec2`，后续文档补记不改变部署或业务逻辑；阶段二主分支 Verify 48819514573 的成功结论继续有效。
+
+覆盖 `POST /auth/login`、`POST /auth/logout`、`GET /auth/me`、`GET /users`、`POST /users`、`PATCH /users/{user_id}`、`POST /users/{user_id}/reset-password`（均为 `/api/v1`），以及现有 `GET /servers` 的同一套 TS 实时会话校验。默认 Python 模式保留全部旧行为；3A 预览同批切换 auth/users，Python 关闭这批路由及管理员初始化/重置，只保留未迁业务对相同 JWT/users 的读取。TS 写入直接使用持有互斥锁的连接，启动和维护工具竞争同一锁时拒绝继续。
+
+- Linux Verify [48828620359](https://github.com/Attillo123/mc-manager/actions/runs/48828620359) 四项 job 全通过：Python 419 tests；Vue 45 tests 与构建；React 6 tests、API 类型检查与构建；TS 构建和 17 tests。真实 PostgreSQL 18、FastAPI/Fastify、Nginx 精确分流与 React/Vue 浏览器验收均跑实，3A 启用和写方回退后各 5 个浏览器用例通过。
+- 固定 Python/Node Argon2id 与 HS256 向量、旧 PostgreSQL 密码登录、新建和重置密码由 Python 回验、双向 Cookie、未迁详情/状态与 viewer 写入拒绝均通过。包含原错误字段及请求编号、JSON/媒体类型/422 脱敏、CORS/Origin、尾斜杠/405、无 Cookie/无效/过期、实时停用及改角色、客户端身份头忽略；未增加客户端身份信任或令牌撤销语义。
+- 隔离库中的独立角色确实不能写 mcsm_nodes/server_instances/backup_jobs、删除 users 或执行 DDL；auth/users 请求前后其他业务表与 Alembic 版本不变。Alembic 建库、现有枚举/序列/唯一约束/默认值和 TS 后续插入通过，`auth-users-alembic-schema` 保存脱敏 schema-only dump。没有运行 Drizzle push、生产 DDL、生产数据操作或角色授权变更。
+- 回退实际停止 TS 写方、维护工具重置管理员、拒绝提升 viewer，再恢复 Python 写方和默认 Nginx；原 TS Cookie、TS 密码和数据可由 Python 继续使用，随后 React/Vue 浏览器合同通过。无需数据库 downgrade 或批量密码重置，操作步骤与旧工具归属见 [交接手册](./阶段3A-交接运行手册.md)。
+
+本机 `npm --prefix backend-ts run build` 与 17 tests 通过；Python 全量 418 passed / 1 PostgreSQL skipped，使用独立 basetemp 避开 Windows 默认临时目录权限；最终阶段 6 聚焦回归 19 passed / 1 skipped。可选 Compose 合并配置检查通过。Windows Docker Linux 引擎未执行本轮容器验收，容器/数据库/代理/两前端证据来自上述 Linux CI；未验证生产部署、生产脱敏副本 schema 漂移和真实 Minecraft 节点，不将此记录扩大为这些环境的验收。节点、Fernet 凭据和运行层未迁移，3B–3E 继续由 Python 负责。
 
 ## 6. 阶段四：独立决定 Minecraft 运行层的 Go / Node.js
 
