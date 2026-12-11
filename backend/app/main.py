@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, text
+from starlette.routing import Route
 
 from app.api.auth import router as auth_router
 from app.api.backups import router as backups_router
@@ -106,13 +107,14 @@ if settings.commands_owner == 'python':
 else:
     # Keep the original 405 boundary for methods that Nginx leaves in Python;
     # none of these placeholders can execute a game command.
-    async def command_method_only():
-        raise HTTPException(405, detail="Method Not Allowed", headers={"Allow": "POST"})
+    class CommandMethodOnly:
+        async def __call__(self, scope, receive, send):
+            raise HTTPException(405, detail="Method Not Allowed", headers={"Allow": "POST"})
 
     for action in ("give", "effect", "teleport", "fill"):
-        app.add_api_route(f"/api/v1/servers/{{server_id}}/tools/{action}", command_method_only, methods=["GET"], include_in_schema=False)
+        app.router.routes.append(Route(f"/api/v1/servers/{{server_id}}/tools/{action}", CommandMethodOnly()))
     for action in ("kick", "ban", "pardon", "message"):
-        app.add_api_route(f"/api/v1/servers/{{server_id}}/players/{{player}}/{action}", command_method_only, methods=["GET"], include_in_schema=False)
+        app.router.routes.append(Route(f"/api/v1/servers/{{server_id}}/players/{{player}}/{action}", CommandMethodOnly()))
 app.include_router(gamerules_router, prefix="/api/v1")
 app.include_router(whitelist_router, prefix="/api/v1")
 app.include_router(backups_router, prefix="/api/v1")
