@@ -1,6 +1,6 @@
 # React 阶段 1A 验收记录
 
-2026-12-11，分支 `feat/react-preview-1a`，文档基线 `8184e5d`，文档 PR #3 已合入 main（`919cd53`）。首个实现保存提交为 `8420726`；本 PR 直接面向 main。预览操作见 [README](../README.md#react-阶段-1a-预览)。
+2026-12-11，分支 `feat/react-preview-1a`，文档基线 `8184e5d`，文档 PR #3 已合入 main（`919cd53`）。首个实现保存提交为 `8420726`；[实现 PR #4](https://github.com/Attillo123/mc-manager/pull/4) 直接面向 main。预览操作见 [README](../README.md#react-阶段-1a-预览)。
 
 ## 已实现范围
 
@@ -22,13 +22,15 @@
 | Vue 原回归 | 45 项通过，类型检查与生产构建通过 |
 | 后端会话新增回归 | 5 项通过，同一 Cookie 角色变更/停用、缺失/过期/伪造/不存在用户；拒绝请求不能调用远端适配器 |
 | 原后端全量与 Ruff | 418 项通过、1 项 PostgreSQL 专用用例跳过，Ruff 通过；本机默认 pytest 临时目录权限异常已恢复：先建 `backend/.test-tmp/` 并使用 `--basetemp=.test-tmp/react-1a-final` |
-| 真实 FastAPI + Chromium | 3 项通过；Nginx 专用用例本机跳过，交 Linux CI |
+| 真实 FastAPI + Chromium | 本机 4 项通过（含 390px 导航开关及 Vue 参数）；Nginx 专用用例本机跳过。Linux Node 22 已通过，见下方 CI 证据 |
 | 新 React 依赖审计 | `npm --prefix frontend-react audit --registry=https://registry.npmjs.org`：0 个漏洞 |
-| 容器 / Nginx / PostgreSQL | Windows 本机 Docker 引擎不可用；Linux Verify 负责镜像构建、`docker compose config --quiet`、`nginx -t`、实际 Nginx 浏览器回归和既有 PostgreSQL 后端回归 |
+| 容器 / Nginx / PostgreSQL | Linux Verify 已通过镜像构建、`docker compose config --quiet`、`nginx -t`、实际 Nginx 浏览器回归；后端含 PostgreSQL 共 419 项通过，Vue 45 项通过；Windows 本机 Docker 引擎不可用 |
 
 浏览器用例在 `frontend-react/e2e/session.spec.ts`，自动启动真实 FastAPI HTTP 服务，使用临时目录中的 SQLite 和测试账号 `preview-admin` / `preview-viewer`。仅替换 MCSManager 远端 `get_instance_detail`：一个实例返回 0 玩家/未知版本，另一个返回 `REMOTE_AUTH_FAILED`，验证 HTTP 200 缓存故障提示。未访问开发库、用户账号或真实节点。
 
-用例逐一核对 admin/viewer 登录、直接打开详情和刷新页面、首次一次详情调用/点击一次刷新调用、viewer 原生命周期 API 403、返回列表、Vue 详情、Vue 与 React 两标签共享登录、任一前端退出后另一前端下次请求回登录、有效签名的过期 JWT、拒绝外站 redirect。Linux Nginx 模式重复上述用例，并检查两套深链 HTML、安全头、缓存、资源子路径、缺失 JS 404 和 API 请求编号。
+用例逐一核对 admin/viewer 登录、直接打开详情和刷新页面、首次一次详情调用/点击一次刷新调用、viewer 原生命周期 API 403、返回列表、Vue 详情、Vue 与 React 两标签共享登录、任一前端退出后另一前端下次请求回登录、有效签名的过期 JWT、拒绝外站 redirect。另检查 390px 移动布局的菜单开关、无水平溢出和回 Vue 的 `server` 参数。Linux Nginx 模式重复上述用例，并检查两套深链 HTML、安全头、缓存、资源子路径、缺失 JS 404 和 API 请求编号；`/react` 使用相对跳转，保留外层 HTTPS 代理的来源。
+
+[Linux CI 运行 48809259866](https://github.com/Attillo123/mc-manager/actions/runs/48809259866) 已在 `b35240d` 上完整通过：React 6 项组件测试/类型/构建/OpenAPI、Vite 模式 3 项浏览器测试、Nginx 模式 4 项浏览器测试、后端 419 项和 Vue 45 项。随后新增的移动导航用例在本机通过，并由同一 CI 路径接续；最终提交的全部检查以 [PR #4 Checks](https://github.com/Attillo123/mc-manager/pull/4/checks) 为准。最初 `ubuntu-latest` 升至 26.04 导致 Playwright 安装失败，已固定 React job 到受支持的 Ubuntu 24.04 后恢复。
 
 Linux CI 的可复验 Nginx 路径：构建 `docker build -f frontend/Dockerfile -t mc-react-preview .`，启动 `E2E_API_PORT=8000 python frontend-react/scripts/e2e_backend.py`，使用 host 网络和 `--add-host backend:127.0.0.1` 运行镜像，再设置 `E2E_BASE_URL=http://127.0.0.1:8080` 运行 `npm --prefix frontend-react run test:e2e`。详细环境/清理命令固定在 [Verify](../.github/workflows/verify.yml)，失败保存截图与 trace。
 
