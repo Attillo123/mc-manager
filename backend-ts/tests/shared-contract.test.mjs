@@ -31,7 +31,19 @@ test('shared HTTP original baseline, single commands, roles and unchanged databa
  await mode({command_mode:'http'});assert.equal((await compare(base+'/whitelist/on','POST')).status,502)
  await mode({reject_save:true});assert.equal((await compare(base+'/whitelist/on','POST')).data.code,'REMOTE_COMMAND_REJECTED')
  await mode({})
+ const concurrentStart=(await audit()).length
+ const parallel=await Promise.all([request(ts,base+'/players',admin),request(ts,base+'/gamerules/minecraft:advance_time',admin),request(ts,base+'/whitelist',admin)])
+ assert.ok(parallel.every(value=>value.status===200))
+ const windows=(await audit()).slice(concurrentStart).filter(row=>row.path.endsWith('/outputlog')||row.command)
+ assert.equal(windows.filter(row=>row.command).length,3)
+ for(let index=0;index<windows.length;index+=3) assert.deepEqual(windows.slice(index,index+3).map(row=>row.command?'command':'log'),['log','command','log'])
+ const second=(await owner.query("INSERT INTO server_instances(node_id,remote_daemon_id,remote_instance_id,name,last_status) VALUES($1,'other-daemon','live','Other isolated','0') RETURNING id",[node.id])).rows[0].id
+ const crossStart=(await audit()).length
+ const cross=await Promise.all([request(ts,base+'/players',admin),request(ts,'/servers/'+second+'/players',admin)])
+ assert.ok(cross.every(value=>value.data.players[0].name==='Steve'))
+ assert.deepEqual((await audit()).slice(crossStart).filter(row=>row.command).map(row=>row.daemon).sort(),['other-daemon','shared-daemon'])
+ await owner.query('DELETE FROM server_instances WHERE id=$1',[second])
  assert.deepEqual((await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows,before)
  const rows=(await readFile(process.env.PANEL_TEST_AUDIT,'utf8')).trim().split('\n').filter(Boolean).map(row=>JSON.parse(row))
- assert.ok(rows.filter(row=>row.command).every(row=>row.daemon==='shared-daemon'))
+ assert.ok(rows.filter(row=>row.command).every(row=>['shared-daemon','other-daemon'].includes(row.daemon)))
 })
