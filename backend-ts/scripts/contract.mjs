@@ -19,6 +19,7 @@ const children = []
 const containers = []
 const files = []
 let admin, postgresContainer, databaseCreated = false, roleCreated = false
+let pythonService
 const python = process.env.PYTHON || 'python'
 const logPath = resolve(process.env.PILOT_TEST_LOG_DIR || join(root, '.test-tmp', `pilot-${suffix}`))
 await (await import('node:fs/promises')).mkdir(logPath, { recursive: true })
@@ -102,7 +103,7 @@ try {
   } finally { await owner.end() }
   run(python, ['backend-ts/scripts/fixture_api.py', '--seed'], { env: environment })
   environment.PILOT_TEST_EXPIRED = run(python, ['backend-ts/scripts/fixture_api.py', '--expired'], { env: environment })
-  background(python, ['backend-ts/scripts/fixture_api.py'], environment, 'fastapi')
+  pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], environment, 'fastapi')
   await wait('http://127.0.0.1:8000/api/v1/health')
   if (nginx) {
     run('docker', ['build', '-f', 'backend-ts/Dockerfile', '-t', `mc-pilot-api:${suffix}`, '.'])
@@ -122,6 +123,19 @@ try {
   const contracts = spawnSync(process.execPath, ['--test', authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
   if (contracts.status !== 0) throw new Error('Real PostgreSQL/FastAPI/Fastify contract failed')
   if (nginx) {
+    if (authUsers) {
+      // Baseline routes exist only for sequential contract replay. Exercise
+      // proxy/browser acceptance against the actual ownership mode afterwards.
+      pythonService.kill('SIGTERM')
+      await new Promise(resolve => pythonService.once('exit', resolve))
+      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0' }, 'fastapi-unmigrated')
+      await wait('http://127.0.0.1:8000/api/v1/health')
+      for (const path of ['/api/v1/auth/me', '/api/v1/users']) {
+        if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated auth/users routes')
+      }
+      const oldTool = spawnSync(python, ['-m', 'app.cli', 'reset-admin-password', '--username', 'preview-admin'], { cwd: join(root, 'backend'), env: environment, input: '', encoding: 'utf8', timeout: 5000 })
+      if (oldTool.status !== 1 || !oldTool.stderr.includes('Auth/users belongs to TypeScript')) throw new Error('Python maintenance tool did not refuse migrated ownership')
+    }
     // Only test setup mutates fixture rows. The service remains SELECT-only.
     const reset = new pg.Client({ connectionString: ownerUrl.href }); await reset.connect()
     try { await reset.query('TRUNCATE server_instances, mcsm_nodes RESTART IDENTITY CASCADE') } finally { await reset.end() }
@@ -154,10 +168,10 @@ try {
       if (resetAdmin.status !== 0) throw new Error('TypeScript administrator reset failed after stopping writer')
       const rejectViewer = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-viewer'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
       if (rejectViewer.status !== 1) throw new Error('Administrator tool expanded viewer privileges')
-      const old = children[0]
+      const old = pythonService
       old.kill('SIGTERM')
       await new Promise(resolve => old.once('exit', resolve))
-      background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0' }, 'fastapi-rollback')
+      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0' }, 'fastapi-rollback')
       await wait('http://127.0.0.1:8000/api/v1/health')
     }
     startNginx(false); await wait('http://127.0.0.1:8080/api/v1/health')

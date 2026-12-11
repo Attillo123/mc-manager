@@ -46,6 +46,8 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.command == "reset-admin-password":
+        if get_settings().auth_users_owner != 'python':
+            raise SystemExit('Auth/users belongs to TypeScript; use the TypeScript maintenance tool')
         password = getpass.getpass("新密码（至少 8 位）: ")
         confirmation = getpass.getpass("再次输入新密码: ")
         if len(password) < 8:
