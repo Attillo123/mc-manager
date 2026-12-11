@@ -38,6 +38,7 @@ test('HTTP strict integers retain JSON token kinds and permissions before sendin
    assert.equal(result.statusCode,422,count);assert.equal(result.json().detail[0].type,'int_type')
   }
   assert.equal(calls.length,0)
+  assert.equal((await app.inject({method:'POST',url:'/api/v1/servers/1/tools/give',headers,payload:'null'})).json().detail[0].type,'missing')
   assert.equal((await app.inject({method:'POST',url:'/api/v1/servers/1/tools/give',headers,payload:'{"target_player":"Steve","item_id":"stone","count":1}'})).statusCode,200)
   user.role='viewer'
   assert.equal((await app.inject({method:'POST',url:'/api/v1/servers/1/players/Steve/kick',headers})).statusCode,403)

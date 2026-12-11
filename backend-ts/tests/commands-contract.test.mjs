@@ -38,6 +38,7 @@ test('finite command parity, rejected parameters, live roles, single send and un
  ['tools/give',{target_player:'@a',item_id:'stone',count:1}],['tools/give',{target_player:'Steve',item_id:'stone\nop',count:1}],['tools/give',{target_player:'Steve',item_id:'stone',count:true}],['tools/give',{target_player:'Steve',item_id:'stone',count:65}],['tools/give',{target_player:'Steve',item_id:'stone',count:1,extra:'secret'}],
  ['tools/effect',{target_player:'Steve',effect_id:'speed',level:1,duration:'bad'}],['tools/effect',{target_player:'Steve',effect_id:'speed',level:1,duration:0}],['tools/teleport',{target_player:'Steve',x:30000001,y:0,z:0}],['tools/fill',{x1:0,y1:0,z1:0,x2:32,y2:32,z2:32,block_id:'stone'}],['tools/fill',{x1:0,y1:0,z1:0,x2:0,y2:0,z2:0,block_id:'stone',mode:'bad'}],['players/Steve/message',{message:'中文\n命令'}],['players/Steve/message',{message:' '.repeat(2)}],['players/ab/kick',undefined],['players/Steve;op/ban',undefined]]
  for(const [path,body] of invalid){const count=(await events()).length;assert.equal((await compare('/servers/'+ids[0]+'/'+path,body)).status,422);assert.equal((await events()).length,count)}
+ assert.equal((await compare('/servers/'+ids[0]+'/tools/give',null)).status,422)
  assert.equal((await compare('/servers/'+ids[0]+'/players/Steve/message',{message:'\ud800'})).status,422)
  for(const number of ['1.0','1e0']) {
   const count=(await events()).length,results=[]
