@@ -35,7 +35,7 @@ export async function initializeAdmin(store: UserStore, username?: string, passw
 type Issue = { type: string; loc: (string | number)[]; msg: string }
 function payload(request: FastifyRequest, kind: 'login' | 'create' | 'update' | 'reset'): Record<string, unknown> {
   const body = request.body
-  if (body === undefined || body === null) throw new HttpFailure(422, [{ type: 'missing', loc: ['body'], msg: 'Field required' }])
+  if (body === undefined) throw new HttpFailure(422, [{ type: 'missing', loc: ['body'], msg: 'Field required' }])
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpFailure(422, [{ type: 'model_attributes_type', loc: ['body'], msg: 'Input should be a valid dictionary or object to extract fields from' }])
   const values = body as Record<string, unknown>
   const issues: Issue[] = []
