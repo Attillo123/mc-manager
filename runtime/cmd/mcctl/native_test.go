@@ -86,3 +86,18 @@ func TestFollowLogsPreservesFailureExitCodes(t *testing.T) {
 		server.Close()
 	}
 }
+
+func TestCLIReadsEscapedLogWindows(t *testing.T) {
+	lines := make([]map[string]any, 256)
+	for index := range lines {
+		lines[index] = map[string]any{"seq": index + 1, "text": strings.Repeat("<", 2048)}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"epoch": "abc", "next_cursor": 256, "lines": lines})
+	}))
+	defer server.Close()
+	data, status, err := request(server.Client(), "GET", server.URL, nil)
+	if err != nil || status != 200 || len(data) < 3<<20 {
+		t.Fatalf("full escaped log window rejected: bytes=%d status=%d error=%v", len(data), status, err)
+	}
+}

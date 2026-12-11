@@ -49,8 +49,11 @@ func request(client *http.Client, method, address string, body any) ([]byte, int
 		return nil, 0, err
 	}
 	defer res.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(res.Body, (1<<20)+1))
-	if err == nil && (len(data) > 1<<20 || !json.Valid(data)) {
+	// A bounded 256 x 2 KiB log window can expand to about 3 MiB when
+	// JSON escapes HTML/control characters; keep a finite but sufficient cap.
+	const maxResponse = 4 << 20
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponse+1))
+	if err == nil && (len(data) > maxResponse || !json.Valid(data)) {
 		err = io.ErrUnexpectedEOF
 	}
 	return data, res.StatusCode, err
