@@ -41,7 +41,10 @@ export function database(connectionString: string, authUsers = false) {
       if (authUsers) {
         const result = await pool.query<{ unsafe: boolean }>(`SELECT (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls
           OR has_schema_privilege(current_user, 'public', 'CREATE')
-          OR NOT has_table_privilege(current_user, 'public.users', 'SELECT,INSERT,UPDATE')
+          OR NOT has_table_privilege(current_user, 'public.users', 'SELECT')
+          OR NOT has_table_privilege(current_user, 'public.users', 'INSERT')
+          OR NOT has_table_privilege(current_user, 'public.users', 'UPDATE')
+          OR NOT has_sequence_privilege(current_user, 'public.users_id_seq', 'USAGE')
           OR has_table_privilege(current_user, 'public.users', 'DELETE,TRUNCATE,REFERENCES,TRIGGER')
           OR has_table_privilege(current_user, 'public.server_instances', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
           OR has_table_privilege(current_user, 'public.mcsm_nodes', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
