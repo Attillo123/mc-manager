@@ -49,8 +49,11 @@ func request(client *http.Client, method, address string, body any) ([]byte, int
 		return nil, 0, err
 	}
 	defer res.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(res.Body, (1<<20)+1))
-	if err == nil && (len(data) > 1<<20 || !json.Valid(data)) {
+	// A bounded 256 x 2 KiB log window can expand to about 3 MiB when
+	// JSON escapes HTML/control characters; keep a finite but sufficient cap.
+	const maxResponse = 4 << 20
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponse+1))
+	if err == nil && (len(data) > maxResponse || !json.Valid(data)) {
 		err = io.ErrUnexpectedEOF
 	}
 	return data, res.StatusCode, err
@@ -72,19 +75,30 @@ func run(args []string, getenv func(string) string, out io.Writer) int {
 	}
 	args = flags.Args()
 	method, path := "GET", "/runtime/health"
-	switch {
-	case len(args) == 1 && args[0] == "health":
-	case len(args) == 2 && args[0] == "players":
-		path = "/servers/" + url.PathEscape(args[1]) + "/players"
-	case len(args) == 4 && args[0] == "kick" && args[3] == "--confirm":
-		if !regexp.MustCompile(`^[A-Za-z0-9_]{3,16}$`).MatchString(args[2]) {
-			return fail(out, 2, "USAGE", "PLAYER must be a Minecraft Java player name")
+	var body any
+	follow := false
+	native := len(args) > 0 && args[0] == "native"
+	if native {
+		call, err := nativeArgs(args[1:])
+		if err != nil {
+			return fail(out, 2, "USAGE", nativeUsage)
 		}
-		method, path = "POST", "/servers/"+url.PathEscape(args[1])+"/players/"+args[2]+"/kick"
-	default:
-		return fail(out, 2, "USAGE", "mcctl [--url ORIGIN] health | players ID | kick ID PLAYER --confirm")
+		method, path, body, follow = call.method, call.path, call.body, call.follow
+	} else {
+		switch {
+		case len(args) == 1 && args[0] == "health":
+		case len(args) == 2 && args[0] == "players":
+			path = "/servers/" + url.PathEscape(args[1]) + "/players"
+		case len(args) == 4 && args[0] == "kick" && args[3] == "--confirm":
+			if !regexp.MustCompile(`^[A-Za-z0-9_]{3,16}$`).MatchString(args[2]) {
+				return fail(out, 2, "USAGE", "PLAYER must be a Minecraft Java player name")
+			}
+			method, path = "POST", "/servers/"+url.PathEscape(args[1])+"/players/"+args[2]+"/kick"
+		default:
+			return fail(out, 2, "USAGE", "mcctl [--url ORIGIN] health | players ID | kick ID PLAYER --confirm")
+		}
 	}
-	if len(args) > 1 {
+	if !native && len(args) > 1 {
 		if id, err := strconv.ParseInt(args[1], 10, 64); err != nil || id < 1 {
 			return fail(out, 2, "USAGE", "ID must be a positive backend server ID")
 		}
@@ -101,8 +115,9 @@ func run(args []string, getenv func(string) string, out io.Writer) int {
 		return fail(out, 1, "CONNECTION", "Backend login failed or returned invalid JSON")
 	}
 	if status == 200 {
+		client.Timeout = 120 * time.Second
 		var data []byte
-		data, status, err = request(client, method, baseURL+path, nil)
+		data, status, err = request(client, method, baseURL+path, body)
 		if err != nil {
 			return fail(out, 1, "CONNECTION", "Backend request failed or returned invalid JSON; do not retry writes automatically")
 		}
@@ -116,6 +131,9 @@ func run(args []string, getenv func(string) string, out io.Writer) int {
 				}
 			}
 			_ = json.NewEncoder(out).Encode(result{SchemaVersion: 1, OK: true, Data: data})
+			if follow {
+				return followLogs(client, baseURL+path, data, out)
+			}
 			return 0
 		}
 	}
