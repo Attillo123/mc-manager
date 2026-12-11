@@ -38,9 +38,21 @@ test('finite command parity, rejected parameters, live roles, single send and un
  ['tools/give',{target_player:'@a',item_id:'stone',count:1}],['tools/give',{target_player:'Steve',item_id:'stone\nop',count:1}],['tools/give',{target_player:'Steve',item_id:'stone',count:true}],['tools/give',{target_player:'Steve',item_id:'stone',count:65}],['tools/give',{target_player:'Steve',item_id:'stone',count:1,extra:'secret'}],
  ['tools/effect',{target_player:'Steve',effect_id:'speed',level:1,duration:'bad'}],['tools/effect',{target_player:'Steve',effect_id:'speed',level:1,duration:0}],['tools/teleport',{target_player:'Steve',x:30000001,y:0,z:0}],['tools/fill',{x1:0,y1:0,z1:0,x2:32,y2:32,z2:32,block_id:'stone'}],['tools/fill',{x1:0,y1:0,z1:0,x2:0,y2:0,z2:0,block_id:'stone',mode:'bad'}],['players/Steve/message',{message:'中文\n命令'}],['players/Steve/message',{message:' '.repeat(2)}],['players/ab/kick',undefined],['players/Steve;op/ban',undefined]]
  for(const [path,body] of invalid){const count=(await events()).length;assert.equal((await compare('/servers/'+ids[0]+'/'+path,body)).status,422);assert.equal((await events()).length,count)}
+ for(const number of ['1.0','1e0']) {
+  const count=(await events()).length,results=[]
+  for(const base of [python,ts]){
+   const response=await fetch(base+'/api/v1/servers/'+ids[0]+'/tools/give',{method:'POST',headers:{Cookie:admin,'Content-Type':'application/json'},body:'{"target_player":"Steve","item_id":"stone","count":'+number+'}'})
+   assert.equal(response.status,422);const result=await response.json();delete result.request_id;results.push(result)
+  }
+  assert.deepEqual(results[1],results[0]);assert.equal((await events()).length,count)
+ }
+ assert.equal((await compare('/servers/bad/tools/give',{})).status,422)
  assert.equal((await compare('/servers/999999/players/Steve/kick')).status,404)
+ await mode({reported_status:0});const stopped=(await events()).length;assert.equal((await compare('/servers/'+ids[0]+'/players/Steve/kick')).body.code,'SERVER_NOT_RUNNING');assert.equal((await events()).slice(stopped).filter(row=>row.command).length,0)
+ await owner.query('UPDATE mcsm_nodes SET is_enabled=false WHERE id=$1',[node.id]);assert.equal((await compare('/servers/'+ids[0]+'/players/Steve/kick')).status,503);await owner.query('UPDATE mcsm_nodes SET is_enabled=true WHERE id=$1',[node.id])
  await mode({reported_version:'26.3.1'});assert.equal((await compare('/servers/'+ids[0]+'/tools/give',vectors[0][1])).body.code,'VERSION_DATA_UNAVAILABLE')
  await mode({});assert.equal((await compare('/servers/'+ids[0]+'/tools/give',{target_player:'Steve',item_id:'not_real',count:1})).body.code,'RESOURCE_NOT_SUPPORTED')
+ await owner.query("UPDATE users SET role='viewer' WHERE username='preview-admin'");assert.equal((await compare('/servers/'+ids[0]+'/players/Steve/kick')).status,403);await owner.query("UPDATE users SET role='admin' WHERE username='preview-admin'")
  await owner.query("UPDATE users SET is_active=false WHERE username='preview-admin'");assert.equal((await compare('/servers/'+ids[0]+'/players/Steve/kick')).status,401);await owner.query("UPDATE users SET is_active=true WHERE username='preview-admin'")
  for(const failure of ['auth-http','http','auth-api','api','invalid-json','timeout']){await mode({command_mode:failure});const start=(await events()).length;assert.equal((await compare('/servers/'+ids[0]+'/players/Steve/kick')).status,502);assert.equal((await events()).slice(start).filter(row=>row.path.endsWith('/command')).length,2)}
  await mode({reject_save:true});assert.equal((await compare('/servers/'+ids[0]+'/players/Steve/kick')).body.code,'REMOTE_COMMAND_REJECTED')

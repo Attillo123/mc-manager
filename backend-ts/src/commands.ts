@@ -82,6 +82,12 @@ export function registerCommands(app:FastifyInstance,nodes:NodesStore,users:User
   const admin=async(request:FastifyRequest)=>{if((await currentUser(request,users,auth.secret)).role!=='admin') throw new HttpFailure(403,'需要管理员权限')}
   for(const action of ['give','effect','teleport','fill','kick','ban','pardon','message'] as const) {
     const path='/api/v1/servers/:server_id/'+(['give','effect','teleport','fill'].includes(action)?'tools/'+action:'players/:player/'+action)
-    app.post(path,{preHandler:admin},request=>{const id=pathInteger(request,'server_id');return nodes.command(id,commandInput(request,action))})
+    app.post(path,{preHandler:admin},request=>{
+      let id=0, spec:CommandSpec|undefined;const issues:Issue[]=[]
+      try{id=pathInteger(request,'server_id')}catch(error){if(!(error instanceof HttpFailure)||!Array.isArray(error.detail))throw error;issues.push(...error.detail as Issue[])}
+      try{spec=commandInput(request,action)}catch(error){if(!(error instanceof HttpFailure))throw error;if(Array.isArray(error.detail))issues.push(...error.detail as Issue[]);else if(!issues.length)throw error}
+      if(issues.length)throw new HttpFailure(422,issues)
+      return nodes.command(id,spec!)
+    })
   }
 }

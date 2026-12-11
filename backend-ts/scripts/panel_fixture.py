@@ -73,7 +73,7 @@ async def panel(request: Request, path: str):
         if instance == 'offline':
             return JSONResponse({'status': 403}, status_code=403)
         status = instance_states.get((request.query_params.get('daemonId'), instance), 0 if instance == 'stopped' else 3) if state.get('lifecycle_state') else 0 if instance == 'stopped' else 3
-        data = {'instanceUuid': instance, 'config': {'nickname': 'Fixture survival' if instance == 'live' else 'Remote fixture', 'type': 'minecraft/java'}, 'status': status, 'info': {'version': state.get('reported_version'), 'currentPlayers': 0, 'maxPlayers': 20}, 'processInfo': {'cpu': 0}, 'space': 0}
+        data = {'instanceUuid': instance, 'config': {'nickname': 'Fixture survival' if instance == 'live' else 'Remote fixture', 'type': 'minecraft/java'}, 'status': state.get('reported_status', status), 'info': {'version': state.get('reported_version'), 'currentPlayers': 0, 'maxPlayers': 20}, 'processInfo': {'cpu': 0}, 'space': 0}
     elif route in {'/api/protected_instance/open', '/api/protected_instance/stop', '/api/protected_instance/restart', '/api/protected_instance/command'}:
         data = True
         identity = (request.query_params.get('daemonId'), request.query_params.get('uuid'))
