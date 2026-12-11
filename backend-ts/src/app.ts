@@ -68,7 +68,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
         : settings.sharedGame && /^\/api\/v1\/servers\/[^/]+\/gamerules\/[^/]+$/.test(canonical) ? ['GET','PUT']
         : settings.sharedGame && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/locate|whitelist\/(?:on|off|reload|players))$/.test(canonical) ? ['POST']
         : settings.sharedGame && /^\/api\/v1\/servers\/[^/]+\/whitelist\/players\/[^/]+$/.test(canonical) ? ['DELETE'] : undefined
-      if (sharedMethods && path.includes('%')) return reply.callNotFound()
+      if (sharedMethods && path.includes('%') && !/^\/api\/v1\/servers\/[^/%]+\/gamerules\/[a-z0-9_.-]+%3[Aa][A-Za-z][A-Za-z0-9_]*\/?$/.test(path)) return reply.callNotFound()
       const methods = sharedMethods || (settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
         : settings.commands && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/(?:give|effect|teleport|fill)|players\/[^/]+\/(?:kick|ban|pardon|message))$/.test(canonical) ? ['POST']
         : settings.catalog && /^\/api\/v1\/servers\/[^/]+\/tools\/options$/.test(canonical) ? ['GET']
