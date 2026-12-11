@@ -152,6 +152,10 @@ try {
     }
   }
   const testEnv = { ...environment, PILOT_TEST_LOG_DIR: logPath }
+  if(sharedGame) {
+    const executor=spawnSync(python,['-c','import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'],{cwd:join(root,'backend'),env:{...environment,SHARED_GAME_OWNER:'python',LIFECYCLE_OWNER:'typescript',COMMANDS_OWNER:'typescript'},encoding:'utf8',timeout:5000})
+    if(executor.status!==1 || !executor.stderr.includes('Shared game executor already running')) throw new Error('Python shared game executor did not reject TS ownership')
+  }
   if(commands) {
     const executor=spawnSync(python,['-c','import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'],{cwd:join(root,'backend'),env:{...environment,COMMANDS_OWNER:'python',LIFECYCLE_OWNER:'typescript'},encoding:'utf8',timeout:5000})
     if(executor.status!==1 || !executor.stderr.includes('Game command executor already running')) throw new Error('Python game executor did not reject TS ownership')
@@ -189,7 +193,7 @@ try {
     }
     const browser = () => {
       const result = spawnSync(process.execPath, ['frontend-react/node_modules/@playwright/test/cli.js', 'test', '--config', 'frontend-react/playwright.config.ts'], {
-        cwd: root, env: { ...environment, E2E_BASE_URL: 'http://127.0.0.1:8080' }, stdio: 'inherit',
+        cwd: root, env: { ...environment, ...(sharedGame ? {SHARED_GAME_CONTRACT:'1'} : {}), E2E_BASE_URL: 'http://127.0.0.1:8080' }, stdio: 'inherit',
       })
       if (result.status !== 0) throw new Error('Existing React/Vue browser contract failed')
     }

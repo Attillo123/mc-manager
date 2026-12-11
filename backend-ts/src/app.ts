@@ -64,7 +64,12 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
       const raw = request.raw.url || ''
       const path = raw.split('?')[0]
       const canonical = path.endsWith('/') ? path.slice(0, -1) : path
-      const methods = settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
+      const sharedMethods = settings.sharedGame && /^\/api\/v1\/servers\/[^/]+\/(?:players|gamerules|whitelist)$/.test(canonical) ? ['GET']
+        : settings.sharedGame && /^\/api\/v1\/servers\/[^/]+\/gamerules\/[^/]+$/.test(canonical) ? ['GET','PUT']
+        : settings.sharedGame && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/locate|whitelist\/(?:on|off|reload|players))$/.test(canonical) ? ['POST']
+        : settings.sharedGame && /^\/api\/v1\/servers\/[^/]+\/whitelist\/players\/[^/]+$/.test(canonical) ? ['DELETE'] : undefined
+      if (sharedMethods && path.includes('%')) return reply.callNotFound()
+      const methods = sharedMethods || (settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
         : settings.commands && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/(?:give|effect|teleport|fill)|players\/[^/]+\/(?:kick|ban|pardon|message))$/.test(canonical) ? ['POST']
         : settings.catalog && /^\/api\/v1\/servers\/[^/]+\/tools\/options$/.test(canonical) ? ['GET']
         : settings.lifecycle && /^\/api\/v1\/servers\/[^/]+\/(start|stop|restart|save)$/.test(canonical) ? ['POST']
@@ -74,7 +79,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
         : canonical === '/api/v1/auth/login' || canonical === '/api/v1/auth/logout' ? ['POST']
         : canonical === '/api/v1/auth/me' ? ['GET'] : canonical === '/api/v1/users' ? ['GET', 'POST']
           : /^\/api\/v1\/users\/[^/]+\/reset-password$/.test(canonical) ? ['POST']
-            : /^\/api\/v1\/users\/[^/]+$/.test(canonical) ? ['PATCH'] : undefined
+            : /^\/api\/v1\/users\/[^/]+$/.test(canonical) ? ['PATCH'] : undefined)
       if (methods && path !== canonical) return reply.code(307).header('Location', `${request.protocol}://${request.host}${canonical}${raw.includes('?') ? raw.slice(raw.indexOf('?')) : ''}`).send()
       if (methods && !methods.includes(request.method)) {
         reply.header('Allow', methods[0])

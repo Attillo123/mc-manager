@@ -214,7 +214,7 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         return { ...result, action, server: await refresh(client, server, row) }
       })
     },
-    async close() { await tail; if (writer) { if(commands) await writer.query('SELECT pg_advisory_unlock(736301,6)'); if (lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)'); await writer.query('SELECT pg_advisory_unlock(736301,4)'); writer.release(); writer = undefined }; await pool.end() },
+    async close() { await tail; if (writer) { if(sharedGame) await writer.query('SELECT pg_advisory_unlock(736301,7)'); if(commands) await writer.query('SELECT pg_advisory_unlock(736301,6)'); if (lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)'); await writer.query('SELECT pg_advisory_unlock(736301,4)'); writer.release(); writer = undefined }; await pool.end() },
   }
 }
 export type NodesStore = ReturnType<typeof nodesDatabase>
