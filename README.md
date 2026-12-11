@@ -149,7 +149,7 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 
 ## TypeScript 生命周期 3C 子片可选预览
 
-八个有限工具/玩家写动作见 [PR #11](https://github.com/Attillo123/mc-manager/pull/11) 与 [有限指令交接](docs/阶段3C-有限指令交接.md)，基于 #10/563f960。隔离预览在 3A/3B/catalog 后叠加 `compose.commands-preview.yaml`，`COMMANDS_OWNER=typescript` 同批接管 give/effect/teleport/fill 和 kick/ban/pardon/message；默认继续 FastAPI，名单 GET、locate、世界规则/白名单日志查询仍共同由 Python 执行并留到 3D，不新增任意控制台命令。
+八个有限工具/玩家写动作见 [PR #11](https://github.com/Attillo123/mc-manager/pull/11) 与 [有限指令交接](docs/阶段3C-有限指令交接.md)，基于 #10/563f960。代码 5711cfa 的 Linux Verify [48863206529](https://github.com/Attillo123/mc-manager/actions/runs/48863206529)、[48863192581](https://github.com/Attillo123/mc-manager/actions/runs/48863192581) 八项全绿，真实 PostgreSQL/Panel 替身/Nginx 差分和启用/回退各 7 个 React/Vue 浏览器用例通过。隔离预览在 3A/3B/catalog 后叠加 `compose.commands-preview.yaml`，`COMMANDS_OWNER=typescript` 同批接管 give/effect/teleport/fill 和 kick/ban/pardon/message；默认继续 FastAPI，名单 GET、locate、世界规则/白名单日志查询仍共同由 Python 执行并留到 3D，不新增任意控制台命令。
 
 阶段 3C 的图鉴与工具选项独立切片见 [PR #10](https://github.com/Attillo123/mc-manager/pull/10) 和 [图鉴交接](docs/阶段3C-图鉴与工具选项交接.md)，基于 #9/390f998，使用 `compose.catalog-preview.yaml` 叠加 3A/3B；只接管精确版本 options 与批准 PNG，默认仍 FastAPI。玩家、结构化工具动作和共享日志查询继续 Python，不能将此切片视为剩余 3C 完成；真实服务验收进度见手册。
 

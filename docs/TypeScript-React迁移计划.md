@@ -28,7 +28,7 @@
 | 文档准备 | 完成设计与代码证据核对，检查结果见文档 PR | 从文档提交创建实现短分支 |
 | 阶段一 React 前端 | 1A 代码已实现：`frontend-react/` 登录、列表、详情/状态；默认入口仍为 Vue，验证边界见 [验收记录](./React-1A验收.md) | 1A 审查与 CI 后可接续只读 Fastify 试点；1B 管理页面尚未迁移 |
 | 阶段二 Fastify 试点 | PR #5、#6 已合入；`main` 的 `113751eabbfc2fcc08a9eb441fc0498b032f5837` 在 Linux Verify [48819514573](https://github.com/Attillo123/mc-manager/actions/runs/48819514573) 全部通过，含隔离 PostgreSQL、真实 FastAPI/Fastify、Nginx 精确选路、React/Vue 与回退合同；本机 Docker Linux 引擎不可用 | 阶段三 3A 在独立分支实施；生产切流与真实 Minecraft 部署未执行 |
-| 阶段三业务 API | 3A [PR #7](https://github.com/Attillo123/mc-manager/pull/7)、3B [PR #8](https://github.com/Attillo123/mc-manager/pull/8) 已验收；3C 生命周期子片 [PR #9](https://github.com/Attillo123/mc-manager/pull/9) 代码 fa8b1d7 的 Linux Verify [48842139758](https://github.com/Attillo123/mc-manager/actions/runs/48842139758) 全部通过，含 Vue 与两种回退、备份恢复；仍复用参数化 SQL 与 Alembic DDL | 默认部署仍为 FastAPI，不合并或部署；#9 基于开放的 #8/398817e，详见 5.7 与 [生命周期交接](./阶段3C-生命周期交接.md)；3C 玩家/工具/图鉴、3D–3E 未迁移 |
+| 阶段三业务 API | 3A/3B 的 PR #7/#8、3C 生命周期/图鉴的 PR #9/#10 已验收；3C 有限工具/玩家八动作 [PR #11](https://github.com/Attillo123/mc-manager/pull/11) 代码 5711cfa 的 Verify [48863206529](https://github.com/Attillo123/mc-manager/actions/runs/48863206529)、[48863192581](https://github.com/Attillo123/mc-manager/actions/runs/48863192581) 八项全绿，含原 Vue 和回退；仍复用参数化 SQL 与 Alembic DDL | 默认 FastAPI，不合并或部署；#11 堆叠开放 #10/563f960，见 5.7–5.8 和 [有限指令交接](./阶段3C-有限指令交接.md)；玩家 GET/locate 与世界规则/白名单共享日志查询仍 Python，留到 3D 同批协调，备份留 3E |
 | 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |
 
 每个实现 PR 更新此表及对应验收记录，写清“代码已实现 / 自动化已通过 / 真实环境已验证 / 未验证项”。小切片先交付，后续阶段按依赖接续；这是执行和回归清单，无需为每个条目另设人工审批。
@@ -141,7 +141,7 @@
 | --- | --- | --- | --- |
 | 3A | 用户、登录和权限 | Python → TS，切换时 auth 与 users 同批路由 | 原 Cookie/JWT/Argon2id、实时停用与角色检查、管理员初始化与重置密码工具；随后停止阶段二鉴权转发 |
 | 3B | 节点与实例发现 / 详情状态 | 默认 Python；可选 NODES_OWNER=typescript 时节点、同步和详情缓存归 TS，Python 生命周期操作后的刷新同样委托 TS；模块锁与节点共享/独占锁防止跨模块双写/删除竞争 | PR #8、代码 d416b63、Verify 48837023014 已验收 Fernet、前缀/分页、联合键、同步重复/竞争/整批回滚、缓存与远端错误、节点删除级联及 BACKUP_BUSY；详见 5.6 |
-| 3C | 生命周期、玩家、结构化工具、版本图鉴 | 生命周期子片默认 Python；可选 LIFECYCLE_OWNER=typescript 同批接管 start/stop/restart/save 及其 TS 缓存刷新，玩家/工具/图鉴仍 Python | PR #9 见 5.7；备份共享实例锁与 BACKUP_BUSY、固定 Panel 动作、旧 Vue 确认；玩家日志及世界规则/白名单共享查询窗口维持同一 Python 执行方，后续再迁 |
+| 3C | 生命周期、玩家、结构化工具、版本图鉴 | 默认 Python；独立可选预览分别由 LIFECYCLE_OWNER 接管四生命周期、CATALOG_OWNER 接管 options/PNG、COMMANDS_OWNER 接管八工具/玩家动作，均保持同组单一执行方 | PR #9/#10/#11 见 5.7–5.8；备份实例锁与 BACKUP_BUSY、有限 Panel 命令、精确版本/PNG、旧 Vue 和回退已验收；玩家 GET/locate 与 3D 共享日志窗口仍统一 Python |
 | 3D | 世界规则、白名单 | Python → TS，含查询与解析锁 | 当前值与过时日志区分，规则类型/范围、26.3 命令反馈、server.properties 来源，缺数据明确不可用 |
 | 3E | 备份与任务恢复 | Python → TS，创建/执行/查询 reconcile/释放互斥一起接管 | 幂等请求 ID、状态机、远端 ZIP 回执、任务未知、生命周期互斥及单 worker 限制 |
 
@@ -238,11 +238,19 @@ Linux CI 运行 Python 419 tests、TS 21 tests、Vue 45 tests、React 6 tests、
 
 预览、写入归属和回退步骤见 [生命周期交接手册](./阶段3C-生命周期交接.md)：保留同一 Cookie、Fernet 密文、缓存与 backup_jobs，无 DDL downgrade；先排空并停止旧执行方，再恢复目标所有权和代理，核对可能已发送的远端结果，不重发。生产部署、真实节点/JVM、生产吞吐与旧库副本未验证；玩家、结构化工具、图鉴及共享日志查询、3D–3E 均未完成，运行层语言未改动。
 
+### 5.8 阶段 3C 图鉴、有限工具和玩家动作
+
+图鉴/工具选项独立 [PR #10](https://github.com/Attillo123/mc-manager/pull/10) 从开放 #9/390f998 创建 `feat/ts-tools-catalog-3c`。最终 `563f96032585e90b8aeed9fc72ff2a29510f474f` 的 Verify 48852162083、48852173568 八项全绿；精确版本完整数据、批准 PNG/Range、实时 viewer、零缓存写入、启用/回退各 6 个浏览器用例通过。默认 Python，`CATALOG_OWNER=typescript` 同批接管 GET tools/options 与 catalog PNG；详见 [图鉴交接](./阶段3C-图鉴与工具选项交接.md)。
+
+本批有限工具/玩家动作独立 [PR #11](https://github.com/Attillo123/mc-manager/pull/11) 从开放 #10 的 `563f960` 建立 `feat/ts-commands-3c`，以 `feat/ts-tools-catalog-3c` 对比，详见 [有限指令交接](./阶段3C-有限指令交接.md)。覆盖 give/effect/teleport/fill 和 kick/ban/pardon/message 八个 POST 动作，保留原 strict DTO、JSON 数字类型、Unicode/坐标/数量边界、运行状态与精确版本资源校验、一次官方 Panel 命令及原错误详情。成功仅表示发送，不写实例缓存/任务，不改变 DDL 或权限；`COMMANDS_OWNER` 同批转移八个执行器，模块锁拒绝双方启动，Python 保留无执行能力的原 405 方法边界。
+
+代码验收提交 `5711cfa2786c57f5ace34bc9e504559319e7af7c` 的 Verify [48863206529](https://github.com/Attillo123/mc-manager/actions/runs/48863206529)、[48863192581](https://github.com/Attillo123/mc-manager/actions/runs/48863192581) 八项全绿，真实 PostgreSQL 18/两后端/Panel 替身/Nginx 的八动作精确差分、严格 JSON 整数/Unicode/null body/组合 422、权限即时变化、运行/节点/版本拒绝、远端异常与超时单次、跨实例和无缓存/任务写入通过。受限角色及启动互斥、Python POST 执行器关闭、405/Allow: POST 和精确代理通过。共享查询验证旧日志不构成当前名单成功、名单/locate 并发各发一次且同一 Python 日志窗口串行执行；Vue 私聊取消确认/单发和传送在启用/完整回退各 7 个浏览器用例中通过，原 Cookie/数据返回 FastAPI。
+
+同一工作流复验前序阶段二/3A/3B/生命周期/图鉴，Python 421 tests、TS 28 tests（含数百组原 Python DTO/命令差分）、Vue 45 tests、React 6 tests及构建/API 类型通过。本机 Python 420 passed / 1 PostgreSQL skipped、阶段 4 聚焦 81、TS28/构建/Ruff/API 类型与六文件 Compose 检查通过。Linux 安装的 FastAPI 0.167.0 对 null body 为 422/model_attributes_type，本机 0.136.3 为 422/missing；以实际 Linux HTTP 基线验收，未改 Python 依赖范围，生产依赖未核对。先前启动夹具冲突及 Vue 标题定位失败已修复，不用旧失败覆盖当前提交的通过证据。
+
+玩家名单 GET 和 locate 与世界规则/白名单共享日志窗口继续 Python，预留 3D 同批协调，不能声明已移除 Python 或阶段三全部完成。默认部署仍为 FastAPI；生产、真实 Panel/JVM、旧库副本与吞吐未验收，备份接管留 3E，运行层选型未改变。
+
 ## 6. 阶段四：独立决定 Minecraft 运行层的 Go / Node.js
-
-阶段3C有限工具/玩家动作独立 [PR #11](https://github.com/Attillo123/mc-manager/pull/11) 从开放#10/563f960建立 `feat/ts-commands-3c`，以 `feat/ts-tools-catalog-3c` 对比，路由与所有权见 [有限指令交接](./阶段3C-有限指令交接.md)。接管八个POST动作及原strict DTO、运行状态/精确版本资源校验和一次Panel命令，成功仅表示发送，不写实例缓存/任务，不改变DDL或权限；`COMMANDS_OWNER` 同批切八动作，模块锁拒绝双执行方。首轮真实PostgreSQL/两后端/Panel/Nginx差分通过，新增启动互斥和Vue/回退继续复验；本机TS26、Python420 passed/1 skipped、阶段4聚焦81、构建/Ruff/API通过，最终Linux证据待补记。玩家名单GET和locate与世界规则/白名单的共享日志窗口继续Python，预留3D同批协调，不声明移除Python或阶段三全部完成。
-
-阶段 3C 后续图鉴/工具选项切片已从开放 #9/390f998 创建独立 `feat/ts-tools-catalog-3c`、[PR #10](https://github.com/Attillo123/mc-manager/pull/10)，实际路由与共享查询边界见 [交接手册](./阶段3C-图鉴与工具选项交接.md)。`CATALOG_OWNER=typescript` 同批接管 GET tools/options 与 catalog PNG，读取打包的同一批准版本资源，远端 options 不写实例缓存；默认 Python，结构化动作、玩家及 locate/世界规则/白名单的共享日志查询继续 Python，等待后续共同协调边界。TS 25 tests、默认 Python 420 passed / 1 skipped、构建/Ruff/API 类型已通过；Linux 完整数据和 Range 差分已通过，精确 Nginx 修正后的最终检查待补记，不宣称剩余阶段 3C 已完成。
 
 管理前端和业务 API 的 TS 方向已确认；Minecraft JVM 的运行层语言现在不确定。阶段四单独形成决策记录，可独立采集证据，**不阻塞阶段一至三**。现有 MCSManager 路径始终保留，原生运行层作为新增适配目标；PR #1/#2 的实验可作为待核对材料，不自动成为架构前提或合并依赖。
 
