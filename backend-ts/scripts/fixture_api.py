@@ -55,6 +55,12 @@ if os.environ.get('CATALOG_CONTRACT_BASELINE') == '1':
     app.include_router(catalog_router, prefix='/api/v1')
     app.include_router(options_router, prefix='/api/v1')
 
+if os.environ.get('COMMANDS_CONTRACT_BASELINE') == '1':
+    from app.api.players import commands_router as player_commands_router
+    from app.api.tools import commands_router as tool_commands_router
+    app.include_router(player_commands_router,prefix='/api/v1')
+    app.include_router(tool_commands_router,prefix='/api/v1')
+
 audit = Path(os.environ["PILOT_TEST_AUDIT"])
 control = Path(os.environ["PILOT_TEST_CONTROL"])
 

@@ -21,7 +21,7 @@ function publicNode(row: NodeRow): NodePublic {
   }
   return { id: row.id, name: row.name, base_url: row.base_url, is_enabled: row.is_enabled, has_api_key: !!row.api_key_encrypted, last_tested_at: date, last_test_status: row.last_test_status }
 }
-export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel: typeof fetch = fetch, lifecycle = false) {
+export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel: typeof fetch = fetch, lifecycle = false, commands=false) {
   const pool = new pg.Pool({ connectionString, max: 4, connectionTimeoutMillis: 3000, options: '-c timezone=UTC -c statement_timeout=5000', application_name: 'mc-manager-nodes-module' })
   pool.on('error', () => {})
   let writer: pg.PoolClient | undefined
@@ -95,6 +95,10 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         throw new Error('Lifecycle executor already running')
       }
       writer.on('error', () => { process.exitCode = 1; process.kill(process.pid, 'SIGTERM') })
+      if(commands && !(await writer.query<{locked:boolean}>('SELECT pg_try_advisory_lock(736301,6) AS locked')).rows[0].locked) {
+        if(lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)')
+        await writer.query('SELECT pg_advisory_unlock(736301,4)');writer.release();writer=undefined;throw new Error('Game command executor already running')
+      }
     },
     async listNodes() { return (await pool.query<NodeRow>(`SELECT ${nodeColumns} FROM public.mcsm_nodes ORDER BY id`)).rows.map(publicNode) },
     async createNode(values: NodeValues) {
@@ -147,6 +151,7 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
       })
     },
     async command(id:number,spec:import('./commands.js').CommandSpec) {
+      if(!commands) throw new Error('Game command ownership required')
       return transaction(async client=>{
         const {server,row}=await serverContext(client,id)
         try {
@@ -191,7 +196,7 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         return { ...result, action, server: await refresh(client, server, row) }
       })
     },
-    async close() { await tail; if (writer) { if (lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)'); await writer.query('SELECT pg_advisory_unlock(736301,4)'); writer.release(); writer = undefined }; await pool.end() },
+    async close() { await tail; if (writer) { if(commands) await writer.query('SELECT pg_advisory_unlock(736301,6)'); if (lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)'); await writer.query('SELECT pg_advisory_unlock(736301,4)'); writer.release(); writer = undefined }; await pool.end() },
   }
 }
 export type NodesStore = ReturnType<typeof nodesDatabase>

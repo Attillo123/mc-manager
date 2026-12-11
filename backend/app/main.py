@@ -10,9 +10,11 @@ from app.api.catalog import router as catalog_router
 from app.api.gamerules import router as gamerules_router
 from app.api.health import router as health_router
 from app.api.nodes import router as nodes_router
+from app.api.players import commands_router as player_commands_router
 from app.api.players import router as players_router
 from app.api.servers import discovery_router, list_router
 from app.api.servers import router as servers_router
+from app.api.tools import commands_router as tool_commands_router
 from app.api.tools import options_router
 from app.api.tools import router as tools_router
 from app.api.users import router as users_router
@@ -30,6 +32,7 @@ async def lifespan(_: FastAPI):
     writer_lock = None
     nodes_lock = None
     lifecycle_lock = None
+    commands_lock = None
     if settings.auth_users_owner == 'python' and engine.dialect.name == 'postgresql':
         writer_lock = await engine.connect()
         if not await writer_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 3)')):
@@ -45,6 +48,11 @@ async def lifespan(_: FastAPI):
         if not await lifecycle_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 5)')):
             await lifecycle_lock.close()
             raise RuntimeError('Lifecycle executor already running')
+    if settings.commands_owner == 'python' and engine.dialect.name == 'postgresql':
+        commands_lock=await engine.connect()
+        if not await commands_lock.scalar(text('SELECT pg_try_advisory_lock(736301,6)')):
+            await commands_lock.close()
+            raise RuntimeError('Game command executor already running')
     if settings.auth_users_owner == 'python' and settings.initial_admin_username and settings.initial_admin_password:
         async with SessionFactory() as db:
             existing = await db.scalar(select(User).where(User.username == settings.initial_admin_username))
@@ -54,6 +62,9 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        if commands_lock is not None:
+            await commands_lock.execute(text('SELECT pg_advisory_unlock(736301,6)'))
+            await commands_lock.close()
         if lifecycle_lock is not None:
             await lifecycle_lock.execute(text('SELECT pg_advisory_unlock(736301, 5)'))
             await lifecycle_lock.close()
@@ -89,6 +100,9 @@ app.include_router(tools_router, prefix="/api/v1")
 if settings.catalog_owner == 'python':
     app.include_router(options_router, prefix="/api/v1")
 app.include_router(players_router, prefix="/api/v1")
+if settings.commands_owner == 'python':
+    app.include_router(player_commands_router,prefix='/api/v1')
+    app.include_router(tool_commands_router,prefix='/api/v1')
 app.include_router(gamerules_router, prefix="/api/v1")
 app.include_router(whitelist_router, prefix="/api/v1")
 app.include_router(backups_router, prefix="/api/v1")
