@@ -23,6 +23,19 @@ async function compare(path, method, payload, cookie) {
   return current
 }
 test('real PostgreSQL auth/users cross-runtime and isolated writes', async () => {
+  const unrelated = async () => {
+    const result = []
+    for (const table of ['mcsm_nodes', 'server_instances', 'backup_jobs', 'alembic_version']) result.push([table, (await owner.query(`SELECT row_to_json(t)::text AS row FROM public.${table} t ORDER BY row_to_json(t)::text`)).rows])
+    return result
+  }
+  const before = await unrelated()
+  const restricted = new pg.Client({ connectionString: process.env.PILOT_DATABASE_URL })
+  await restricted.connect()
+  try {
+    for (const sql of ['UPDATE public.mcsm_nodes SET name=name', 'UPDATE public.server_instances SET name=name', 'UPDATE public.backup_jobs SET status=status', 'DELETE FROM public.users WHERE false', 'CREATE TABLE public.auth_forbidden_probe(id int)']) {
+      await assert.rejects(restricted.query(sql), error => error.code === '42501', 'fixture role must not gain unrelated writes or DDL')
+    }
+  } finally { await restricted.end() }
   assert.equal((await owner.query('SELECT pg_try_advisory_lock(736301,3) AS locked')).rows[0].locked, false, 'TS owns the exclusive startup/maintenance lock')
   const login = { username: 'preview-admin', password: 'preview-only-password' }
   const old = await request(python, '/auth/login', 'POST', login)
@@ -90,5 +103,6 @@ test('real PostgreSQL auth/users cross-runtime and isolated writes', async () =>
   await compare('/servers', 'GET', undefined, current.cookie)
   await owner.query("UPDATE users SET is_active=true,role='admin' WHERE username='preview-admin'")
   await compare('/auth/logout', 'POST', undefined, old.cookie)
+  assert.deepEqual(await unrelated(), before, 'auth/users must not write other business tables or Alembic state')
   console.log('Python-issued and TS-issued cookies/passwords work across runtimes; users sequence/defaults preserved')
 })
