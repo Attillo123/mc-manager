@@ -1,0 +1,10 @@
+services:
+  backend:
+    environment:
+      CATALOG_OWNER: typescript
+  backend-ts:
+    environment:
+      CATALOG_OWNER: typescript
+  frontend:
+    volumes:
+      - ./frontend/catalog-preview:/etc/nginx/pilot:ro
