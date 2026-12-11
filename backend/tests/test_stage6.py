@@ -269,7 +269,7 @@ async def test_postgres_migration_and_constraints():
             assert rows[4]["column_default"] == "true"
             assert rows[5]["column_default"] == rows[6]["column_default"] == "now()"
             constraints = (await connection.execute(text("""
-                SELECT contype, pg_get_constraintdef(oid) AS definition FROM pg_constraint
+                SELECT contype::text, pg_get_constraintdef(oid) AS definition FROM pg_constraint
                 WHERE conrelid='public.users'::regclass AND contype IN ('p','u') ORDER BY contype
             """))).all()
             assert constraints == [("p", "PRIMARY KEY (id)"), ("u", "UNIQUE (username)")]
