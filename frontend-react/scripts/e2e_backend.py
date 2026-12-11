@@ -20,15 +20,19 @@ os.environ.update(
 )
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
-import uvicorn  # noqa: E402
-from app.core.crypto import encrypt_secret  # noqa: E402
-from app.core.database import Base, SessionFactory, engine  # noqa: E402
-from app.core.security import hash_password  # noqa: E402
-from app.main import app  # noqa: E402
-from app.models.mcsm_node import McsmNode  # noqa: E402
-from app.models.server_instance import ServerInstance  # noqa: E402
-from app.models.user import User  # noqa: E402
-from app.services.mcsm_client import McsmApiError, McsmClient, RemoteInstanceDetail  # noqa: E402
+import uvicorn
+from app.core.crypto import encrypt_secret
+from app.core.database import Base, SessionFactory, engine
+from app.core.security import hash_password
+from app.main import app
+from app.models.mcsm_node import McsmNode
+from app.models.server_instance import ServerInstance
+from app.models.user import User
+from app.services.mcsm_client import (
+    McsmApiError,
+    McsmClient,
+    RemoteInstanceDetail,
+)
 
 
 async def seed():

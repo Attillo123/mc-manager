@@ -42,7 +42,9 @@ jobs:
       - run: npm test
       - run: npm run build
   react-preview:
-    runs-on: ubuntu-latest
+    # Playwright 1.58 is supported on Ubuntu 24.04; ubuntu-latest may move ahead.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
