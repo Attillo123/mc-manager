@@ -1,8 +1,14 @@
-# Optional isolated 3A preview; never combine with compose.fastify-preview.yaml.
+# Isolated HTTP development preview; never use its fixture credentials in production
+# or combine it with compose.fastify-preview.yaml.
 services:
   backend:
     environment:
       AUTH_USERS_OWNER: typescript
+      APP_ENV: development
+      SESSION_COOKIE_SECURE: false
+      BACKEND_CORS_ORIGINS: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-preview-admin}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-preview-only-password}
   backend-ts:
     build:
       context: .
@@ -10,11 +16,11 @@ services:
     environment:
       AUTH_USERS_OWNER: typescript
       PILOT_DATABASE_URL: ${AUTH_USERS_DATABASE_URL:?set isolated users-only writer URL}
-      APP_ENV: ${APP_ENV:-production}
+      APP_ENV: development
       APP_SECRET_KEY: ${APP_SECRET_KEY:?preserve shared signing secret}
-      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
-      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-}
-      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      SESSION_COOKIE_SECURE: false
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-preview-admin}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-preview-only-password}
       BACKEND_CORS_ORIGINS: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
     expose: ["3000"]
     depends_on:
