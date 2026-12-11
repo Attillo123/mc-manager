@@ -30,7 +30,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
   app.addHook('onRequest', async (request, reply) => {
     const origin = request.headers.origin
     if (settings.auth && request.method === 'OPTIONS' && origin && request.headers['access-control-request-method']) {
-      const allowedMethods = ['DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'POST', 'PUT']
+      const allowedMethods = ['DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'POST', 'PUT', 'QUERY']
       const failures = []
       reply.header('Vary', 'Origin').header('Access-Control-Allow-Credentials', 'true')
         .header('Access-Control-Allow-Methods', allowedMethods.join(', ')).header('Access-Control-Max-Age', '600')
