@@ -1,17 +1,18 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HttpFailure } from './users.js'
 
-function needsBody(request: FastifyRequest, nodes: boolean) {
+function needsBody(request: FastifyRequest, nodes: boolean, commands:boolean) {
   const path = request.raw.url?.split('?')[0]
-  return nodes && (request.method === 'POST' && path === '/api/v1/nodes' || request.method === 'PATCH' && /^\/api\/v1\/nodes\/[^/]+$/.test(path || ''))
+  return commands && request.method==='POST' && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/(?:give|effect|teleport|fill)|players\/[^/]+\/message)$/.test(path||'')
+    || nodes && (request.method === 'POST' && path === '/api/v1/nodes' || request.method === 'PATCH' && /^\/api\/v1\/nodes\/[^/]+$/.test(path || ''))
     || request.method === 'POST' && (path === '/api/v1/auth/login' || path === '/api/v1/users' || /^\/api\/v1\/users\/[^/]+\/reset-password$/.test(path || ''))
     || request.method === 'PATCH' && /^\/api\/v1\/users\/[^/]+$/.test(path || '')
 }
 
-export function installAuthParsing(app: FastifyInstance, nodes = false) {
+export function installAuthParsing(app: FastifyInstance, nodes = false, commands=false) {
   app.removeContentTypeParser('application/json')
   const parser = (request: FastifyRequest, body: string, done: (error: Error | null, result?: unknown) => void) => {
-    if (!needsBody(request, nodes)) return done(null, body)
+    if (!needsBody(request, nodes,commands)) return done(null, body)
     if (!body.length) return done(null, undefined)
     try { done(null, JSON.parse(body)) } catch (failure) {
       const message = failure instanceof Error ? failure.message : ''

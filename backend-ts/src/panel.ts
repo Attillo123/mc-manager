@@ -49,6 +49,10 @@ export class PanelClient {
     if (action === 'save' && data !== true && !(object(data) && Object.keys(data).length === 1 && data.instanceUuid === instance)) throw new PanelError('REMOTE_COMMAND_REJECTED', 'MCSManager 未确认命令发送成功')
     return { success: true, message: { start: '启动请求已发送', stop: '停止请求已发送', restart: '重启请求已发送', save: '命令已发送' }[action] }
   }
+  async gameCommand(daemon:string,instance:string,command:string) {
+    const data=await this.request('/api/protected_instance/command',{daemonId:daemon,uuid:instance,command})
+    if(data!==true && !(object(data)&&Object.keys(data).length===1&&data.instanceUuid===instance)) throw new PanelError('REMOTE_COMMAND_REJECTED','MCSManager 未确认命令发送成功')
+  }
   async daemons() {
     const data = await this.request('/api/service/remote_services_list')
     if (!Array.isArray(data)) throw new PanelError('REMOTE_INVALID_RESPONSE', '节点列表响应格式不正确')

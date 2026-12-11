@@ -146,6 +146,24 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         return remote.map(row => saved.get(JSON.stringify([row.daemon_id, row.instance_id]))!)
       })
     },
+    async command(id:number,spec:import('./commands.js').CommandSpec) {
+      return transaction(async client=>{
+        const {server,row}=await serverContext(client,id)
+        try {
+          const remote=await panel(row).detail(server.remote_daemon_id,server.remote_instance_id)
+          if(remote.status!=='3') throw new HttpFailure(409,{code:'SERVER_NOT_RUNNING',message:'服务器未处于运行状态，请启动并等待 Minecraft 就绪。'})
+          if(spec.category) {
+            const data=await (await import('./catalog.js')).versionCatalog().load(remote.reported_version)
+            if(!data.available) throw new HttpFailure(422,{code:'VERSION_DATA_UNAVAILABLE',message:data.message||'版本数据不可用'})
+            const entry=data[spec.category]?.find(value=>value.id===spec.resource)
+            if(!entry) throw new HttpFailure(422,{code:'RESOURCE_NOT_SUPPORTED',message:spec.resource+' 不在目标版本 '+data.version+' 的 '+spec.category+' 数据中'})
+            if(spec.level!==undefined && spec.level>entry.max_level!) throw new HttpFailure(422,{code:'INVALID_COMMAND_ARGUMENT',message:'目标版本该效果等级不能超过 '+entry.max_level})
+          }
+          await panel(row).gameCommand(server.remote_daemon_id,server.remote_instance_id,spec.command)
+        } catch(failure) {if(failure instanceof PanelError) throw new HttpFailure(502,{code:failure.code,message:failure.message});throw failure}
+        return {success:true,command:spec.command,output:null,message:'命令已发送；Minecraft 执行结果请以服务器输出为准。'}
+      })
+    },
     async remoteDetail(id: number) {
       return transaction(async client => {
         const { server, row } = await serverContext(client, id)
