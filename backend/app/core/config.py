@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     initial_admin_password: str | None = None
     auth_users_owner: Literal['python', 'typescript'] = 'python'
     nodes_owner: Literal['python', 'typescript'] = 'python'
+    lifecycle_owner: Literal['python', 'typescript'] = 'python'
     nodes_service_origin: str = 'http://backend-ts:3000'
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True)

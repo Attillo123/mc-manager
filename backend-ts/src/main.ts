@@ -7,7 +7,7 @@ import { nodesDatabase } from './nodes-store.js'
 async function main() {
   const settings = config()
   const store = database(settings.databaseUrl, !!settings.auth)
-  const nodes = settings.nodes ? nodesDatabase(settings.nodes.databaseUrl, settings.nodes.key) : undefined
+  const nodes = settings.nodes ? nodesDatabase(settings.nodes.databaseUrl, settings.nodes.key, fetch, settings.lifecycle) : undefined
   const app = createApp(settings, { ...store, nodes })
   app.addHook('onClose', () => store.close())
   if (nodes) app.addHook('onClose', () => nodes.close())

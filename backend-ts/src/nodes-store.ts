@@ -1,6 +1,7 @@
 import pg from 'pg'
 import { decryptSecret, encryptSecret } from './fernet.js'
 import { PanelClient, PanelError } from './panel.js'
+import type { LifecycleAction } from './panel.js'
 import { HttpFailure } from './users.js'
 import type { components } from '../../frontend-react/src/api/schema.js'
 type NodePublic = components['schemas']['NodePublic']
@@ -20,7 +21,7 @@ function publicNode(row: NodeRow): NodePublic {
   }
   return { id: row.id, name: row.name, base_url: row.base_url, is_enabled: row.is_enabled, has_api_key: !!row.api_key_encrypted, last_tested_at: date, last_test_status: row.last_test_status }
 }
-export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel: typeof fetch = fetch) {
+export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel: typeof fetch = fetch, lifecycle = false) {
   const pool = new pg.Pool({ connectionString, max: 4, connectionTimeoutMillis: 3000, options: '-c timezone=UTC -c statement_timeout=5000', application_name: 'mc-manager-nodes-module' })
   pool.on('error', () => {})
   let writer: pg.PoolClient | undefined
@@ -45,6 +46,24 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
     return row
   }
   const panel = (row: NodeRow) => new PanelClient(row.base_url, decryptSecret(row.api_key_encrypted, key), fetchPanel)
+  async function serverContext(client: pg.PoolClient, id: number) {
+    let server = (await client.query<Server>(`SELECT ${serverColumns} FROM public.server_instances WHERE id=$1`, [id])).rows[0]
+    if (!server) throw new HttpFailure(404, '服务器不存在')
+    let row: NodeRow
+    try { row = await node(client, server.node_id) } catch (failure) { if (failure instanceof HttpFailure && failure.status === 404) throw new HttpFailure(503, '服务器所属节点不可用'); throw failure }
+    if (!row.is_enabled) throw new HttpFailure(503, '服务器所属节点不可用')
+    server = (await client.query<Server>(`SELECT ${serverColumns} FROM public.server_instances WHERE id=$1`, [id])).rows[0]
+    if (!server) throw new HttpFailure(404, '服务器不存在')
+    return { server, row }
+  }
+  async function refresh(client: pg.PoolClient, server: Server, row: NodeRow): Promise<Detail> {
+    const local: Detail = { ...server, node_name: row.name, current_players: null, max_players: null, remote_status: null, process_info: null, disk_usage: null, remote_error_code: null, remote_error_message: null }
+    let remote
+    try { remote = await panel(row).detail(server.remote_daemon_id, server.remote_instance_id) }
+    catch (failure) { if (failure instanceof PanelError) return { ...local, remote_error_code: failure.code, remote_error_message: failure.message }; throw failure }
+    await client.query('UPDATE public.server_instances SET name=$2,instance_type=$3,reported_version=$4,last_status=$5,last_synced_at=clock_timestamp() WHERE id=$1', [server.id, remote.name, remote.instance_type, remote.reported_version, remote.status])
+    return { ...local, name: remote.name, instance_type: remote.instance_type, reported_version: remote.reported_version, last_status: remote.status, current_players: remote.current_players, max_players: remote.max_players, remote_status: remote.status, process_info: remote.process_info, disk_usage: remote.disk_usage }
+  }
   return {
     async checkRole() {
       const result = await pool.query<{ unsafe: boolean }>(`SELECT (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls
@@ -71,6 +90,10 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
     async acquireWriter() {
       writer = await pool.connect()
       if (!(await writer.query<{ locked: boolean }>('SELECT pg_try_advisory_lock(736301,4) AS locked')).rows[0].locked) { writer.release(); writer = undefined; throw new Error('Node writer already running') }
+      if (lifecycle && !(await writer.query<{ locked: boolean }>('SELECT pg_try_advisory_lock(736301,5) AS locked')).rows[0].locked) {
+        await writer.query('SELECT pg_advisory_unlock(736301,4)'); writer.release(); writer = undefined
+        throw new Error('Lifecycle executor already running')
+      }
       writer.on('error', () => { process.exitCode = 1; process.kill(process.pid, 'SIGTERM') })
     },
     async listNodes() { return (await pool.query<NodeRow>(`SELECT ${nodeColumns} FROM public.mcsm_nodes ORDER BY id`)).rows.map(publicNode) },
@@ -125,22 +148,25 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
     },
     async detail(id: number): Promise<Detail> {
       return transaction(async client => {
-        let server = (await client.query<Server>(`SELECT ${serverColumns} FROM public.server_instances WHERE id=$1`, [id])).rows[0]
-        if (!server) throw new HttpFailure(404, '服务器不存在')
-        let row: NodeRow
-        try { row = await node(client, server.node_id) } catch (failure) { if (failure instanceof HttpFailure && failure.status === 404) throw new HttpFailure(503, '服务器所属节点不可用'); throw failure }
-        if (!row.is_enabled) throw new HttpFailure(503, '服务器所属节点不可用')
-        server = (await client.query<Server>(`SELECT ${serverColumns} FROM public.server_instances WHERE id=$1`, [id])).rows[0]
-        if (!server) throw new HttpFailure(404, '服务器不存在')
-        const local: Detail = { ...server, node_name: row.name, current_players: null, max_players: null, remote_status: null, process_info: null, disk_usage: null, remote_error_code: null, remote_error_message: null }
-        let remote
-        try { remote = await panel(row).detail(server.remote_daemon_id, server.remote_instance_id) }
-        catch (failure) { if (failure instanceof PanelError) return { ...local, remote_error_code: failure.code, remote_error_message: failure.message }; throw failure }
-        await client.query('UPDATE public.server_instances SET name=$2,instance_type=$3,reported_version=$4,last_status=$5,last_synced_at=clock_timestamp() WHERE id=$1', [id, remote.name, remote.instance_type, remote.reported_version, remote.status])
-        return { ...local, name: remote.name, instance_type: remote.instance_type, reported_version: remote.reported_version, last_status: remote.status, current_players: remote.current_players, max_players: remote.max_players, remote_status: remote.status, process_info: remote.process_info, disk_usage: remote.disk_usage }
+        const { server, row } = await serverContext(client, id)
+        return refresh(client, server, row)
       })
     },
-    async close() { await tail; if (writer) { await writer.query('SELECT pg_advisory_unlock(736301,4)'); writer.release(); writer = undefined }; await pool.end() },
+    async lifecycle(id: number, action: LifecycleAction): Promise<components['schemas']['ServerOperationResult']> {
+      if (!lifecycle) throw new Error('Lifecycle ownership required')
+      return transaction(async client => {
+        const { server, row } = await serverContext(client, id)
+        await client.query('SELECT pg_advisory_xact_lock(736303,$1::integer)', [id])
+        if (['start', 'restart'].includes(action) && (await client.query('SELECT 1 FROM public.backup_jobs WHERE active_server_id=$1 LIMIT 1', [id])).rowCount) {
+          throw new HttpFailure(409, { code: 'BACKUP_BUSY', message: '备份正在执行或结果待确认，请先在备份页刷新并核对任务。' })
+        }
+        let result
+        try { result = await panel(row).lifecycle(server.remote_daemon_id, server.remote_instance_id, action) }
+        catch (failure) { if (failure instanceof PanelError) throw new HttpFailure(502, { code: failure.code, message: failure.message }); throw failure }
+        return { ...result, action, server: await refresh(client, server, row) }
+      })
+    },
+    async close() { await tail; if (writer) { if (lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)'); await writer.query('SELECT pg_advisory_unlock(736301,4)'); writer.release(); writer = undefined }; await pool.end() },
   }
 }
 export type NodesStore = ReturnType<typeof nodesDatabase>

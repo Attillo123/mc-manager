@@ -28,6 +28,7 @@ from app.services.backup_service import close_backup_tasks
 async def lifespan(_: FastAPI):
     writer_lock = None
     nodes_lock = None
+    lifecycle_lock = None
     if settings.auth_users_owner == 'python' and engine.dialect.name == 'postgresql':
         writer_lock = await engine.connect()
         if not await writer_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 3)')):
@@ -38,6 +39,11 @@ async def lifespan(_: FastAPI):
         if not await nodes_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 4)')):
             await nodes_lock.close()
             raise RuntimeError('Node writer already running')
+    if settings.lifecycle_owner == 'python' and engine.dialect.name == 'postgresql':
+        lifecycle_lock = await engine.connect()
+        if not await lifecycle_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 5)')):
+            await lifecycle_lock.close()
+            raise RuntimeError('Lifecycle executor already running')
     if settings.auth_users_owner == 'python' and settings.initial_admin_username and settings.initial_admin_password:
         async with SessionFactory() as db:
             existing = await db.scalar(select(User).where(User.username == settings.initial_admin_username))
@@ -47,6 +53,9 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        if lifecycle_lock is not None:
+            await lifecycle_lock.execute(text('SELECT pg_advisory_unlock(736301, 5)'))
+            await lifecycle_lock.close()
         if nodes_lock is not None:
             await nodes_lock.execute(text('SELECT pg_advisory_unlock(736301, 4)'))
             await nodes_lock.close()
@@ -73,7 +82,8 @@ if settings.nodes_owner == 'python':
 app.include_router(list_router, prefix='/api/v1')
 if settings.nodes_owner == 'python':
     app.include_router(discovery_router, prefix='/api/v1')
-app.include_router(servers_router, prefix="/api/v1")
+if settings.lifecycle_owner == 'python':
+    app.include_router(servers_router, prefix="/api/v1")
 app.include_router(tools_router, prefix="/api/v1")
 app.include_router(players_router, prefix="/api/v1")
 app.include_router(gamerules_router, prefix="/api/v1")
