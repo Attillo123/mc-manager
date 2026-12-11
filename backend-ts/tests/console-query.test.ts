@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { ConsoleCoordinator, consoleMessage, newLogLines, parsePlayers, parseWhitelist, whitelistEnabled } from '../src/console-query.js'
 test('fresh log continuity matches original Python including rotation and partial lines', () => {
   const vectors = [
@@ -15,7 +16,7 @@ test('fresh log continuity matches original Python including rotation and partia
     ['old\n', 'old\nnew\r\nnext\u2028last\n'],
   ]
   const code = 'import json,sys;sys.path.insert(0,"backend");from app.services.player_service import new_log_lines;print(json.dumps([new_log_lines(*v) for v in json.load(sys.stdin)],ensure_ascii=True))'
-  const result = spawnSync('python', ['-c', code], { input: JSON.stringify(vectors), encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1' } })
+  const result = spawnSync('python', ['-c', code], { cwd: fileURLToPath(new URL('../../', import.meta.url)), input: JSON.stringify(vectors), encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1' } })
   assert.equal(result.status, 0, result.stderr)
   assert.deepEqual(vectors.map(([baseline, output]) => newLogLines(baseline, output)), JSON.parse(result.stdout))
   assert.equal(consoleMessage('[12:00:00] [Server thread/INFO]: System chat: gamerule'), 'gamerule')
