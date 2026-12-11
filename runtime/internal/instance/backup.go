@@ -111,10 +111,10 @@ func (m *Manager) Backup(id string) (_ Backup, err error) {
 			return failure(422, "UNSAFE_INSTANCE_FILE")
 		}
 		count++
-		total += info.Size()
-		if total > m.MaxBackupBytes || count > 100000 {
+		if info.Size() < 0 || info.Size() > m.MaxBackupBytes-total || count > 100000 {
 			return failure(413, "BACKUP_LIMIT")
 		}
+		total += info.Size()
 		header, err := tar.FileInfoHeader(info, "")
 		if err != nil {
 			return err
@@ -345,10 +345,10 @@ func extract(root *os.Root, input io.Reader, limit int64) error {
 			return failure(422, "UNSAFE_ARCHIVE")
 		}
 		seen[name] = true
-		total += h.Size
-		if total > limit {
+		if h.Size > limit-total {
 			return failure(413, "BACKUP_LIMIT")
 		}
+		total += h.Size
 		if h.Typeflag == tar.TypeDir {
 			if err = root.MkdirAll(name, 0700); err != nil {
 				return failure(422, "UNSAFE_ARCHIVE")

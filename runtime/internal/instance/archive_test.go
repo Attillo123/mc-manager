@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"errors"
+	"math"
 	"os"
 	"testing"
 )
@@ -67,6 +69,33 @@ func TestExtractVerifiesGzipTrailer(t *testing.T) {
 	defer root.Close()
 	if extract(root, bytes.NewReader(data), 100) == nil {
 		t.Fatal("corrupt trailer accepted")
+	}
+}
+
+func TestArchiveQuotaCannotOverflow(t *testing.T) {
+	var data bytes.Buffer
+	gz := gzip.NewWriter(&data)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "small", Typeflag: tar.TypeReg, Size: 1}); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = tw.Write([]byte("x"))
+	if err := tw.WriteHeader(&tar.Header{Name: "huge", Typeflag: tar.TypeReg, Size: math.MaxInt64}); err != nil {
+		t.Fatal(err)
+	}
+	_ = tw.Close()
+	_ = gz.Close()
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	var quota *Error
+	if err = extract(root, bytes.NewReader(data.Bytes()), 100); !errors.As(err, &quota) || quota.Status != 413 {
+		t.Fatalf("quota bypass: %v", err)
+	}
+	if _, err = root.Stat("huge"); !os.IsNotExist(err) {
+		t.Fatal("oversized entry was created")
 	}
 }
 

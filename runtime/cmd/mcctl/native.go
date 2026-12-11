@@ -113,6 +113,12 @@ func followLogs(client *http.Client, address string, first []byte, out io.Writer
 		var status int
 		var err error
 		data, status, err = request(client, "GET", address+"?epoch="+url.QueryEscape(logs.Epoch)+"&after="+strconv.FormatUint(logs.Next, 10), nil)
+		if status == 401 || status == 403 {
+			return fail(out, 3, "AUTH", "Authentication or permission denied while following logs")
+		}
+		if status >= 400 && status < 500 {
+			return fail(out, 4, "REJECTED", "Backend rejected the log request")
+		}
 		if err != nil || status != 200 {
 			return fail(out, 1, "LOG_STREAM_ENDED", "Log request failed; reconnect explicitly")
 		}

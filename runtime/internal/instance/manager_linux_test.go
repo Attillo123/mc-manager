@@ -318,3 +318,28 @@ func TestStdinBackpressureDoesNotBlockStop(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNaturalExitCleansInheritedPipes(t *testing.T) {
+	m, dir := newFixture(t)
+	if _, err := m.Start("test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Command("test", "child"); err != nil {
+		t.Fatal(err)
+	}
+	childFile := filepath.Join(dir, "instances/test/child.pid")
+	eventually(t, func() bool { _, err := os.Stat(childFile); return err == nil })
+	if err := m.Command("test", "crash"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool {
+		status, _ := m.Status("test")
+		return status.State == "failed" && status.PID == 0 && status.ExitCode != nil && *status.ExitCode == 7
+	})
+	data, _ := os.ReadFile(childFile)
+	pid, _ := strconv.Atoi(string(data))
+	eventually(t, func() bool {
+		data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+		return os.IsNotExist(err) || strings.Contains(string(data), ") Z ")
+	})
+}

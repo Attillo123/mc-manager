@@ -330,6 +330,9 @@ func (m *Manager) Start(id string) (Status, error) {
 		return Status{}, failure(422, "EULA_REQUIRED")
 	}
 	cmd := exec.Command(m.java, "-Xms128M", fmt.Sprintf("-Xmx%dM", i.status.MemoryMB), "-jar", i.status.Jar, "nogui")
+	// A descendant may inherit stdout/stderr after Java exits. Bound the pipe
+	// drain so Wait can finish and the remaining process group can be killed.
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = r.Name()
 	cmd.Env = []string{"LANG=C.UTF-8", "HOME=" + r.Name(), "PATH=/usr/bin:/bin"}
 	prepare(cmd)

@@ -72,3 +72,17 @@ func TestNativeUnconfirmedWritesNeverConnect(t *testing.T) {
 		}
 	}
 }
+
+func TestFollowLogsPreservesFailureExitCodes(t *testing.T) {
+	for _, tc := range []struct{ status, exit int }{{401, 3}, {404, 4}, {502, 1}} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(tc.status)
+			_, _ = w.Write([]byte(`{"code":"HTTP_ERROR"}`))
+		}))
+		var out bytes.Buffer
+		if code := followLogs(server.Client(), server.URL, []byte(`{"epoch":"abc","next_cursor":5,"lines":[]}`), &out); code != tc.exit {
+			t.Errorf("status=%d exit=%d %s", tc.status, code, out.String())
+		}
+		server.Close()
+	}
+}

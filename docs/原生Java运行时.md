@@ -80,7 +80,7 @@ CLI 延用 schema_version=1、ok/data/error JSON 与 0/1/2/3/4 退出码；`logs
 
 ## 状态、并发与异常
 
-`running` 仅表示 Java 进程已创建；`ready=true` 来自受支持的启动完成日志，不能替代游戏协议连通性检查。`stopping` 等待 Java 退出，`stopped` 表示正常结束或尚未启动，非零退出为 `failed`。控制台成功仅表示 stdin 提交成功，不代表游戏命令已执行。
+`running` 仅表示 Java 进程已创建；`ready=true` 来自受支持的启动完成日志，不能替代游戏协议连通性检查。`stopping` 等待 Java 退出，`stopped` 表示正常结束或尚未启动，非零退出或输出管道未按时关闭为 `failed`。Java 退出后的管道回收等待最多 2 秒，随后清理同一进程组的残留后代。控制台成功仅表示 stdin 提交成功，不代表游戏命令已执行。
 
 每个实例对完整启停、控制台写入、玩家查询、备份与恢复串行加锁，冲突返回 409 INSTANCE_BUSY；重复启动拒绝，停止可重复查询/调用，不创建第二个进程。没有单独 restart 原语：先确认 stop 返回并检查状态，再 start。单行命令拒绝控制字符、前置 `/` 和直接 `stop`，生命周期应走专用入口。没有任何 `sh -c` 或可指定 shell 的执行路径。
 

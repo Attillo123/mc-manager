@@ -13,7 +13,7 @@ public class FixtureServer {
                 case "crash": System.exit(7); break;
                 case "stall": System.out.println("stalled"); Thread.sleep(60000); break;
                 case "child":
-                    Process child = new ProcessBuilder("/bin/sleep", "300").start();
+                    Process child = new ProcessBuilder("/bin/sleep", "300").inheritIO().start();
                     Files.writeString(Path.of("child.pid"), Long.toString(child.pid()));
                     System.out.println("child started"); break;
                 case "burst": for (int i = 0; i < 400; i++) System.out.println("entry " + i); break;
