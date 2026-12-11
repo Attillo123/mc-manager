@@ -21,7 +21,7 @@ function publicNode(row: NodeRow): NodePublic {
   }
   return { id: row.id, name: row.name, base_url: row.base_url, is_enabled: row.is_enabled, has_api_key: !!row.api_key_encrypted, last_tested_at: date, last_test_status: row.last_test_status }
 }
-export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel: typeof fetch = fetch, lifecycle = false, commands=false) {
+export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel: typeof fetch = fetch, lifecycle = false, commands=false, sharedGame=false) {
   const pool = new pg.Pool({ connectionString, max: 4, connectionTimeoutMillis: 3000, options: '-c timezone=UTC -c statement_timeout=5000', application_name: 'mc-manager-nodes-module' })
   pool.on('error', () => {})
   let writer: pg.PoolClient | undefined
@@ -95,6 +95,10 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         throw new Error('Lifecycle executor already running')
       }
       writer.on('error', () => { process.exitCode = 1; process.kill(process.pid, 'SIGTERM') })
+      if(sharedGame && !(await writer.query<{locked:boolean}>('SELECT pg_try_advisory_lock(736301,7) AS locked')).rows[0].locked) {
+        if(lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)')
+        await writer.query('SELECT pg_advisory_unlock(736301,4)');writer.release();writer=undefined;throw new Error('Shared game executor already running')
+      }
       if(commands && !(await writer.query<{locked:boolean}>('SELECT pg_try_advisory_lock(736301,6) AS locked')).rows[0].locked) {
         if(lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)')
         await writer.query('SELECT pg_advisory_unlock(736301,4)');writer.release();writer=undefined;throw new Error('Game command executor already running')
@@ -174,6 +178,20 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         const { server, row } = await serverContext(client, id)
         try { return await panel(row).detail(server.remote_daemon_id, server.remote_instance_id) }
         catch (failure) { if (failure instanceof PanelError) throw new HttpFailure(502, { code: failure.code, message: failure.message }); throw failure }
+      })
+    },
+    async sharedGame<T>(id: number, operation: (context: import('./shared-game.js').SharedContext) => Promise<T>): Promise<T> {
+      if (!sharedGame) throw new Error('Shared game ownership required')
+      return transaction(async client => {
+        const { server, row } = await serverContext(client, id)
+        const remote = panel(row)
+        try {
+          const detail = await remote.detail(server.remote_daemon_id, server.remote_instance_id)
+          return await operation({ identity: [row.base_url, server.remote_daemon_id, server.remote_instance_id], status: detail.status, version: detail.reported_version, cachedVersion: server.reported_version,
+            currentPlayers: detail.current_players, maxPlayers: detail.max_players,
+            transport: { outputLog: signal => remote.outputLog(server.remote_daemon_id, server.remote_instance_id, signal), send: command => remote.gameCommand(server.remote_daemon_id, server.remote_instance_id, command) },
+            readFile: target => remote.readGameFile(server.remote_daemon_id, server.remote_instance_id, target) })
+        } catch (error) { if (error instanceof PanelError) throw new HttpFailure(502, { code: error.code, message: error.message }); throw error }
       })
     },
     async detail(id: number): Promise<Detail> {

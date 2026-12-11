@@ -34,6 +34,7 @@ async def lifespan(_: FastAPI):
     nodes_lock = None
     lifecycle_lock = None
     commands_lock = None
+    shared_game_lock = None
     if settings.auth_users_owner == 'python' and engine.dialect.name == 'postgresql':
         writer_lock = await engine.connect()
         if not await writer_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 3)')):
@@ -54,6 +55,11 @@ async def lifespan(_: FastAPI):
         if not await commands_lock.scalar(text('SELECT pg_try_advisory_lock(736301,6)')):
             await commands_lock.close()
             raise RuntimeError('Game command executor already running')
+    if settings.shared_game_owner == 'python' and engine.dialect.name == 'postgresql':
+        shared_game_lock = await engine.connect()
+        if not await shared_game_lock.scalar(text('SELECT pg_try_advisory_lock(736301,7)')):
+            await shared_game_lock.close()
+            raise RuntimeError('Shared game executor already running')
     if settings.auth_users_owner == 'python' and settings.initial_admin_username and settings.initial_admin_password:
         async with SessionFactory() as db:
             existing = await db.scalar(select(User).where(User.username == settings.initial_admin_username))
@@ -63,6 +69,9 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        if shared_game_lock is not None:
+            await shared_game_lock.execute(text('SELECT pg_advisory_unlock(736301,7)'))
+            await shared_game_lock.close()
         if commands_lock is not None:
             await commands_lock.execute(text('SELECT pg_advisory_unlock(736301,6)'))
             await commands_lock.close()
@@ -97,10 +106,12 @@ if settings.nodes_owner == 'python':
     app.include_router(discovery_router, prefix='/api/v1')
 if settings.lifecycle_owner == 'python':
     app.include_router(servers_router, prefix="/api/v1")
-app.include_router(tools_router, prefix="/api/v1")
+if settings.shared_game_owner == 'python':
+    app.include_router(tools_router, prefix="/api/v1")
 if settings.catalog_owner == 'python':
     app.include_router(options_router, prefix="/api/v1")
-app.include_router(players_router, prefix="/api/v1")
+if settings.shared_game_owner == 'python':
+    app.include_router(players_router, prefix="/api/v1")
 if settings.commands_owner == 'python':
     app.include_router(player_commands_router,prefix='/api/v1')
     app.include_router(tool_commands_router,prefix='/api/v1')
@@ -115,8 +126,9 @@ else:
         app.router.routes.append(Route(f"/api/v1/servers/{{server_id}}/tools/{action}", CommandMethodOnly()))
     for action in ("kick", "ban", "pardon", "message"):
         app.router.routes.append(Route(f"/api/v1/servers/{{server_id}}/players/{{player}}/{action}", CommandMethodOnly()))
-app.include_router(gamerules_router, prefix="/api/v1")
-app.include_router(whitelist_router, prefix="/api/v1")
+if settings.shared_game_owner == 'python':
+    app.include_router(gamerules_router, prefix="/api/v1")
+    app.include_router(whitelist_router, prefix="/api/v1")
 app.include_router(backups_router, prefix="/api/v1")
 if settings.catalog_owner == 'python':
     app.include_router(catalog_router, prefix="/api/v1")

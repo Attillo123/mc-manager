@@ -9,6 +9,7 @@ import type { NodesStore } from './nodes-store.js'
 import { registerLifecycle } from './lifecycle.js'
 import { registerCatalog } from './catalog.js'
 import { registerCommands } from './commands.js'
+import { registerSharedGame } from './shared-http.js'
 
 type ErrorBody = { code: string; message: string; detail: unknown }
 const unavailable: ErrorBody = {
@@ -27,7 +28,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
     genReqId: () => randomUUID().replaceAll('-', ''), requestIdHeader: false,
     logger: { level: 'error', redact: ['req.headers.cookie', 'req.headers.authorization'] },
   })
-  if (settings.auth) installAuthParsing(app, !!settings.nodes, !!settings.commands)
+  if (settings.auth) installAuthParsing(app, !!settings.nodes, !!settings.commands, !!settings.sharedGame)
   app.addHook('onSend', async (_request, reply, payload) => {
     if (settings.auth && String(reply.getHeader('Content-Type')).startsWith('application/json')) reply.header('Content-Type', 'application/json')
     return payload
@@ -102,6 +103,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
       if (settings.lifecycle) registerLifecycle(app, store.nodes, store.userStore, settings.auth)
       if (settings.catalog) registerCatalog(app, store.nodes, store.userStore, settings.auth)
       if(settings.commands) registerCommands(app,store.nodes,store.userStore,settings.auth)
+      if(settings.sharedGame) registerSharedGame(app,store.nodes,store.userStore,settings.auth)
     }
   }
   app.get('/api/v1/servers', async (request, reply) => {
