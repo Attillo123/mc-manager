@@ -61,6 +61,7 @@ try {
     const address = run('docker', ['port', container, '5432/tcp']).split('\n')[0].trim()
     adminUrl = `postgresql://postgres:${password}@${address}/postgres`
   }
+  if (nodes && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(adminUrl).hostname)) throw new Error('Node fixture administrator URL must target local disposable PostgreSQL')
   admin = new pg.Client({ connectionString: adminUrl })
   for (let attempt = 0;; attempt++) {
     try { await admin.connect(); break } catch (error) {
@@ -183,6 +184,10 @@ try {
       const login = await fetch('http://127.0.0.1:3000/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'preview-admin', password: 'preview-only-password' }) })
       if (login.status !== 200) throw new Error('Pre-rollback login failed')
       rollbackCookie = login.headers.get('set-cookie').split(';')[0]
+      if (nodes) {
+        const rewriteCredential = await fetch('http://127.0.0.1:3000/api/v1/nodes/1', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: rollbackCookie }, body: JSON.stringify({ api_key: 'fixture-key' }) })
+        if (rewriteCredential.status !== 200) throw new Error('TS credential write before rollback failed')
+      }
       run('docker', ['rm', '-f', `mc-pilot-api-${suffix}`])
       const resetAdmin = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-admin'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
       if (resetAdmin.status !== 0) throw new Error('TypeScript administrator reset failed after stopping writer')
