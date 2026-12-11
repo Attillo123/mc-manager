@@ -28,7 +28,7 @@
 | 文档准备 | 完成设计与代码证据核对，检查结果见文档 PR | 从文档提交创建实现短分支 |
 | 阶段一 React 前端 | 1A 代码已实现：`frontend-react/` 登录、列表、详情/状态；默认入口仍为 Vue，验证边界见 [验收记录](./React-1A验收.md) | 1A 审查与 CI 后可接续只读 Fastify 试点；1B 管理页面尚未迁移 |
 | 阶段二 Fastify 试点 | PR #5、#6 已合入；`main` 的 `113751eabbfc2fcc08a9eb441fc0498b032f5837` 在 Linux Verify [48819514573](https://github.com/Attillo123/mc-manager/actions/runs/48819514573) 全部通过，含隔离 PostgreSQL、真实 FastAPI/Fastify、Nginx 精确选路、React/Vue 与回退合同；本机 Docker Linux 引擎不可用 | 阶段三 3A 在独立分支实施；生产切流与真实 Minecraft 部署未执行 |
-| 阶段三业务 API | 未开始，Drizzle 尚未引入 | 先核对 PostgreSQL schema 与每项写入归属，再按模块接管 |
+| 阶段三业务 API | 3A 草稿 [PR #7](https://github.com/Attillo123/mc-manager/pull/7) 已实现 auth/users、同一 TS 实例列表认证、管理员工具和初始化、单写锁及可选代理；users 复用参数化 SQL，未引入 Drizzle 或改 DDL；基线见 [用户认证基线](./阶段3A-用户认证基线.md)，交接见 [运行手册](./阶段3A-交接运行手册.md) | Linux 真实服务合同正在 CI 验证，保持草稿，不合并或部署；3B–3E 未迁移 |
 | 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |
 
 每个实现 PR 更新此表及对应验收记录，写清“代码已实现 / 自动化已通过 / 真实环境已验证 / 未验证项”。小切片先交付，后续阶段按依赖接续；这是执行和回归清单，无需为每个条目另设人工审批。

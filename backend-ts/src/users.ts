@@ -69,7 +69,7 @@ export function registerUsers(app: FastifyInstance, store: UserStore, settings: 
     const user = await currentUser(request, store, settings.secret)
     if (user.role !== 'admin') throw new HttpFailure(403, '需要管理员权限')
   }
-  const cookie = (reply: FastifyReply, token: string, age: number) => reply.header('Set-Cookie', `mc_manager_session=${token}; HttpOnly; Max-Age=${age}; Path=/; SameSite=lax${settings.secure ? '; Secure' : ''}`)
+  const cookie = (reply: FastifyReply, token: string, age: number) => reply.header('Set-Cookie', `mc_manager_session=${token}${age === 0 ? `; expires=${new Date().toUTCString()}` : ''}; HttpOnly; Max-Age=${age}; Path=/; SameSite=lax${settings.secure ? '; Secure' : ''}`)
   app.post('/api/v1/auth/login', async (request, reply) => {
     const body = payload(request, 'login')
     const user = await store.find(body.username as string)
