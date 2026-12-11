@@ -150,6 +150,10 @@ try {
       if (login.status !== 200) throw new Error('Pre-rollback login failed')
       rollbackCookie = login.headers.get('set-cookie').split(';')[0]
       run('docker', ['rm', '-f', `mc-pilot-api-${suffix}`])
+      const resetAdmin = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-admin'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
+      if (resetAdmin.status !== 0) throw new Error('TypeScript administrator reset failed after stopping writer')
+      const rejectViewer = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-viewer'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
+      if (rejectViewer.status !== 1) throw new Error('Administrator tool expanded viewer privileges')
       const old = children[0]
       old.kill('SIGTERM')
       await new Promise(resolve => old.once('exit', resolve))
@@ -160,6 +164,8 @@ try {
     const response = await fetch('http://127.0.0.1:8080/api/v1/servers')
     if (response.headers.get('x-api-implementation') !== 'fastapi-fixture' || response.status !== 401) throw new Error('Rollback did not return to FastAPI')
     if (rollbackCookie) {
+      const resetLogin = await fetch('http://127.0.0.1:8080/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'preview-admin', password: 'maintenance-fixture-password' }) })
+      if (resetLogin.status !== 200) throw new Error('Python could not verify TypeScript maintenance password')
       for (const path of ['/api/v1/auth/me', '/api/v1/users', '/api/v1/servers']) {
         const restored = await fetch(`http://127.0.0.1:8080${path}`, { headers: { Cookie: rollbackCookie } })
         if (restored.status !== 200 || restored.headers.get('x-api-implementation') !== 'fastapi-fixture') throw new Error('Original TS cookie/data did not survive ownership rollback')
