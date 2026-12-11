@@ -28,8 +28,11 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]> }
       // Match FastAPI CORSMiddleware on the one supported simple GET. Preflight
       // and every non-GET remain owned by FastAPI at the proxy.
       reply.header('Access-Control-Allow-Credentials', 'true')
-      if (settings.allowedOrigins.includes(origin)) reply.header('Access-Control-Allow-Origin', origin).header('Vary', 'Origin')
+      if (settings.allowedOrigins.includes(origin)) reply.header('Access-Control-Allow-Origin', origin)
     }
+    // FastAPI's CORSMiddleware varies these responses by Origin even when the
+    // current request omits Origin or comes from a disallowed origin.
+    reply.header('Vary', 'Origin')
   })
   const error = (reply: import('fastify').FastifyReply, status: number, body: ErrorBody) =>
     reply.code(status).header('Content-Type', 'application/json').send(Buffer.from(JSON.stringify({ ...body, request_id: reply.request.id })))
