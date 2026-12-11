@@ -56,6 +56,9 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
     reply.code(status).header('Content-Type', 'application/json').send(Buffer.from(JSON.stringify({ ...body, request_id: reply.request.id })))
   app.setNotFoundHandler((request, reply) => error(reply, 404, { code: 'HTTP_404', message: 'Not Found', detail: 'Not Found' }))
   app.setErrorHandler((failure, request, reply) => {
+    if (settings.auth && failure instanceof Error && 'code' in failure && failure.code === 'FST_ERR_CTP_INVALID_JSON_BODY') {
+      return error(reply, 422, { code: 'HTTP_422', message: '请求参数无效', detail: [{ type: 'json_invalid', loc: ['body', 0], msg: 'JSON decode error' }] })
+    }
     if (failure instanceof HttpFailure) {
       const detail = failure.detail
       return error(reply, failure.status, { code: isRecord(detail) && typeof detail.code === 'string' ? detail.code : `HTTP_${failure.status}`, message: isRecord(detail) && typeof detail.message === 'string' ? detail.message : typeof detail === 'string' ? detail : '请求参数无效', detail })

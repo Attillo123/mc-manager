@@ -17,6 +17,12 @@ test('auth/users module shares cookies, enforces live role/state and never forwa
   const settings = config({ PILOT_DATABASE_URL: 'postgresql://fixture:fixture@localhost/isolated', AUTH_USERS_OWNER: 'typescript' })
   const app = createApp(settings, { userStore: store, async list() { return [] } }, async () => assert.fail('must use TS authentication'))
   try {
+    const redirect = await app.inject('/api/v1/auth/me/?legacy=1')
+    assert.equal(redirect.statusCode, 307)
+    assert.equal(redirect.headers.location, 'http://localhost:80/api/v1/auth/me?legacy=1')
+    const method = await app.inject({ method: 'HEAD', url: '/api/v1/auth/me' })
+    assert.equal(method.statusCode, 405)
+    assert.equal(method.headers.allow, 'GET')
     assert.equal((await app.inject({ url: '/api/v1/users', headers: { 'x-user': 'admin', 'x-role': 'admin' } })).statusCode, 401)
     const login = await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { username: 'admin', password: 'fixture-password' } })
     assert.equal(login.statusCode, 200)

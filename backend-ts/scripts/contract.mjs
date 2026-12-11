@@ -112,6 +112,12 @@ try {
     background(process.execPath, ['backend-ts/dist/main.js'], environment, 'fastify')
   }
   await wait('http://127.0.0.1:3000/health')
+  if (authUsers) {
+    const second = spawnSync(process.execPath, ['backend-ts/dist/main.js'], { cwd: root, env: environment, encoding: 'utf8', timeout: 5000 })
+    if (second.status !== 1) throw new Error('Second TypeScript writer did not reject startup')
+    const competing = spawnSync(python, ['-c', 'import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'], { cwd: join(root, 'backend'), env: { ...environment, AUTH_USERS_OWNER: 'python' }, encoding: 'utf8', timeout: 5000 })
+    if (competing.status !== 1 || !competing.stderr.includes('Auth/users writer already running')) throw new Error('Python writer did not reject TS ownership lock')
+  }
   const testEnv = { ...environment, PILOT_TEST_LOG_DIR: logPath }
   const contracts = spawnSync(process.execPath, ['--test', authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
   if (contracts.status !== 0) throw new Error('Real PostgreSQL/FastAPI/Fastify contract failed')
