@@ -23,6 +23,8 @@ services:
       BACKEND_CORS_ORIGINS: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
       INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      RUNTIME_URL: ${RUNTIME_URL:-}
+      RUNTIME_TOKEN: ${MC_RUNTIME_TOKEN:-}
     depends_on:
       database:
         condition: service_healthy
@@ -39,6 +41,21 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    restart: unless-stopped
+  runtime:
+    profiles: ["runtime"]
+    build: ./runtime
+    environment:
+      MC_RUNTIME_LISTEN: 0.0.0.0:8090
+      MC_RUNTIME_TOKEN: ${MC_RUNTIME_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 volumes:
   postgres_data:

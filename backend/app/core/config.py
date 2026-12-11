@@ -1,6 +1,7 @@
 import json
 from functools import lru_cache
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
 from pydantic import Field, field_validator, model_validator
@@ -19,6 +20,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=480, ge=1, le=1440)
     initial_admin_username: str | None = None
     initial_admin_password: str | None = None
+    runtime_url: str | None = None
+    runtime_token: str | None = Field(default=None, repr=False)
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True)
 
@@ -33,6 +36,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def production_config(self) -> "Settings":
+        if self.runtime_url:
+            address = urlsplit(self.runtime_url)
+            if address.scheme not in ("http", "https") or not address.hostname or address.username is not None or address.password is not None or address.query or address.fragment or address.path not in ("", "/"):
+                raise ValueError("RUNTIME_URL must be an HTTP(S) origin without credentials, path or query")
+            token = self.runtime_token or ""
+            if len(token) < 32 or token.strip() != token or "\r" in token or "\n" in token:
+                raise ValueError("RUNTIME_TOKEN must contain at least 32 characters without surrounding whitespace")
         if self.app_encryption_key:
             Fernet(self.app_encryption_key.encode("ascii"))
         if self.app_env == "production":

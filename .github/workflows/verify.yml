@@ -1,6 +1,22 @@
 name: Verify
 on: [push, pull_request]
 jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: runtime/go.mod
+          cache: false
+      - run: test -z "$(gofmt -l cmd)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go build ./...
+      - run: docker build -t mc-runtime:test .
   backend:
     runs-on: ubuntu-latest
     services:
