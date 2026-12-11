@@ -84,6 +84,10 @@ async def panel(request: Request, path: str):
                 instance_logs[identity] = baseline + 'There are 1 of a max of 20 players online: Steve\n'
             elif command.startswith('locate '):
                 instance_logs[identity] = baseline + 'The nearest ' + command.split()[-1] + ' is at [1, 64, 2]\n'
+            elif command == 'whitelist list':
+                instance_logs[identity] = baseline + 'There are 1 whitelisted players: Steve\n'
+            elif command.startswith('gamerule ') and len(command.split()) == 2:
+                instance_logs[identity] = baseline + 'Game rule ' + command.split()[1] + ' is currently set to: true\n'
         if state.get('lifecycle_state') and not state.get('reject_save'):
             identity = (request.query_params.get('daemonId'), request.query_params.get('uuid'))
             if route.endswith('/stop'):
@@ -100,7 +104,8 @@ async def panel(request: Request, path: str):
     elif route == '/api/files/list':
         data = {'items': [{'name': 'world', 'type': 0}], 'total': 1}
     elif route == '/api/files/':
-        data = 'level-name=world\nonline-mode=true\nwhite-list=false\n'
+        payload = await request.json()
+        data = '[{"name":"Steve"}]' if payload.get('target') == '/whitelist.json' else 'level-name=world\nonline-mode=true\nwhite-list=false\n'
     elif route == '/api/files/compress':
         await asyncio.sleep(0.8 if state.get('compress_delay') else 0.2)
         data = True

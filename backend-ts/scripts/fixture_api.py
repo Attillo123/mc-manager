@@ -64,6 +64,14 @@ if os.environ.get('COMMANDS_CONTRACT_BASELINE') == '1':
     app.include_router(player_commands_router,prefix='/api/v1')
     app.include_router(tool_commands_router,prefix='/api/v1')
 
+if os.environ.get('SHARED_GAME_CONTRACT_BASELINE') == '1':
+    from app.api.players import router as shared_players
+    from app.api.tools import router as shared_tools
+    from app.api.gamerules import router as shared_rules
+    from app.api.whitelist import router as shared_whitelist
+    for shared_router in (shared_players, shared_tools, shared_rules, shared_whitelist):
+        app.include_router(shared_router, prefix='/api/v1')
+
 audit = Path(os.environ["PILOT_TEST_AUDIT"])
 control = Path(os.environ["PILOT_TEST_CONTROL"])
 

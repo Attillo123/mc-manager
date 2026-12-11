@@ -17,7 +17,8 @@ const nginx = process.argv.includes('--nginx')
 const lifecycle = process.argv.includes('--lifecycle')
 const catalog = process.argv.includes('--catalog')
 const commands = process.argv.includes('--commands')
-const nodes = process.argv.includes('--nodes') || lifecycle || catalog || commands
+const sharedGame = process.argv.includes('--shared-game')
+const nodes = process.argv.includes('--nodes') || lifecycle || catalog || commands || sharedGame
 const authUsers = process.argv.includes('--auth-users') || nodes
 const nodeRole = `mc_node_writer_${suffix}`
 const children = []
@@ -95,6 +96,7 @@ try {
   if (lifecycle) Object.assign(environment, { LIFECYCLE_OWNER: 'typescript', LIFECYCLE_CONTRACT: '1', LIFECYCLE_CONTRACT_BASELINE: '1' })
   if (catalog) Object.assign(environment, { CATALOG_OWNER: 'typescript', CATALOG_CONTRACT_BASELINE: '1' })
   if(commands) Object.assign(environment,{COMMANDS_OWNER:'typescript',COMMANDS_CONTRACT_BASELINE:'1',CATALOG_OWNER:'typescript',CATALOG_CONTRACT_BASELINE:'1',COMMANDS_CONTRACT:'1'})
+  if(sharedGame) Object.assign(environment,{SHARED_GAME_OWNER:'typescript',SHARED_GAME_CONTRACT_BASELINE:'1',COMMANDS_OWNER:'typescript',CATALOG_OWNER:'typescript'})
   await writeFile(environment.PILOT_TEST_CONTROL, '{}')
   await writeFile(environment.PILOT_TEST_AUDIT, '')
   run(python, ['-m', 'alembic', 'upgrade', 'head'], { cwd: join(root, 'backend'), env: environment })
@@ -130,7 +132,7 @@ try {
   if (nginx) {
     run('docker', ['build', '-f', 'backend-ts/Dockerfile', '-t', `mc-pilot-api:${suffix}`, '.'])
     const container = `mc-pilot-api-${suffix}`; containers.push(container)
-    run('docker', ['run', '-d', '--name', container, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, ...(authUsers ? ['-e', 'AUTH_USERS_OWNER=typescript', '-e', `APP_SECRET_KEY=${environment.APP_SECRET_KEY}`] : []), ...(nodes ? ['-e', 'NODES_OWNER=typescript', '-e', `NODES_DATABASE_URL=${nodesUrl.href}`] : []), ...(lifecycle ? ['-e', 'LIFECYCLE_OWNER=typescript'] : []), ...(catalog || commands ? ['-e', 'CATALOG_OWNER=typescript'] : []), ...(commands ? ['-e','COMMANDS_OWNER=typescript'] : []), `mc-pilot-api:${suffix}`])
+    run('docker', ['run', '-d', '--name', container, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, ...(authUsers ? ['-e', 'AUTH_USERS_OWNER=typescript', '-e', `APP_SECRET_KEY=${environment.APP_SECRET_KEY}`] : []), ...(nodes ? ['-e', 'NODES_OWNER=typescript', '-e', `NODES_DATABASE_URL=${nodesUrl.href}`] : []), ...(lifecycle ? ['-e', 'LIFECYCLE_OWNER=typescript'] : []), ...(catalog || commands || sharedGame ? ['-e', 'CATALOG_OWNER=typescript'] : []), ...(commands || sharedGame ? ['-e','COMMANDS_OWNER=typescript'] : []), ...(sharedGame ? ['-e','SHARED_GAME_OWNER=typescript'] : []), `mc-pilot-api:${suffix}`])
   } else {
     background(process.execPath, ['backend-ts/dist/main.js'], environment, 'fastify')
   }
@@ -154,7 +156,7 @@ try {
     const executor=spawnSync(python,['-c','import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'],{cwd:join(root,'backend'),env:{...environment,COMMANDS_OWNER:'python',LIFECYCLE_OWNER:'typescript'},encoding:'utf8',timeout:5000})
     if(executor.status!==1 || !executor.stderr.includes('Game command executor already running')) throw new Error('Python game executor did not reject TS ownership')
   }
-  const contracts = spawnSync(process.execPath, ['--test', commands ? 'backend-ts/tests/commands-contract.test.mjs' : catalog ? 'backend-ts/tests/catalog-contract.test.mjs' : lifecycle ? 'backend-ts/tests/lifecycle-contract.test.mjs' : nodes ? 'backend-ts/tests/nodes-contract.test.mjs' : authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
+  const contracts = spawnSync(process.execPath, ['--test', sharedGame ? 'backend-ts/tests/shared-contract.test.mjs' : commands ? 'backend-ts/tests/commands-contract.test.mjs' : catalog ? 'backend-ts/tests/catalog-contract.test.mjs' : lifecycle ? 'backend-ts/tests/lifecycle-contract.test.mjs' : nodes ? 'backend-ts/tests/nodes-contract.test.mjs' : authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
   if (contracts.status !== 0) throw new Error('Real PostgreSQL/FastAPI/Fastify contract failed')
   if (nginx) {
     if (authUsers) {
@@ -162,7 +164,7 @@ try {
       // proxy/browser acceptance against the actual ownership mode afterwards.
       pythonService.kill('SIGTERM')
       await new Promise(resolve => pythonService.once('exit', resolve))
-      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0' }, 'fastapi-unmigrated')
+      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0', SHARED_GAME_CONTRACT_BASELINE:'0' }, 'fastapi-unmigrated')
       await wait('http://127.0.0.1:8000/api/v1/health')
       for (const path of ['/api/v1/auth/me', '/api/v1/users']) {
         if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated auth/users routes')
@@ -182,7 +184,7 @@ try {
     const container = `mc-pilot-nginx-${suffix}`; containers.push(container)
     const startNginx = (enabled, lifecycleEnabled = lifecycle) => {
       run('docker', ['run', '-d', '--name', container, '--network', 'host', '--add-host', 'backend:127.0.0.1', '--add-host', 'backend-ts:127.0.0.1',
-        ...(enabled ? ['-v', `${join(root, 'frontend', commands ? 'commands-preview' : catalog ? 'catalog-preview' : lifecycleEnabled ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
+        ...(enabled ? ['-v', `${join(root, 'frontend', sharedGame ? 'shared-game-preview' : commands ? 'commands-preview' : catalog ? 'catalog-preview' : lifecycleEnabled ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
       run('docker', ['exec', container, 'nginx', '-t'])
     }
     const browser = () => {
@@ -192,7 +194,7 @@ try {
       if (result.status !== 0) throw new Error('Existing React/Vue browser contract failed')
     }
     startNginx(true); await wait('http://127.0.0.1:8080/api/v1/health')
-    const proxy = spawnSync(process.execPath, ['--test', commands ? 'backend-ts/tests/commands-proxy.test.mjs' : catalog ? 'backend-ts/tests/catalog-proxy.test.mjs' : lifecycle ? 'backend-ts/tests/lifecycle-proxy.test.mjs' : nodes ? 'backend-ts/tests/nodes-proxy.test.mjs' : authUsers ? 'backend-ts/tests/auth-proxy.test.mjs' : 'backend-ts/tests/proxy.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
+    const proxy = spawnSync(process.execPath, ['--test', sharedGame ? 'backend-ts/tests/shared-proxy.test.mjs' : commands ? 'backend-ts/tests/commands-proxy.test.mjs' : catalog ? 'backend-ts/tests/catalog-proxy.test.mjs' : lifecycle ? 'backend-ts/tests/lifecycle-proxy.test.mjs' : nodes ? 'backend-ts/tests/nodes-proxy.test.mjs' : authUsers ? 'backend-ts/tests/auth-proxy.test.mjs' : 'backend-ts/tests/proxy.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
     if (proxy.status !== 0) throw new Error('Exact Nginx routing contract failed')
     browser()
     run('docker', ['rm', '-f', container])
@@ -213,7 +215,7 @@ try {
         await wait('http://127.0.0.1:3000/health')
         pythonService.kill('SIGTERM')
         await new Promise(resolve => pythonService.once('exit', resolve))
-        pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', CATALOG_OWNER: 'python', COMMANDS_OWNER:'python', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0' }, 'fastapi-lifecycle-rollback')
+        pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', CATALOG_OWNER: 'python', COMMANDS_OWNER:'python', SHARED_GAME_OWNER:'python', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0', SHARED_GAME_CONTRACT_BASELINE:'0' }, 'fastapi-lifecycle-rollback')
         await wait('http://127.0.0.1:8000/api/v1/health')
         startNginx(true, false); await wait('http://127.0.0.1:8080/api/v1/health')
         const auditBefore = (await readFile(environment.PANEL_TEST_AUDIT, 'utf8')).trim().split('\n').filter(Boolean).length
@@ -233,7 +235,7 @@ try {
       const old = pythonService
       old.kill('SIGTERM')
       await new Promise(resolve => old.once('exit', resolve))
-      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0', NODES_OWNER: 'python', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', CATALOG_OWNER: 'python', COMMANDS_OWNER:'python', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0' }, 'fastapi-rollback')
+      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0', NODES_OWNER: 'python', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', CATALOG_OWNER: 'python', COMMANDS_OWNER:'python', SHARED_GAME_OWNER:'python', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0', SHARED_GAME_CONTRACT_BASELINE:'0' }, 'fastapi-rollback')
       await wait('http://127.0.0.1:8000/api/v1/health')
     }
     startNginx(false); await wait('http://127.0.0.1:8080/api/v1/health')

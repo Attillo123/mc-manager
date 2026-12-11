@@ -90,7 +90,7 @@ jobs:
   fastify-readonly-pilot:
     # Exercises the opt-in route with real PostgreSQL, FastAPI, Fastify and Nginx.
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -135,6 +135,10 @@ jobs:
         env:
           PILOT_TEST_LOG_DIR: /tmp/commands-contract
         run: npm --prefix backend-ts run test:contract -- --commands --nginx
+      - name: Run shared player locate gamerule whitelist ownership and rollback
+        env:
+          PILOT_TEST_LOG_DIR: /tmp/shared-game-contract
+        run: npm --prefix backend-ts run test:contract -- --shared-game --nginx
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -158,4 +162,5 @@ jobs:
             /tmp/lifecycle-contract
             /tmp/catalog-contract
             /tmp/commands-contract
+            /tmp/shared-game-contract
             frontend-react/test-results
