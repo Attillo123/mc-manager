@@ -151,7 +151,7 @@ try {
   }
   const testEnv = { ...environment, PILOT_TEST_LOG_DIR: logPath }
   if(commands) {
-    const executor=spawnSync(python,['-c','import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'],{cwd:join(root,'backend'),env:{...environment,COMMANDS_OWNER:'python'},encoding:'utf8',timeout:5000})
+    const executor=spawnSync(python,['-c','import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'],{cwd:join(root,'backend'),env:{...environment,COMMANDS_OWNER:'python',LIFECYCLE_OWNER:'typescript'},encoding:'utf8',timeout:5000})
     if(executor.status!==1 || !executor.stderr.includes('Game command executor already running')) throw new Error('Python game executor did not reject TS ownership')
   }
   const contracts = spawnSync(process.execPath, ['--test', commands ? 'backend-ts/tests/commands-contract.test.mjs' : catalog ? 'backend-ts/tests/catalog-contract.test.mjs' : lifecycle ? 'backend-ts/tests/lifecycle-contract.test.mjs' : nodes ? 'backend-ts/tests/nodes-contract.test.mjs' : authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
