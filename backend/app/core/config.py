@@ -37,6 +37,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def production_config(self) -> "Settings":
+        if self.lifecycle_owner == 'typescript' and self.nodes_owner != 'typescript':
+            raise ValueError('TypeScript lifecycle requires TypeScript nodes ownership')
         if self.nodes_owner == 'typescript':
             from urllib.parse import urlsplit
             origin = urlsplit(self.nodes_service_origin)
