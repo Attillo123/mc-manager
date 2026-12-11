@@ -126,3 +126,4 @@ jobs:
           path: |
             /tmp/fastify-pilot-contract
             /tmp/auth-users-contract
+            frontend-react/test-results
