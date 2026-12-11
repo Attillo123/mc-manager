@@ -14,15 +14,22 @@ test('shared HTTP original baseline, single commands, roles and unchanged databa
  const node=(await request(ts,'/nodes',admin,'POST',{name:'Shared fixture',base_url:process.env.PANEL_FIXTURE_ORIGIN,api_key:'fixture-key'})).data
  const id=(await owner.query("INSERT INTO server_instances(node_id,remote_daemon_id,remote_instance_id,name,last_status) VALUES($1,'shared-daemon','live','Unchanged','0') RETURNING id",[node.id])).rows[0].id
  const before=(await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows
+ const audit=async()=>(await readFile(process.env.PANEL_TEST_AUDIT,'utf8')).trim().split('\n').filter(Boolean).map(row=>JSON.parse(row))
  assert.equal((await owner.query('SELECT pg_try_advisory_lock(736301,7) AS locked')).rows[0].locked,false)
  const compare=async(path,method='GET',body,cookie=admin)=>{const a=await request(python,path,cookie,method,body),b=await request(ts,path,cookie,method,body);assert.equal(b.status,a.status,path);assert.deepEqual(b.data,a.data,path);return b}
  const base='/servers/'+id
- for(const [path,method,body] of [['/players','GET'],['/tools/locate','POST',{query_type:'structure',resource_id:'stronghold'}],['/gamerules','GET'],['/gamerules/minecraft:advance_time','GET'],['/gamerules/minecraft:advance_time','PUT',{value:false}],['/whitelist','GET'],['/whitelist/on','POST'],['/whitelist/off','POST'],['/whitelist/reload','POST'],['/whitelist/players','POST',{player:'Steve'}],['/whitelist/players/Steve','DELETE']]) assert.equal((await compare(base+path,method,body)).status,200)
+ for(const [path,method,body] of [['/players','GET'],['/tools/locate','POST',{query_type:'structure',resource_id:'stronghold'}],['/gamerules','GET'],['/gamerules/minecraft:advance_time','GET'],['/gamerules/minecraft:advance_time','PUT',{value:false}],['/whitelist','GET'],['/whitelist/on','POST'],['/whitelist/off','POST'],['/whitelist/reload','POST'],['/whitelist/players','POST',{player:'Steve'}],['/whitelist/players/Steve','DELETE']]) { const start=(await audit()).length;assert.equal((await compare(base+path,method,body)).status,200);assert.equal((await audit()).slice(start).filter(row=>row.command).length,path==='/gamerules'?0:2) }
  for(const [path,method,body] of [['/gamerules/minecraft:advance_time','PUT',{value:'true'}],['/whitelist/players','POST',{player:'@a'}],['/tools/locate','POST',{query_type:'shell',resource_id:'stone'}]]) assert.equal((await compare(base+path,method,body)).status,422)
  assert.equal((await compare(base+'/whitelist/on','POST',undefined,viewer)).status,403)
  await owner.query("UPDATE users SET is_active=false WHERE username='preview-admin'");assert.equal((await compare(base+'/players')).status,401);await owner.query("UPDATE users SET is_active=true WHERE username='preview-admin'")
  await mode({stale_queries:true});assert.equal((await compare(base+'/players')).data.refreshed,false)
  await mode({reported_status:0});assert.equal((await compare(base+'/whitelist')).data.members_source,'whitelist.json')
+ const restricted=new pg.Client({connectionString:process.env.NODES_DATABASE_URL});await restricted.connect()
+ try { for(const sql of ['UPDATE users SET role=role','UPDATE backup_jobs SET status=status','CREATE TABLE forbidden_shared_probe(id int)']) await assert.rejects(restricted.query(sql),error=>error.code==='42501') } finally {await restricted.end()}
+ await mode({reported_version:'26.3.1'});assert.equal((await compare(base+'/gamerules')).data.available,false)
+ await mode({command_mode:'auth-http'});assert.equal((await compare(base+'/whitelist/on','POST')).status,502)
+ await mode({command_mode:'http'});assert.equal((await compare(base+'/whitelist/on','POST')).status,502)
+ await mode({reject_save:true});assert.equal((await compare(base+'/whitelist/on','POST')).data.code,'REMOTE_COMMAND_REJECTED')
  await mode({})
  assert.deepEqual((await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows,before)
  const rows=(await readFile(process.env.PANEL_TEST_AUDIT,'utf8')).trim().split('\n').filter(Boolean).map(row=>JSON.parse(row))
