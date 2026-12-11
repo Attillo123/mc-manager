@@ -20,6 +20,7 @@ async function compare(path, method, payload, cookie) {
   return current
 }
 test('real PostgreSQL auth/users cross-runtime and isolated writes', async () => {
+  assert.equal((await owner.query('SELECT pg_try_advisory_lock(736301,3) AS locked')).rows[0].locked, false, 'TS owns the exclusive startup/maintenance lock')
   const login = { username: 'preview-admin', password: 'preview-only-password' }
   const old = await request(python, '/auth/login', 'POST', login)
   const current = await compare('/auth/login', 'POST', login)
@@ -40,7 +41,7 @@ test('real PostgreSQL auth/users cross-runtime and isolated writes', async () =>
   assert.ok(!JSON.stringify(create.body).includes('password'))
   const id = create.body.id
   const stored = (await owner.query('SELECT * FROM users WHERE id=$1', [id])).rows[0]
-  assert.ok(stored.created_at); assert.ok(stored.updated_at); assert.match(stored.password_hash, /^$argon2id$/)
+  assert.ok(stored.created_at); assert.ok(stored.updated_at); assert.ok(stored.password_hash.startsWith('$argon2id$'))
   assert.equal((await request(python, '/auth/login', 'POST', { username: 'ts-created', password: 'fixture-password' })).status, 200)
   assert.equal((await request(ts, `/users/${id}/reset-password`, 'POST', { password: 'replacement-password' }, old.cookie)).status, 200)
   assert.equal((await request(python, '/auth/login', 'POST', { username: 'ts-created', password: 'replacement-password' })).status, 200)

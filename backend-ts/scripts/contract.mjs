@@ -84,6 +84,10 @@ try {
   await writeFile(environment.PILOT_TEST_CONTROL, '{}')
   await writeFile(environment.PILOT_TEST_AUDIT, '')
   run(python, ['-m', 'alembic', 'upgrade', 'head'], { cwd: join(root, 'backend'), env: environment })
+  if (authUsers && postgresContainer) {
+    const schema = run('docker', ['exec', postgresContainer, 'pg_dump', '-U', 'postgres', '-d', name, '--schema-only', '--no-owner', '--no-privileges'])
+    await writeFile(join(logPath, 'alembic-schema.sql'), schema)
+  }
   const owner = new pg.Client({ connectionString: ownerUrl.href }); await owner.connect()
   try {
     await owner.query(`REVOKE ALL ON DATABASE ${name} FROM PUBLIC`)
@@ -134,9 +138,27 @@ try {
     if (proxy.status !== 0) throw new Error('Exact Nginx routing contract failed')
     browser()
     run('docker', ['rm', '-f', container])
+    let rollbackCookie
+    if (authUsers) {
+      const login = await fetch('http://127.0.0.1:3000/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'preview-admin', password: 'preview-only-password' }) })
+      if (login.status !== 200) throw new Error('Pre-rollback login failed')
+      rollbackCookie = login.headers.get('set-cookie').split(';')[0]
+      run('docker', ['rm', '-f', `mc-pilot-api-${suffix}`])
+      const old = children[0]
+      old.kill('SIGTERM')
+      await new Promise(resolve => old.once('exit', resolve))
+      background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0' }, 'fastapi-rollback')
+      await wait('http://127.0.0.1:8000/api/v1/health')
+    }
     startNginx(false); await wait('http://127.0.0.1:8080/api/v1/health')
     const response = await fetch('http://127.0.0.1:8080/api/v1/servers')
     if (response.headers.get('x-api-implementation') !== 'fastapi-fixture' || response.status !== 401) throw new Error('Rollback did not return to FastAPI')
+    if (rollbackCookie) {
+      for (const path of ['/api/v1/auth/me', '/api/v1/users', '/api/v1/servers']) {
+        const restored = await fetch(`http://127.0.0.1:8080${path}`, { headers: { Cookie: rollbackCookie } })
+        if (restored.status !== 200 || restored.headers.get('x-api-implementation') !== 'fastapi-fixture') throw new Error('Original TS cookie/data did not survive ownership rollback')
+      }
+    }
     browser()
     console.log('Nginx exact routing + React/Vue with pilot enabled and rolled back: passed')
   }
