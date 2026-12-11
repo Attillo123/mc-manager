@@ -9,6 +9,9 @@ after(() => owner.end())
 async function request(origin, path, method = 'GET', payload, cookie, extra = {}) {
   const response = await fetch(`${origin}/api/v1${path}`, { method, headers: { ...(payload ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), ...extra }, ...(payload ? { body: JSON.stringify(payload) } : {}) })
   const body = response.status === 204 ? null : await response.json()
+  if (response.status !== 204) assert.equal(response.headers.get('content-type'), 'application/json')
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
   assert.match(response.headers.get('x-request-id'), /^[0-9a-f]{32}$/)
   if (body?.request_id) { assert.equal(body.request_id, response.headers.get('x-request-id')); delete body.request_id }
   return { status: response.status, body, cookie: response.headers.get('set-cookie')?.split(';')[0] }

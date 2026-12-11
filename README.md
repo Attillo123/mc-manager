@@ -139,7 +139,7 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 
 修正查询配置后，在实例详情点击“刷新状态”，或在节点设置中重新同步实例。版本仍为空时，需要进一步核对 MCSManager 的查询结果；面板不会根据目标测试版本或服务端 JAR 文件名猜填版本号。
 
-# TypeScript 用户认证 3A 可选预览
+## TypeScript 用户认证 3A 可选预览
 
 默认部署仍为 FastAPI。草稿阶段的 auth/users 同批接管、独立角色、管理员工具、启动互斥与回退步骤见 [3A 交接运行手册](docs/阶段3A-交接运行手册.md)，现有 API 与 PostgreSQL schema 见 [用户认证基线](docs/阶段3A-用户认证基线.md)。不组合阶段二列表 override；3A 使用 `compose.auth-users-preview.yaml`，仅在独立测试数据库验证，生产和真实节点未部署。
 

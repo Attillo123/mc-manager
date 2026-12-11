@@ -33,6 +33,7 @@ test('auth/users module shares cookies, enforces live role/state and never forwa
     assert.equal((await app.inject({ url: '/api/v1/users', headers: { 'x-user': 'admin', 'x-role': 'admin' } })).statusCode, 401)
     const login = await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { username: 'admin', password: 'fixture-password' } })
     assert.equal(login.statusCode, 200)
+    assert.equal(login.headers['content-type'], 'application/json')
     assert.deepEqual(login.json(), { user: publicRow(rows[0]) })
     const cookie = String(login.headers['set-cookie']).split(';')[0]
     assert.ok(String(login.headers['set-cookie']).includes('HttpOnly; Max-Age=28800; Path=/; SameSite=lax'))

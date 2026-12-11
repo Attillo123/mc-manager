@@ -23,6 +23,10 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
     logger: { level: 'error', redact: ['req.headers.cookie', 'req.headers.authorization'] },
   })
   if (settings.auth) installAuthParsing(app)
+  app.addHook('onSend', async (_request, reply, payload) => {
+    if (settings.auth && String(reply.getHeader('Content-Type')).startsWith('application/json')) reply.header('Content-Type', 'application/json')
+    return payload
+  })
   app.addHook('onRequest', async (request, reply) => {
     const origin = request.headers.origin
     if (settings.auth && request.method === 'OPTIONS' && origin && request.headers['access-control-request-method']) {
