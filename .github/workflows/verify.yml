@@ -24,6 +24,7 @@ jobs:
       - run: docker build --target native -t mc-runtime-native:test .
   native-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -38,7 +39,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -e './backend[dev]'
+      - run: python -m ruff check runtime/tests
       - run: python runtime/tests/native_smoke.py
+      - name: Opt-in official Minecraft 1.21.1 validation
+        if: vars.MINECRAFT_EULA_ACCEPTED == 'true'
+        env:
+          MINECRAFT_EULA_ACCEPTED: ${{ vars.MINECRAFT_EULA_ACCEPTED }}
+        run: |
+          python runtime/tests/fetch_minecraft.py --output /tmp/mc-manager-server-1.21.1.jar
+          python runtime/tests/native_smoke.py --jar /tmp/mc-manager-server-1.21.1.jar
   backend:
     runs-on: ubuntu-latest
     services:

@@ -103,3 +103,5 @@ CLI 延用 schema_version=1、ok/data/error JSON 与 0/1/2/3/4 退出码；`logs
 Linux CI 用 Java 21 编译的确定性 FixtureServer 覆盖实际 JVM 生命周期、stdin、日志、原生玩家反馈、停服备份/恢复、进程组清理、同目录互斥和崩溃回滚，并用真实 CLI → FastAPI → Go 验证持久登记及父进程异常死亡。FixtureServer 只用于协议测试，不等于 Minecraft 实机验收。
 
 `python runtime/tests/native_smoke.py --jar /path/to/server.jar` 可在已取得服务端且明确同意 EULA 后执行真实游戏测试，须显式设置 `MINECRAFT_EULA_ACCEPTED=true`。测试只绑定 Linux 本机随机游戏端口，使用临时世界，验证启动就绪、say、零在线玩家查询、保存停止、世界快照恢复及再次启动，不覆盖真实玩家加入、模组、跨主机、性能或全部 Minecraft 版本。实际运行结果和准确版本记录在 PR 验证报告中；MCP/ACP 未实现。
+
+CI 的真实游戏步骤默认跳过，只有仓库变量 `MINECRAFT_EULA_ACCEPTED=true`（运维已明确同意 [Minecraft EULA](https://www.minecraft.net/en-us/eula)）才会下载官方 1.21.1 服务端、核对官方元数据尺寸与 SHA-1 并执行同一测试。下载脚本本身不接受 EULA、不提交 JAR 到仓库。若未授权，应保留跳过并明确记录 fixture 与实机结果的区别。
