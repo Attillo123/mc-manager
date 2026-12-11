@@ -74,7 +74,7 @@ export function whitelistEnabled(text: string): boolean | null {
   }
   return value === 'true' ? true : value === 'false' ? false : null
 }
-export interface QueryTransport { outputLog(): Promise<string>; send(command: string): Promise<void> }
+export interface QueryTransport { outputLog(signal?: AbortSignal): Promise<string>; send(command: string): Promise<void> }
 export class ConsoleCoordinator {
   private tails = new Map<string, Promise<unknown>>()
   async exclusive<T>(identity: readonly [string, string, string], operation: () => Promise<T>): Promise<T> {
@@ -91,8 +91,11 @@ export class ConsoleCoordinator {
       const baseline = await transport.outputLog()
       await transport.send(command)
       const deadline = Date.now() + timeoutMs
+      const signal = AbortSignal.timeout(timeoutMs)
       while (Date.now() < deadline) {
-        const output = await transport.outputLog()
+        let output: string
+        try { output = await transport.outputLog(signal) }
+        catch (error) { if (signal.aborted) return null; throw error }
         if (Date.now() >= deadline) return null
         for (const raw of newLogLines(baseline, output).reverse()) {
           const value = parser(consoleMessage(raw))
