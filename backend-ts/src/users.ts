@@ -66,16 +66,16 @@ function payload(request: FastifyRequest, kind: 'login' | 'create' | 'update' | 
   if (issues.length) throw new HttpFailure(422, issues)
   return values
 }
-function userId(request: FastifyRequest): number {
-  const value = (request.params as { user_id: string }).user_id
+export function pathInteger(request: FastifyRequest, name: string): number {
+  const value = (request.params as Record<string, string>)[name]
   const normalized = value.trim()
-  if (!/^[+-]?[0-9](?:_?[0-9])*(?:\.0+)?$/.test(normalized)) throw new HttpFailure(422, [{ type: 'int_parsing', loc: ['path', 'user_id'], msg: 'Input should be a valid integer, unable to parse string as an integer' }])
+  if (!/^[+-]?[0-9](?:_?[0-9])*(?:\.0+)?$/.test(normalized)) throw new HttpFailure(422, [{ type: 'int_parsing', loc: ['path', name], msg: 'Input should be a valid integer, unable to parse string as an integer' }])
   return Number(normalized.replaceAll('_', ''))
 }
 function updateInput(request: FastifyRequest, kind: 'update' | 'reset') {
   const issues: Issue[] = []
   let id = 0; let body: Record<string, unknown> = {}
-  for (const validate of [() => { id = userId(request) }, () => { body = payload(request, kind) }]) {
+  for (const validate of [() => { id = pathInteger(request, 'user_id') }, () => { body = payload(request, kind) }]) {
     try { validate() } catch (failure) {
       if (!(failure instanceof HttpFailure) || failure.status !== 422) throw failure
       issues.push(...failure.detail as Issue[])

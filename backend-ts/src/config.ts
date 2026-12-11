@@ -6,7 +6,9 @@ export interface Config {
   host: string
   port: number
   auth?: import('./users.js').AuthSettings
+  nodes?: { databaseUrl: string; key: Buffer }
 }
+import { fernetKey } from './fernet.js'
 function bounded(value: string | undefined, fallback: number, minimum: number, maximum: number) {
   const number = value === undefined ? fallback : Number(value)
   if (!Number.isInteger(number) || number < minimum || number > maximum) throw new Error('Invalid numeric configuration')
@@ -32,12 +34,23 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
   const authEnabled = env.AUTH_USERS_OWNER === 'typescript'
   if (env.AUTH_USERS_OWNER && !['typescript', 'python'].includes(env.AUTH_USERS_OWNER)) throw new Error('Invalid auth/users owner')
   const secret = env.APP_SECRET_KEY ?? 'change-me-development-secret-key-32'
+  if (env.NODES_OWNER && !['typescript', 'python'].includes(env.NODES_OWNER)) throw new Error('Invalid nodes owner')
+  const nodesEnabled = env.NODES_OWNER === 'typescript'
+  if (nodesEnabled && !authEnabled) throw new Error('Nodes requires the shared TypeScript auth module')
+  let nodes: Config['nodes']
+  if (nodesEnabled) {
+    const url = new URL(env.NODES_DATABASE_URL || '')
+    if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('PostgreSQL is required')
+    if (env.APP_ENV === 'production' && !env.APP_ENCRYPTION_KEY) throw new Error('Production encryption key required')
+    nodes = { databaseUrl: url.href, key: fernetKey(secret, env.APP_ENCRYPTION_KEY) }
+  }
   if (authEnabled && env.APP_ENV !== undefined && !['development', 'test', 'production'].includes(env.APP_ENV)) throw new Error('Invalid app environment')
   if (authEnabled && env.APP_ENV === 'production' && (secret.length < 32 || /^(change-me|replace-with)/.test(secret))) throw new Error('Invalid production session configuration')
   return {
     databaseUrl: database.href, authUrl: new URL('/api/v1/auth/me', origin).href,
     authTimeoutMs: bounded(env.AUTH_TIMEOUT_MS, 3000, 100, 10000), allowedOrigins,
     host: env.HOST || '127.0.0.1', port: bounded(env.PORT, 3000, 1, 65535),
+    ...(nodes ? { nodes } : {}),
     ...(authEnabled ? { auth: { secret, secure: cookieSecure(env.SESSION_COOKIE_SECURE, env.APP_ENV === 'production'), minutes: bounded(env.ACCESS_TOKEN_EXPIRE_MINUTES, 480, 1, 1440), allowedOrigins } } : {}),
   }
 }

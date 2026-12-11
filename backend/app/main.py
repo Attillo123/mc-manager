@@ -11,6 +11,7 @@ from app.api.gamerules import router as gamerules_router
 from app.api.health import router as health_router
 from app.api.nodes import router as nodes_router
 from app.api.players import router as players_router
+from app.api.servers import discovery_router
 from app.api.servers import router as servers_router
 from app.api.tools import router as tools_router
 from app.api.users import router as users_router
@@ -26,11 +27,17 @@ from app.services.backup_service import close_backup_tasks
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     writer_lock = None
+    nodes_lock = None
     if settings.auth_users_owner == 'python' and engine.dialect.name == 'postgresql':
         writer_lock = await engine.connect()
         if not await writer_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 3)')):
             await writer_lock.close()
             raise RuntimeError('Auth/users writer already running')
+    if settings.nodes_owner == 'python' and engine.dialect.name == 'postgresql':
+        nodes_lock = await engine.connect()
+        if not await nodes_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 4)')):
+            await nodes_lock.close()
+            raise RuntimeError('Node writer already running')
     if settings.auth_users_owner == 'python' and settings.initial_admin_username and settings.initial_admin_password:
         async with SessionFactory() as db:
             existing = await db.scalar(select(User).where(User.username == settings.initial_admin_username))
@@ -40,6 +47,9 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        if nodes_lock is not None:
+            await nodes_lock.execute(text('SELECT pg_advisory_unlock(736301, 4)'))
+            await nodes_lock.close()
         if writer_lock is not None:
             await writer_lock.execute(text('SELECT pg_advisory_unlock(736301, 3)'))
             await writer_lock.close()
@@ -58,7 +68,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(health_router, prefix="/api/v1")
-app.include_router(nodes_router, prefix="/api/v1")
+if settings.nodes_owner == 'python':
+    app.include_router(nodes_router, prefix="/api/v1")
+    app.include_router(discovery_router, prefix='/api/v1')
 app.include_router(servers_router, prefix="/api/v1")
 app.include_router(tools_router, prefix="/api/v1")
 app.include_router(players_router, prefix="/api/v1")

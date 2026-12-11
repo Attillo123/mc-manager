@@ -1,0 +1,82 @@
+export class PanelError extends Error {
+  constructor(public code: string, message: string) { super(message) }
+}
+export type RemoteInstance = { daemon_id: string; instance_id: string; name: string; status: string; reported_version: string | null }
+export type RemoteDetail = RemoteInstance & { instance_type: string | null; current_players: number | null; max_players: number | null; process_info: Record<string, unknown> | null; disk_usage: number | null }
+const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
+const truth = (value: unknown): boolean => !!value && !(Array.isArray(value) && !value.length) && !(object(value) && !Object.keys(value).length)
+const string = (value: unknown): string => value === null ? 'None' : value === true ? 'True' : value === false ? 'False' : String(value)
+const version = (value: unknown) => typeof value === 'string' ? value.trim() || null : null
+function integer(value: unknown): number | null {
+  if (typeof value === 'boolean' || value == null) return null
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.trunc(value) : null
+  if (typeof value === 'string' && /^[+-]?[0-9](?:_?[0-9])*$/.test(value.trim())) return Number(value.trim().replaceAll('_', ''))
+  return null
+}
+export class PanelClient {
+  constructor(private base: string, private key: string, private fetchPanel: typeof fetch = fetch, private timeoutMs = 15000) {}
+  private async request(path: string, params: Record<string, string | number> = {}): Promise<unknown> {
+    const url = new URL(`${this.base.replace(/\/+$/, '')}${path}`)
+    url.searchParams.set('apikey', this.key)
+    for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value))
+    let response: Response
+    try {
+      response = await this.fetchPanel(url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(this.timeoutMs), headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json; charset=utf-8' } })
+    } catch (failure) {
+      if (failure instanceof Error && ['TimeoutError', 'AbortError'].includes(failure.name)) throw new PanelError('REMOTE_TIMEOUT', '连接 MCSManager 超时')
+      throw new PanelError('REMOTE_UNREACHABLE', '无法连接 MCSManager')
+    }
+    if (response.status >= 400) {
+      if ([401, 403].includes(response.status)) throw new PanelError('REMOTE_AUTH_FAILED', 'MCSManager API Key 无效，或当前地址不是 Panel API 地址')
+      throw new PanelError('REMOTE_HTTP_ERROR', 'MCSManager HTTP 请求失败')
+    }
+    let body: unknown
+    try { body = await response.json() } catch (failure) {
+      if (failure instanceof Error && ['TimeoutError', 'AbortError'].includes(failure.name)) throw new PanelError('REMOTE_TIMEOUT', '连接 MCSManager 超时')
+      throw new PanelError('REMOTE_INVALID_RESPONSE', 'MCSManager 返回了无效 JSON')
+    }
+    if (!object(body) || body.status !== 200) {
+      if (object(body) && [401, 403].includes(Number(body.status)) && typeof body.status === 'number') throw new PanelError('REMOTE_AUTH_FAILED', 'MCSManager API Key 无效，或当前地址不是 Panel API 地址')
+      throw new PanelError('REMOTE_API_ERROR', 'MCSManager API 返回错误')
+    }
+    return body.data
+  }
+  async daemons() {
+    const data = await this.request('/api/service/remote_services_list')
+    if (!Array.isArray(data)) throw new PanelError('REMOTE_INVALID_RESPONSE', '节点列表响应格式不正确')
+    return data.filter(row => object(row) && truth(row.uuid)).map(row => ({ id: string(row.uuid), available: truth(row.available) }))
+  }
+  async test() {
+    const rows = await this.daemons()
+    return { success: true, message: 'MCSManager 连接成功', daemon_count: rows.length }
+  }
+  async instances(): Promise<RemoteInstance[]> {
+    const result: RemoteInstance[] = []
+    for (const daemon of await this.daemons()) {
+      if (!daemon.available) continue
+      for (let page = 1;; page++) {
+        const data = await this.request('/api/service/remote_service_instances', { daemonId: daemon.id, page, page_size: 50 })
+        if (!object(data)) throw new PanelError('REMOTE_INVALID_RESPONSE', '实例列表响应格式不正确')
+        const rows = truth(data.data) ? data.data : []
+        if (!Array.isArray(rows)) throw new PanelError('REMOTE_INVALID_RESPONSE', '实例列表响应格式不正确')
+        for (const row of rows) {
+          if (!object(row) || !truth(row.instanceUuid)) continue
+          const config = object(row.config) ? row.config : {}
+          const info = object(row.info) ? row.info : {}
+          result.push({ daemon_id: daemon.id, instance_id: string(row.instanceUuid), name: string(truth(config.nickname) ? config.nickname : row.instanceUuid), status: string('status' in row ? row.status : 'unknown'), reported_version: version(info.version) })
+        }
+        const maximum = truth(data.maxPage) ? integer(data.maxPage) : page
+        if (maximum === null) throw new Error('Invalid pagination')
+        if (page >= maximum) break
+      }
+    }
+    return result
+  }
+  async detail(daemon: string, instance: string): Promise<RemoteDetail> {
+    const data = await this.request('/api/instance', { daemonId: daemon, uuid: instance })
+    if (!object(data)) throw new PanelError('REMOTE_INVALID_RESPONSE', '实例详情响应格式不正确')
+    const config = object(data.config) ? data.config : {}
+    const info = object(data.info) ? data.info : {}
+    return { daemon_id: daemon, instance_id: string(truth(data.instanceUuid) ? data.instanceUuid : instance), name: string(truth(config.nickname) ? config.nickname : instance), instance_type: config.type == null ? null : string(config.type), status: string('status' in data ? data.status : 'unknown'), reported_version: version(info.version), current_players: integer(info.currentPlayers), max_players: integer(info.maxPlayers), process_info: object(data.processInfo) ? data.processInfo : null, disk_usage: integer(data.space) }
+  }
+}

@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     initial_admin_username: str | None = None
     initial_admin_password: str | None = None
     auth_users_owner: Literal['python', 'typescript'] = 'python'
+    nodes_owner: Literal['python', 'typescript'] = 'python'
+    nodes_service_origin: str = 'http://backend-ts:3000'
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True)
 
@@ -34,6 +36,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def production_config(self) -> "Settings":
+        if self.nodes_owner == 'typescript':
+            from urllib.parse import urlsplit
+            origin = urlsplit(self.nodes_service_origin)
+            if origin.scheme not in {'http', 'https'} or not origin.netloc or origin.username or origin.password or origin.path not in {'', '/'} or origin.query or origin.fragment:
+                raise ValueError('NODES_SERVICE_ORIGIN must be a trusted server-configured origin')
         if self.app_encryption_key:
             Fernet(self.app_encryption_key.encode("ascii"))
         if self.app_env == "production":
