@@ -8,6 +8,7 @@ export interface Config {
   auth?: import('./users.js').AuthSettings
   nodes?: { databaseUrl: string; key: Buffer }
   lifecycle?: boolean
+  catalog?: boolean
 }
 import { fernetKey } from './fernet.js'
 function bounded(value: string | undefined, fallback: number, minimum: number, maximum: number) {
@@ -39,6 +40,9 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
   const nodesEnabled = env.NODES_OWNER === 'typescript'
   if (env.LIFECYCLE_OWNER && !['typescript', 'python'].includes(env.LIFECYCLE_OWNER)) throw new Error('Invalid lifecycle owner')
   const lifecycle = env.LIFECYCLE_OWNER === 'typescript'
+  if (env.CATALOG_OWNER && !['typescript', 'python'].includes(env.CATALOG_OWNER)) throw new Error('Invalid catalog owner')
+  const catalog = env.CATALOG_OWNER === 'typescript'
+  if (catalog && !nodesEnabled) throw new Error('Catalog requires TypeScript nodes and shared auth')
   if (lifecycle && !nodesEnabled) throw new Error('Lifecycle requires TypeScript nodes and shared auth')
   if (nodesEnabled && !authEnabled) throw new Error('Nodes requires the shared TypeScript auth module')
   let nodes: Config['nodes']
@@ -57,6 +61,7 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     host: env.HOST || '127.0.0.1', port: bounded(env.PORT, 3000, 1, 65535),
     ...(nodes ? { nodes } : {}),
     ...(lifecycle ? { lifecycle: true } : {}),
+    ...(catalog ? { catalog: true } : {}),
     ...(authEnabled ? { auth: { secret, secure: cookieSecure(env.SESSION_COOKIE_SECURE, env.APP_ENV === 'production'), minutes: bounded(env.ACCESS_TOKEN_EXPIRE_MINUTES, 480, 1, 1440), allowedOrigins } } : {}),
   }
 }

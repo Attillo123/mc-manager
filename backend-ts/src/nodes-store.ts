@@ -146,6 +146,13 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         return remote.map(row => saved.get(JSON.stringify([row.daemon_id, row.instance_id]))!)
       })
     },
+    async remoteDetail(id: number) {
+      return transaction(async client => {
+        const { server, row } = await serverContext(client, id)
+        try { return await panel(row).detail(server.remote_daemon_id, server.remote_instance_id) }
+        catch (failure) { if (failure instanceof PanelError) throw new HttpFailure(502, { code: failure.code, message: failure.message }); throw failure }
+      })
+    },
     async detail(id: number): Promise<Detail> {
       return transaction(async client => {
         const { server, row } = await serverContext(client, id)
