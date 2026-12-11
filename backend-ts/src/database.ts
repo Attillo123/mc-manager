@@ -18,14 +18,16 @@ export function database(connectionString: string, authUsers = false) {
     async find(username) { return (await pool.query<StoredUser>(`SELECT ${columns}, password_hash FROM public.users WHERE username=$1`, [username])).rows[0] },
     async users() { return (await pool.query<User>(`SELECT ${columns} FROM public.users ORDER BY id`)).rows },
     async create(username, passwordHash, role) {
-      return (await pool.query<User>(`INSERT INTO public.users (username,password_hash,role,is_active) VALUES ($1,$2,$3,true) RETURNING ${columns}`, [username, passwordHash, role])).rows[0]
+      if (!writer) throw new Error('Auth/users writer ownership required')
+      return (await writer.query<User>(`INSERT INTO public.users (username,password_hash,role,is_active) VALUES ($1,$2,$3,true) RETURNING ${columns}`, [username, passwordHash, role])).rows[0]
     },
     async update(id, values) {
       const entries = Object.entries(values)
       if (!entries.length) return (await pool.query<User>(`SELECT ${columns} FROM public.users WHERE id=$1`, [id])).rows[0]
       // Keys are internal allowlisted names, never request-provided identifiers.
       if (entries.some(([key]) => !['role', 'is_active', 'password_hash'].includes(key))) throw new Error('Invalid user update')
-      return (await pool.query<User>(`UPDATE public.users SET ${entries.map(([key], index) => `${key}=$${index + 2}`).join(',')}, updated_at=now() WHERE id=$1 RETURNING ${columns}`, [id, ...entries.map(([, value]) => value)])).rows[0]
+      if (!writer) throw new Error('Auth/users writer ownership required')
+      return (await writer.query<User>(`UPDATE public.users SET ${entries.map(([key], index) => `${key}=$${index + 2}`).join(',')}, updated_at=now() WHERE id=$1 RETURNING ${columns}`, [id, ...entries.map(([, value]) => value)])).rows[0]
     },
   }
   return {

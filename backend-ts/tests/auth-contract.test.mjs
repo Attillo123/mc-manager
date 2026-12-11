@@ -48,6 +48,35 @@ test('real PostgreSQL auth/users cross-runtime and isolated writes', async () =>
   assert.equal((await request(python, '/auth/login', 'POST', { username: 'ts-created', password: 'fixture-password' })).status, 401)
   await compare('/users/99999', 'PATCH', { role: 'admin' }, old.cookie)
   await compare('/users/not-int', 'PATCH', {}, old.cookie)
+  await compare('/users/not-int', 'PATCH', { role: 'owner', is_active: ['true'] }, old.cookie)
+  for (const payload of [{ role: 'admin\n' }, { is_active: ['true'] }, { is_active: {} }, { is_active: 2 }, { is_active: ' false ' }, { role: null, is_active: null }, { is_active: 'on' }]) await compare('/users/99999', 'PATCH', payload, old.cookie)
+  for (const id of ['99999.0', '99_999', '-99999', '+99999']) await compare(`/users/${id}`, 'PATCH', {}, old.cookie)
+  for (const method of ['PUT', 'DELETE']) await compare('/users', method, undefined, old.cookie)
+  for (const [path, raw, media] of [
+    ['/auth/login', '{"username":', 'application/json'],
+    ['/auth/login', 'null', 'application/json'],
+    ['/auth/login', '[]', 'application/json'],
+    ['/auth/login', '{"username":"preview-admin","password":"wrong"}', 'application/vnd.api+json'],
+    ['/auth/login', '{"username":"preview-admin","password":"wrong"}', 'text/plain'],
+    ['/auth/logout', '{invalid-json', 'application/json'],
+  ]) {
+    const results = []
+    for (const origin of [python, ts]) {
+      const response = await fetch(`${origin}/api/v1${path}`, { method: 'POST', headers: { 'Content-Type': media }, body: raw })
+      const body = response.status === 204 ? null : await response.json()
+      if (body) delete body.request_id
+      results.push({ status: response.status, body })
+    }
+    assert.deepEqual(results[1], results[0], `${path} ${media} ${raw}`)
+  }
+  for (const origin of ['http://127.0.0.1:5173', 'https://attacker.invalid']) {
+    const results = []
+    for (const target of [python, ts]) {
+      const response = await fetch(`${target}/api/v1/auth/login`, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type,x-legacy-client' } })
+      results.push({ status: response.status, body: await response.text(), headers: ['access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-credentials', 'access-control-allow-headers', 'access-control-max-age', 'content-type'].map(name => response.headers.get(name)) })
+    }
+    assert.deepEqual(results[1], results[0], `CORS preflight ${origin}`)
+  }
   const origin = await request(ts, '/auth/logout', 'POST', undefined, old.cookie, { Origin: 'https://attacker.invalid' })
   assert.equal(origin.status, 403); assert.equal(origin.body.code, 'ORIGIN_NOT_ALLOWED')
   await owner.query("UPDATE users SET role='viewer' WHERE username='preview-admin'")

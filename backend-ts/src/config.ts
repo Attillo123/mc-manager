@@ -12,6 +12,13 @@ function bounded(value: string | undefined, fallback: number, minimum: number, m
   if (!Number.isInteger(number) || number < minimum || number > maximum) throw new Error('Invalid numeric configuration')
   return number
 }
+function cookieSecure(value: string | undefined, production: boolean) {
+  if (value === undefined) return production
+  const normalized = value.toLowerCase()
+  if (['1', 'true', 't', 'on', 'yes', 'y'].includes(normalized)) return true
+  if (['0', 'false', 'f', 'off', 'no', 'n'].includes(normalized) && !production) return false
+  throw new Error('Invalid session cookie configuration')
+}
 export function config(env: NodeJS.ProcessEnv = process.env): Config {
   const database = new URL(env.PILOT_DATABASE_URL || '')
   if (!['postgres:', 'postgresql:'].includes(database.protocol)) throw new Error('PostgreSQL is required')
@@ -24,12 +31,13 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
   if (!Array.isArray(allowedOrigins) || allowedOrigins.some(value => typeof value !== 'string' || value === '*' || new URL(value).origin !== value)) throw new Error('Invalid allowed origins')
   const authEnabled = env.AUTH_USERS_OWNER === 'typescript'
   if (env.AUTH_USERS_OWNER && !['typescript', 'python'].includes(env.AUTH_USERS_OWNER)) throw new Error('Invalid auth/users owner')
-  const secret = env.APP_SECRET_KEY || 'change-me-development-secret-key-32'
-  if (authEnabled && env.APP_ENV === 'production' && (secret.length < 32 || /^(change-me|replace-with)/.test(secret) || env.SESSION_COOKIE_SECURE === 'false')) throw new Error('Invalid production session configuration')
+  const secret = env.APP_SECRET_KEY ?? 'change-me-development-secret-key-32'
+  if (authEnabled && env.APP_ENV !== undefined && !['development', 'test', 'production'].includes(env.APP_ENV)) throw new Error('Invalid app environment')
+  if (authEnabled && env.APP_ENV === 'production' && (secret.length < 32 || /^(change-me|replace-with)/.test(secret))) throw new Error('Invalid production session configuration')
   return {
     databaseUrl: database.href, authUrl: new URL('/api/v1/auth/me', origin).href,
     authTimeoutMs: bounded(env.AUTH_TIMEOUT_MS, 3000, 100, 10000), allowedOrigins,
     host: env.HOST || '127.0.0.1', port: bounded(env.PORT, 3000, 1, 65535),
-    ...(authEnabled ? { auth: { secret, secure: env.APP_ENV === 'production' || env.SESSION_COOKIE_SECURE === 'true', minutes: bounded(env.ACCESS_TOKEN_EXPIRE_MINUTES, 480, 1, 1440), allowedOrigins } } : {}),
+    ...(authEnabled ? { auth: { secret, secure: cookieSecure(env.SESSION_COOKIE_SECURE, env.APP_ENV === 'production'), minutes: bounded(env.ACCESS_TOKEN_EXPIRE_MINUTES, 480, 1, 1440), allowedOrigins } } : {}),
   }
 }

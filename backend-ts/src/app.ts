@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Config } from './config.js'
 import type { Server } from './database.js'
 import { currentUser, HttpFailure, registerUsers, type UserStore } from './users.js'
+import { installAuthParsing } from './input.js'
 
 type ErrorBody = { code: string; message: string; detail: unknown }
 const unavailable: ErrorBody = {
@@ -21,13 +22,25 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
     genReqId: () => randomUUID().replaceAll('-', ''), requestIdHeader: false,
     logger: { level: 'error', redact: ['req.headers.cookie', 'req.headers.authorization'] },
   })
+  if (settings.auth) installAuthParsing(app)
   app.addHook('onRequest', async (request, reply) => {
+    const origin = request.headers.origin
+    if (settings.auth && request.method === 'OPTIONS' && origin && request.headers['access-control-request-method']) {
+      const allowedMethods = ['DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'POST', 'PUT']
+      const failures = []
+      reply.header('Vary', 'Origin').header('Access-Control-Allow-Credentials', 'true')
+        .header('Access-Control-Allow-Methods', allowedMethods.join(', ')).header('Access-Control-Max-Age', '600')
+        .header('X-API-Implementation', 'fastify-pilot').header('Content-Type', 'text/plain; charset=utf-8')
+      if (settings.allowedOrigins.includes(origin)) reply.header('Access-Control-Allow-Origin', origin)
+      else failures.push('origin')
+      if (!allowedMethods.includes(String(request.headers['access-control-request-method']))) failures.push('method')
+      if (request.headers['access-control-request-headers']) reply.header('Access-Control-Allow-Headers', request.headers['access-control-request-headers'])
+      return reply.code(failures.length ? 400 : 200).send(failures.length ? `Disallowed CORS ${failures.join(', ')}` : 'OK')
+    }
     reply.header('X-Request-ID', request.id).header('Cache-Control', 'no-store')
       .header('X-Content-Type-Options', 'nosniff').header('X-API-Implementation', 'fastify-pilot')
-    const origin = request.headers.origin
     if (origin) {
-      // Match FastAPI CORSMiddleware on the one supported simple GET. Preflight
-      // and every non-GET remain owned by FastAPI at the proxy.
+      // Preserve FastAPI's simple response headers as well as its preflight.
       reply.header('Access-Control-Allow-Credentials', 'true')
       if (settings.allowedOrigins.includes(origin)) reply.header('Access-Control-Allow-Origin', origin)
     }
@@ -47,7 +60,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
             : /^\/api\/v1\/users\/[^/]+$/.test(canonical) ? ['PATCH'] : undefined
       if (methods && path !== canonical) return reply.code(307).header('Location', `${request.protocol}://${request.host}${canonical}${raw.includes('?') ? raw.slice(raw.indexOf('?')) : ''}`).send()
       if (methods && !methods.includes(request.method)) {
-        reply.header('Allow', methods.join(', '))
+        reply.header('Allow', methods[0])
         throw new HttpFailure(405, 'Method Not Allowed')
       }
     }
@@ -56,9 +69,6 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
     reply.code(status).header('Content-Type', 'application/json').send(Buffer.from(JSON.stringify({ ...body, request_id: reply.request.id })))
   app.setNotFoundHandler((request, reply) => error(reply, 404, { code: 'HTTP_404', message: 'Not Found', detail: 'Not Found' }))
   app.setErrorHandler((failure, request, reply) => {
-    if (settings.auth && failure instanceof Error && 'code' in failure && failure.code === 'FST_ERR_CTP_INVALID_JSON_BODY') {
-      return error(reply, 422, { code: 'HTTP_422', message: '请求参数无效', detail: [{ type: 'json_invalid', loc: ['body', 0], msg: 'JSON decode error' }] })
-    }
     if (failure instanceof HttpFailure) {
       const detail = failure.detail
       return error(reply, failure.status, { code: isRecord(detail) && typeof detail.code === 'string' ? detail.code : `HTTP_${failure.status}`, message: isRecord(detail) && typeof detail.message === 'string' ? detail.message : typeof detail === 'string' ? detail : '请求参数无效', detail })

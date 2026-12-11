@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { hashPassword, signSession, verifyPassword, verifySession } from './session.js'
+import type { components } from '../../frontend-react/src/api/schema.js'
 
-export type User = { id: number; username: string; role: string; is_active: boolean }
+export type User = components['schemas']['UserPublic']
 export type StoredUser = User & { password_hash: string }
 export interface UserStore {
   find(username: string): Promise<StoredUser | undefined>
@@ -34,6 +35,7 @@ export async function initializeAdmin(store: UserStore, username?: string, passw
 type Issue = { type: string; loc: (string | number)[]; msg: string }
 function payload(request: FastifyRequest, kind: 'login' | 'create' | 'update' | 'reset'): Record<string, unknown> {
   const body = request.body
+  if (body === undefined || body === null) throw new HttpFailure(422, [{ type: 'missing', loc: ['body'], msg: 'Field required' }])
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpFailure(422, [{ type: 'model_attributes_type', loc: ['body'], msg: 'Input should be a valid dictionary or object to extract fields from' }])
   const values = body as Record<string, unknown>
   const issues: Issue[] = []
@@ -45,7 +47,7 @@ function payload(request: FastifyRequest, kind: 'login' | 'create' | 'update' | 
     else if (typeof value !== 'string') issues.push({ type: 'string_type', loc, msg: 'Input should be a valid string' })
     else if ([...value].length < min) issues.push({ type: 'string_too_short', loc, msg: `String should have at least ${min} character${min === 1 ? '' : 's'}` })
     else if (max && [...value].length > max) issues.push({ type: 'string_too_long', loc, msg: `String should have at most ${max} characters` })
-    else if (pattern && !new RegExp(pattern).test(value)) issues.push({ type: 'string_pattern_mismatch', loc, msg: `String should match pattern '${pattern}'` })
+    else if (pattern && !new RegExp(pattern.replace(/\$$/, '(?![\\s\\S])')).test(value)) issues.push({ type: 'string_pattern_mismatch', loc, msg: `String should match pattern '${pattern}'` })
   }
   if (kind === 'login' || kind === 'create') string('username', 1, 64, kind === 'create' ? '^[A-Za-z0-9_.-]+$' : undefined)
   if (kind !== 'update') string('password', kind === 'login' ? 1 : 8, 256)
@@ -53,8 +55,10 @@ function payload(request: FastifyRequest, kind: 'login' | 'create' | 'update' | 
   if (kind === 'update' && values.is_active !== undefined && values.is_active !== null) {
     const value = values.is_active
     if (typeof value !== 'boolean') {
-      const normalized = String(value).toLowerCase()
-      if (['1', 'true', 't', 'yes', 'y', 'on'].includes(normalized)) values.is_active = true
+      const scalar = typeof value === 'string' || typeof value === 'number'
+      const normalized = scalar ? String(value).toLowerCase() : ''
+      if (!scalar) issues.push({ type: 'bool_type', loc: ['body', 'is_active'], msg: 'Input should be a valid boolean' })
+      else if (['1', 'true', 't', 'yes', 'y', 'on'].includes(normalized)) values.is_active = true
       else if (['0', 'false', 'f', 'no', 'n', 'off'].includes(normalized)) values.is_active = false
       else issues.push({ type: typeof value === 'string' || typeof value === 'number' ? 'bool_parsing' : 'bool_type', loc: ['body', 'is_active'], msg: typeof value === 'string' || typeof value === 'number' ? 'Input should be a valid boolean, unable to interpret input' : 'Input should be a valid boolean' })
     }
@@ -64,8 +68,21 @@ function payload(request: FastifyRequest, kind: 'login' | 'create' | 'update' | 
 }
 function userId(request: FastifyRequest): number {
   const value = (request.params as { user_id: string }).user_id
-  if (!/^[+-]?\d+$/.test(value.trim())) throw new HttpFailure(422, [{ type: 'int_parsing', loc: ['path', 'user_id'], msg: 'Input should be a valid integer, unable to parse string as an integer' }])
-  return Number(value)
+  const normalized = value.trim()
+  if (!/^[+-]?[0-9](?:_?[0-9])*(?:\.0+)?$/.test(normalized)) throw new HttpFailure(422, [{ type: 'int_parsing', loc: ['path', 'user_id'], msg: 'Input should be a valid integer, unable to parse string as an integer' }])
+  return Number(normalized.replaceAll('_', ''))
+}
+function updateInput(request: FastifyRequest, kind: 'update' | 'reset') {
+  const issues: Issue[] = []
+  let id = 0; let body: Record<string, unknown> = {}
+  for (const validate of [() => { id = userId(request) }, () => { body = payload(request, kind) }]) {
+    try { validate() } catch (failure) {
+      if (!(failure instanceof HttpFailure) || failure.status !== 422) throw failure
+      issues.push(...failure.detail as Issue[])
+    }
+  }
+  if (issues.length) throw new HttpFailure(422, issues)
+  return { id, body }
 }
 export function registerUsers(app: FastifyInstance, store: UserStore, settings: AuthSettings) {
   const admin = async (request: FastifyRequest) => {
@@ -90,13 +107,13 @@ export function registerUsers(app: FastifyInstance, store: UserStore, settings: 
     return reply.code(201).send(publicUser(user))
   })
   app.patch('/api/v1/users/:user_id', { preHandler: admin }, async request => {
-    const id = userId(request); const body = payload(request, 'update')
+    const { id, body } = updateInput(request, 'update')
     const user = await store.update(id, { ...(body.role != null ? { role: body.role as string } : {}), ...(body.is_active != null ? { is_active: body.is_active as boolean } : {}) })
     if (!user) throw new HttpFailure(404, '用户不存在')
     return publicUser(user)
   })
   app.post('/api/v1/users/:user_id/reset-password', { preHandler: admin }, async request => {
-    const id = userId(request); const body = payload(request, 'reset')
+    const { id, body } = updateInput(request, 'reset')
     const user = await store.update(id, { password_hash: await hashPassword(body.password as string) })
     if (!user) throw new HttpFailure(404, '用户不存在')
     return publicUser(user)
