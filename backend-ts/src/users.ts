@@ -1,0 +1,101 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { hashPassword, signSession, verifyPassword, verifySession } from './session.js'
+
+export type User = { id: number; username: string; role: string; is_active: boolean }
+export type StoredUser = User & { password_hash: string }
+export interface UserStore {
+  find(username: string): Promise<StoredUser | undefined>
+  users(): Promise<User[]>
+  create(username: string, passwordHash: string, role: string): Promise<User>
+  update(id: number, values: { role?: string; is_active?: boolean; password_hash?: string }): Promise<User | undefined>
+}
+export type AuthSettings = { secret: string; secure: boolean; minutes: number; allowedOrigins: string[] }
+export class HttpFailure extends Error {
+  constructor(public status: number, public detail: unknown) { super('HTTP failure') }
+}
+export async function currentUser(request: FastifyRequest, store: UserStore, secret: string): Promise<User> {
+  // Starlette uses the last occurrence when duplicate cookie names are present.
+  let token = ''
+  for (const part of (request.headers.cookie || '').split(';')) {
+    const index = part.indexOf('=')
+    if (part.slice(0, index).trim() === 'mc_manager_session') token = part.slice(index + 1).trim().replace(/^"|"$/g, '')
+  }
+  if (!token) throw new HttpFailure(401, '请先登录')
+  let username: string
+  try { username = await verifySession(token, secret) } catch { throw new HttpFailure(401, '登录已失效') }
+  const user = await store.find(username)
+  if (!user || !user.is_active) throw new HttpFailure(401, '用户不存在或已停用')
+  return publicUser(user)
+}
+function publicUser(user: User): User { return { id: user.id, username: user.username, role: user.role, is_active: user.is_active } }
+type Issue = { type: string; loc: (string | number)[]; msg: string }
+function payload(request: FastifyRequest, kind: 'login' | 'create' | 'update' | 'reset'): Record<string, unknown> {
+  const body = request.body
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpFailure(422, [{ type: 'model_attributes_type', loc: ['body'], msg: 'Input should be a valid dictionary or object to extract fields from' }])
+  const values = body as Record<string, unknown>
+  const issues: Issue[] = []
+  const string = (key: string, min: number, max?: number, pattern?: string, optional = false) => {
+    const value = values[key]
+    const loc = ['body', key]
+    if (optional && (value === undefined || value === null)) return
+    if (value === undefined) issues.push({ type: 'missing', loc, msg: 'Field required' })
+    else if (typeof value !== 'string') issues.push({ type: 'string_type', loc, msg: 'Input should be a valid string' })
+    else if ([...value].length < min) issues.push({ type: 'string_too_short', loc, msg: `String should have at least ${min} character${min === 1 ? '' : 's'}` })
+    else if (max && [...value].length > max) issues.push({ type: 'string_too_long', loc, msg: `String should have at most ${max} characters` })
+    else if (pattern && !new RegExp(pattern).test(value)) issues.push({ type: 'string_pattern_mismatch', loc, msg: `String should match pattern '${pattern}'` })
+  }
+  if (kind === 'login' || kind === 'create') string('username', 1, 64, kind === 'create' ? '^[A-Za-z0-9_.-]+$' : undefined)
+  if (kind !== 'update') string('password', kind === 'login' ? 1 : 8, 256)
+  if (kind === 'create' || kind === 'update') string('role', 0, undefined, '^(admin|viewer)$', kind === 'update')
+  if (kind === 'update' && values.is_active !== undefined && values.is_active !== null) {
+    const value = values.is_active
+    if (typeof value !== 'boolean') {
+      const normalized = String(value).toLowerCase()
+      if (['1', 'true', 't', 'yes', 'y', 'on'].includes(normalized)) values.is_active = true
+      else if (['0', 'false', 'f', 'no', 'n', 'off'].includes(normalized)) values.is_active = false
+      else issues.push({ type: typeof value === 'string' || typeof value === 'number' ? 'bool_parsing' : 'bool_type', loc: ['body', 'is_active'], msg: typeof value === 'string' || typeof value === 'number' ? 'Input should be a valid boolean, unable to interpret input' : 'Input should be a valid boolean' })
+    }
+  }
+  if (issues.length) throw new HttpFailure(422, issues)
+  return values
+}
+function userId(request: FastifyRequest): number {
+  const value = (request.params as { user_id: string }).user_id
+  if (!/^[+-]?\d+$/.test(value.trim())) throw new HttpFailure(422, [{ type: 'int_parsing', loc: ['path', 'user_id'], msg: 'Input should be a valid integer, unable to parse string as an integer' }])
+  return Number(value)
+}
+export function registerUsers(app: FastifyInstance, store: UserStore, settings: AuthSettings) {
+  const admin = async (request: FastifyRequest) => {
+    const user = await currentUser(request, store, settings.secret)
+    if (user.role !== 'admin') throw new HttpFailure(403, '需要管理员权限')
+  }
+  const cookie = (reply: FastifyReply, token: string, age: number) => reply.header('Set-Cookie', `mc_manager_session=${token}; HttpOnly; Max-Age=${age}; Path=/; SameSite=lax${settings.secure ? '; Secure' : ''}`)
+  app.post('/api/v1/auth/login', async (request, reply) => {
+    const body = payload(request, 'login')
+    const user = await store.find(body.username as string)
+    if (!user || !user.is_active || !await verifyPassword(body.password as string, user.password_hash)) throw new HttpFailure(401, '用户名或密码错误')
+    cookie(reply, await signSession(user.username, settings.secret, Math.floor(Date.now() / 1000) + settings.minutes * 60), settings.minutes * 60)
+    return { user: publicUser(user) }
+  })
+  app.post('/api/v1/auth/logout', async (_request, reply) => { cookie(reply, '""', 0); return reply.code(204).send() })
+  app.get('/api/v1/auth/me', request => currentUser(request, store, settings.secret))
+  app.get('/api/v1/users', { preHandler: admin }, () => store.users())
+  app.post('/api/v1/users', { preHandler: admin }, async (request, reply) => {
+    const body = payload(request, 'create')
+    if (await store.find(body.username as string)) throw new HttpFailure(409, '用户名已存在')
+    const user = await store.create(body.username as string, await hashPassword(body.password as string), body.role as string)
+    return reply.code(201).send(publicUser(user))
+  })
+  app.patch('/api/v1/users/:user_id', { preHandler: admin }, async request => {
+    const id = userId(request); const body = payload(request, 'update')
+    const user = await store.update(id, { ...(body.role != null ? { role: body.role as string } : {}), ...(body.is_active != null ? { is_active: body.is_active as boolean } : {}) })
+    if (!user) throw new HttpFailure(404, '用户不存在')
+    return publicUser(user)
+  })
+  app.post('/api/v1/users/:user_id/reset-password', { preHandler: admin }, async request => {
+    const id = userId(request); const body = payload(request, 'reset')
+    const user = await store.update(id, { password_hash: await hashPassword(body.password as string) })
+    if (!user) throw new HttpFailure(404, '用户不存在')
+    return publicUser(user)
+  })
+}

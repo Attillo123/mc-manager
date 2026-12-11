@@ -2,14 +2,32 @@ import argparse
 import asyncio
 import getpass
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
-from app.core.database import SessionFactory
+from app.core.config import get_settings
+from app.core.database import SessionFactory, engine
 from app.core.security import hash_password
 from app.models.user import User
 
 
 async def reset_admin_password(username: str, password: str) -> None:
+    if get_settings().auth_users_owner != 'python':
+        raise SystemExit('Auth/users belongs to TypeScript; use the TypeScript maintenance tool')
+    connection = None
+    if engine.dialect.name == 'postgresql':
+        connection = await engine.connect()
+        if not await connection.scalar(text('SELECT pg_try_advisory_lock(736301, 3)')):
+            await connection.close()
+            raise SystemExit('Stop the auth/users writer before resetting the administrator')
+    try:
+        await _reset_admin_password(username, password)
+    finally:
+        if connection is not None:
+            await connection.execute(text('SELECT pg_advisory_unlock(736301, 3)'))
+            await connection.close()
+
+
+async def _reset_admin_password(username: str, password: str) -> None:
     async with SessionFactory() as db:
         user = await db.scalar(select(User).where(User.username == username))
         if user is None:

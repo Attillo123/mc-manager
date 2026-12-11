@@ -2,6 +2,7 @@ import Fastify, { LogController } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import type { Config } from './config.js'
 import type { Server } from './database.js'
+import { currentUser, HttpFailure, registerUsers, type UserStore } from './users.js'
 
 type ErrorBody = { code: string; message: string; detail: unknown }
 const unavailable: ErrorBody = {
@@ -14,7 +15,7 @@ const internal: ErrorBody = {
 }
 function isRecord(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === 'object' && !Array.isArray(value) }
 
-export function createApp(settings: Config, store: { list(): Promise<Server[]> }, fetchAuth: typeof fetch = fetch) {
+export function createApp(settings: Config, store: { list(): Promise<Server[]>; userStore?: UserStore }, fetchAuth: typeof fetch = fetch) {
   const app = Fastify({
     exposeHeadRoutes: false, logController: new LogController({ disableRequestLogging: true }),
     genReqId: () => randomUUID().replaceAll('-', ''), requestIdHeader: false,
@@ -33,19 +34,34 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]> }
     // FastAPI's CORSMiddleware varies these responses by Origin even when the
     // current request omits Origin or comes from a disallowed origin.
     reply.header('Vary', 'Origin')
+    if (settings.auth && !['GET', 'HEAD', 'OPTIONS'].includes(request.method) && origin && !settings.allowedOrigins.includes(origin) && origin !== `${request.protocol}://${request.host}`) {
+      throw new HttpFailure(403, { code: 'ORIGIN_NOT_ALLOWED', message: '请求来源未授权' })
+    }
   })
   const error = (reply: import('fastify').FastifyReply, status: number, body: ErrorBody) =>
     reply.code(status).header('Content-Type', 'application/json').send(Buffer.from(JSON.stringify({ ...body, request_id: reply.request.id })))
   app.setNotFoundHandler((request, reply) => error(reply, 404, { code: 'HTTP_404', message: 'Not Found', detail: 'Not Found' }))
   app.setErrorHandler((failure, request, reply) => {
+    if (failure instanceof HttpFailure) {
+      const detail = failure.detail
+      return error(reply, failure.status, { code: isRecord(detail) && typeof detail.code === 'string' ? detail.code : `HTTP_${failure.status}`, message: isRecord(detail) && typeof detail.message === 'string' ? detail.message : typeof detail === 'string' ? detail : '请求参数无效', detail })
+    }
     request.log.error({ request_id: request.id, exception_type: failure instanceof Error ? failure.name : 'Error' }, 'Request failed')
     return error(reply, 500, internal)
   })
   app.get('/health', async () => ({ status: 'ok' }))
+  if (settings.auth) {
+    if (!store.userStore) throw new Error('Auth/users store required')
+    registerUsers(app, store.userStore, settings.auth)
+  }
   app.get('/api/v1/servers', async (request, reply) => {
     // Fastify routing may normalize/interpret paths. Keep the raw path boundary
     // identical to the Nginx allowlist, including for direct internal requests.
     if (request.raw.url?.split('?')[0] !== '/api/v1/servers') return reply.callNotFound()
+    if (settings.auth && store.userStore) {
+      await currentUser(request, store.userStore, settings.auth.secret)
+      return reply.header('Content-Type', 'application/json').send(Buffer.from(JSON.stringify(await store.list())))
+    }
     let response: Response
     let body: unknown
     try {

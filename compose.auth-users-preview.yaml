@@ -1,0 +1,29 @@
+# Optional isolated 3A preview; never combine with compose.fastify-preview.yaml.
+services:
+  backend:
+    environment:
+      AUTH_USERS_OWNER: typescript
+  backend-ts:
+    build:
+      context: .
+      dockerfile: backend-ts/Dockerfile
+    environment:
+      AUTH_USERS_OWNER: typescript
+      PILOT_DATABASE_URL: ${AUTH_USERS_DATABASE_URL:?set isolated users-only writer URL}
+      APP_ENV: ${APP_ENV:-production}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?preserve shared signing secret}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      BACKEND_CORS_ORIGINS: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
+    expose: ["3000"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+  frontend:
+    volumes:
+      - ./frontend/auth-users-preview:/etc/nginx/pilot:ro
+    depends_on:
+      backend-ts:
+        condition: service_started
