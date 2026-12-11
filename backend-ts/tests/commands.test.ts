@@ -57,7 +57,7 @@ test('synthetic DTO and command vectors match original Python validation',()=>{
  const vectors:{action:CommandAction;body:unknown}[]=[]
  for(const [action,body] of Object.entries(valid)){
   vectors.push({action:action as CommandAction,body})
-  for(const key of Object.keys(body)) for(const value of [null,true,[],{},'', 'bad\ninput',-1,0,30000001,1.5])vectors.push({action:action as CommandAction,body:{...body,[key]:value}})
+  for(const key of Object.keys(body)) for(const value of [null,true,[],{},'', 'bad\ninput','\ud800',-1,0,30000001,1.5])vectors.push({action:action as CommandAction,body:{...body,[key]:value}})
   vectors.push({action:action as CommandAction,body:{...body,extra:'not reflected'}})
  }
  for(const message of [' '.repeat(2),'字'.repeat(256),'字'.repeat(257),'\u0085中文\u0085','\ufeff中文\ufeff','abc\u0000def'])vectors.push({action:'message',body:{message}})
