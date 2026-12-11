@@ -74,7 +74,7 @@ export function whitelistEnabled(text: string): boolean | null {
   }
   return value === 'true' ? true : value === 'false' ? false : null
 }
-export interface QueryTransport { outputLog(signal?: AbortSignal): Promise<string>; send(command: string): Promise<void> }
+export interface QueryTransport { outputLog(signal?: AbortSignal): Promise<string>; send(command: string, signal?: AbortSignal): Promise<void> }
 export class ConsoleCoordinator {
   private tails = new Map<string, Promise<unknown>>()
   async exclusive<T>(identity: readonly [string, string, string], operation: () => Promise<T>): Promise<T> {
@@ -86,18 +86,26 @@ export class ConsoleCoordinator {
   }
   // The caller selects the fixed command/parser and decides the original
   // route-specific null/error response. Delivery errors always propagate.
-  async query<T>(identity: readonly [string, string, string], transport: QueryTransport, command: string, parser: (line: string) => T | null, timeoutMs = 6000, intervalMs = 300): Promise<T | null> {
+  async query<T>(identity: readonly [string, string, string], transport: QueryTransport, command: string, parser: (line: string) => T | null, timeoutMs = 6000, intervalMs = 300, options: { wholeRequest?: boolean; oldestFirst?: boolean } = {}): Promise<T | null> {
+    const started = Date.now()
+    const overall = options.wholeRequest ? AbortSignal.timeout(timeoutMs) : undefined
     return this.exclusive(identity, async () => {
-      const baseline = await transport.outputLog()
-      await transport.send(command)
-      const deadline = Date.now() + timeoutMs
-      const signal = AbortSignal.timeout(timeoutMs)
+      if (overall?.aborted) return null
+      let baseline: string
+      try {
+        baseline = await transport.outputLog(overall)
+        if (overall?.aborted) return null
+        await transport.send(command, overall)
+      } catch (error) { if (overall?.aborted) return null; throw error }
+      const deadline = options.wholeRequest ? started + timeoutMs : Date.now() + timeoutMs
+      const signal = overall ?? AbortSignal.timeout(timeoutMs)
       while (Date.now() < deadline) {
         let output: string
         try { output = await transport.outputLog(signal) }
         catch (error) { if (signal.aborted) return null; throw error }
         if (Date.now() >= deadline) return null
-        for (const raw of newLogLines(baseline, output).reverse()) {
+        const lines = newLogLines(baseline, output)
+        for (const raw of options.oldestFirst ? lines : lines.reverse()) {
           const value = parser(consoleMessage(raw))
           if (value !== null) return value
         }

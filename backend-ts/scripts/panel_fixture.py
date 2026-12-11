@@ -99,6 +99,10 @@ async def panel(request: Request, path: str):
     elif route == '/api/protected_instance/outputlog' and state.get('shared_queries'):
         identity = (request.query_params.get('daemonId'), request.query_params.get('uuid'))
         data = instance_logs.get(identity, 'There are 1 of a max of 20 players online: OldPlayer\n')
+        if state.get('rotated_queries'):
+            data = data.splitlines(keepends=True)[-1] if len(data.splitlines()) > 1 else data
+        if state.get('partial_window'):
+            data = '\ufffd' + data[3:]
     elif route == '/api/files/status':
         data = {'instanceFileTask': 1 if state.get('file_busy') else 0}
     elif route == '/api/files/list':

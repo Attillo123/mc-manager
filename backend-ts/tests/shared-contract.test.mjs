@@ -21,8 +21,20 @@ test('shared HTTP original baseline, single commands, roles and unchanged databa
  for(const [path,method,body] of [['/players','GET'],['/tools/locate','POST',{query_type:'structure',resource_id:'stronghold'}],['/gamerules','GET'],['/gamerules/minecraft:advance_time','GET'],['/gamerules/minecraft:advance_time','PUT',{value:false}],['/whitelist','GET'],['/whitelist/on','POST'],['/whitelist/off','POST'],['/whitelist/reload','POST'],['/whitelist/players','POST',{player:'Steve'}],['/whitelist/players/Steve','DELETE']]) { const start=(await audit()).length;assert.equal((await compare(base+path,method,body)).status,200);assert.equal((await audit()).slice(start).filter(row=>row.command).length,path==='/gamerules'?0:2) }
  for(const [path,method,body] of [['/gamerules/minecraft:advance_time','PUT',{value:'true'}],['/whitelist/players','POST',{player:'@a'}],['/tools/locate','POST',{query_type:'shell',resource_id:'stone'}]]) assert.equal((await compare(base+path,method,body)).status,422)
  assert.equal((await compare(base+'/whitelist/on','POST',undefined,viewer)).status,403)
+ for(const raw of ['1.0','1e0','true','"1"','-1','2147483648']) {
+  const count=(await audit()).filter(row=>row.command).length, values=[]
+  for(const origin of [python,ts]) {
+   const response=await fetch(origin+'/api/v1'+base+'/gamerules/minecraft:random_tick_speed',{method:'PUT',headers:{Cookie:admin,'Content-Type':'application/json'},body:'{"value":'+raw+'}'})
+   const data=await response.json();delete data.request_id;values.push({status:response.status,data})
+  }
+  assert.deepEqual(values[1],values[0],raw);assert.equal(values[1].status,422)
+  assert.equal((await audit()).filter(row=>row.command).length,count)
+ }
  await owner.query("UPDATE users SET is_active=false WHERE username='preview-admin'");assert.equal((await compare(base+'/players')).status,401);await owner.query("UPDATE users SET is_active=true WHERE username='preview-admin'")
  await mode({stale_queries:true});assert.equal((await compare(base+'/players')).data.refreshed,false)
+ await mode({rotated_queries:true});assert.equal((await compare(base+'/players')).data.refreshed,false)
+ await mode({partial_window:true});assert.equal((await compare(base+'/players')).data.refreshed,true)
+ await mode({command_mode:'timeout'});const timeoutStart=(await audit()).length;assert.equal((await compare(base+'/whitelist/on','POST')).status,502);assert.equal((await audit()).slice(timeoutStart).filter(row=>row.command).length,2)
  await mode({reported_status:0});assert.equal((await compare(base+'/whitelist')).data.members_source,'whitelist.json')
  const restricted=new pg.Client({connectionString:process.env.NODES_DATABASE_URL});await restricted.connect()
  try { for(const sql of ['UPDATE users SET role=role','UPDATE backup_jobs SET status=status','CREATE TABLE forbidden_shared_probe(id int)']) await assert.rejects(restricted.query(sql),error=>error.code==='42501') } finally {await restricted.end()}

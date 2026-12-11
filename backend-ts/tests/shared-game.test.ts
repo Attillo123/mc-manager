@@ -41,4 +41,17 @@ test('locate accepts only matching new response; post-send failure remains unkno
   ctx.transport.outputLog = async () => { if (++reads > 1) throw new PanelError('REMOTE_HTTP_ERROR','remote'); return log }
   assert.equal((await game.locate(ctx, 'locate structure minecraft:stronghold', 'minecraft:stronghold')).output, null)
   assert.equal(sends, 2)
+  let mismatch = 'baseline\n'
+  const wrong = context(async () => { mismatch += 'The nearest minecraft:stronghold_extra is at [4, 5, 6]\n' }, async () => mismatch)
+  assert.equal((await game.locate(wrong,'locate structure minecraft:stronghold','minecraft:stronghold')).output,null)
+})
+test('roster total deadline covers baseline and command and holds the window through cancellation', async () => {
+  const game = new SharedGame(undefined,20,1)
+  let sends = 0
+  const ctx = context(async () => { sends++ }, async signal => {
+    await new Promise((_resolve,reject) => signal!.addEventListener('abort',() => reject(new PanelError('REMOTE_TIMEOUT','timeout')),{once:true}))
+    return ''
+  })
+  const timer = setTimeout(()=>{},100)
+  try { assert.equal((await game.players(1,ctx)).refreshed,false);assert.equal(sends,0) } finally {clearTimeout(timer)}
 })

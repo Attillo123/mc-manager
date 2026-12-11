@@ -189,7 +189,7 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
           const detail = await remote.detail(server.remote_daemon_id, server.remote_instance_id)
           return await operation({ identity: [row.base_url, server.remote_daemon_id, server.remote_instance_id], status: detail.status, version: detail.reported_version, cachedVersion: server.reported_version,
             currentPlayers: detail.current_players, maxPlayers: detail.max_players,
-            transport: { outputLog: signal => remote.outputLog(server.remote_daemon_id, server.remote_instance_id, signal), send: command => remote.gameCommand(server.remote_daemon_id, server.remote_instance_id, command) },
+            transport: { outputLog: signal => remote.outputLog(server.remote_daemon_id, server.remote_instance_id, signal), send: (command,signal) => remote.gameCommand(server.remote_daemon_id, server.remote_instance_id, command,signal) },
             readFile: target => remote.readGameFile(server.remote_daemon_id, server.remote_instance_id, target) })
         } catch (error) { if (error instanceof PanelError) throw new HttpFailure(502, { code: error.code, message: error.message }); throw error }
       })

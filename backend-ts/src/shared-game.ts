@@ -27,7 +27,7 @@ export class SharedGame {
   async players(id: number, context: SharedContext) {
     const empty = { server_id: id, players: [], online_count: null as number | null, max_players: context.maxPlayers, refreshed: false, message: '服务器未运行，在线名单不可用。' as string | null }
     if (context.status !== '3') return empty
-    const value = await this.query(context, 'list', line => parsePlayers([line]))
+    const value = await this.coordinator.query(context.identity, context.transport, 'list', line => parsePlayers([line]), this.timeoutMs, this.intervalMs, { wholeRequest: true })
     return value ? { server_id: id, players: value.players, online_count: value.count, max_players: value.maximum, refreshed: true, message: null } : { ...empty, online_count: context.currentPlayers, message: '尚未获取本次 list 查询结果；可能仍在启动、日志格式不受支持或输出延迟，请稍后刷新。' }
   }
   async locate(context: SharedContext, command: string, resource: string) {
@@ -41,7 +41,9 @@ export class SharedGame {
       async send(value) { await context.transport.send(value); delivered = true },
     }
     try {
-      output = await this.query({ ...context, transport }, command, line => /^(?:The nearest .+ is at .+|Could not find .+)(?![\s\S])/.test(line) && line.split(' is at ')[0].includes(resource) ? [...line].slice(0, 1000).join('') : null)
+      const escaped = resource.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')
+      const target = new RegExp('(?:^|[^a-z0-9_./:-])' + escaped + '(?![a-z0-9_./:-])')
+      output = await this.coordinator.query(context.identity, transport, command, line => /^(?:The nearest .+ is at .+|Could not find .+)(?![\s\S])/.test(line) && target.test(line.split(' is at ')[0]) ? [...line].slice(0, 1000).join('') : null, this.timeoutMs, this.intervalMs, { oldestFirst: true })
     } catch (error) { if (!delivered || !(error instanceof PanelError)) throw error; output = null }
     return result(command, '命令已发送；Minecraft 执行结果请以服务器输出为准。' + (output === null ? '暂未获取查询结果，请在 MCSManager 控制台查看，避免重复提交。' : ''), output)
   }
