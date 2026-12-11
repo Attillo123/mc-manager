@@ -12,6 +12,7 @@ app = FastAPI()
 control = Path(os.environ['PILOT_TEST_CONTROL'])
 audit = Path(os.environ['PANEL_TEST_AUDIT'])
 instance_states = {}
+instance_logs = {}
 timed_out_commands_completed = 0
 
 
@@ -75,6 +76,14 @@ async def panel(request: Request, path: str):
         data = {'instanceUuid': instance, 'config': {'nickname': 'Fixture survival' if instance == 'live' else 'Remote fixture', 'type': 'minecraft/java'}, 'status': status, 'info': {'version': state.get('reported_version'), 'currentPlayers': 0, 'maxPlayers': 20}, 'processInfo': {'cpu': 0}, 'space': 0}
     elif route in {'/api/protected_instance/open', '/api/protected_instance/stop', '/api/protected_instance/restart', '/api/protected_instance/command'}:
         data = True
+        identity = (request.query_params.get('daemonId'), request.query_params.get('uuid'))
+        if state.get('shared_queries') and not state.get('stale_queries') and route.endswith('/command'):
+            command = request.query_params.get('command', '')
+            baseline = instance_logs.get(identity, 'There are 1 of a max of 20 players online: OldPlayer\n')
+            if command == 'list':
+                instance_logs[identity] = baseline + 'There are 1 of a max of 20 players online: Steve\n'
+            elif command.startswith('locate '):
+                instance_logs[identity] = baseline + 'The nearest ' + command.split()[-1] + ' is at [1, 64, 2]\n'
         if state.get('lifecycle_state') and not state.get('reject_save'):
             identity = (request.query_params.get('daemonId'), request.query_params.get('uuid'))
             if route.endswith('/stop'):
@@ -83,6 +92,9 @@ async def panel(request: Request, path: str):
                 instance_states[identity] = 3
         if route.endswith('/command'):
             data = False if state.get('reject_save') else {'instanceUuid': request.query_params.get('uuid')} if state.get('ack_save') else True
+    elif route == '/api/protected_instance/outputlog' and state.get('shared_queries'):
+        identity = (request.query_params.get('daemonId'), request.query_params.get('uuid'))
+        data = instance_logs.get(identity, 'There are 1 of a max of 20 players online: OldPlayer\n')
     elif route == '/api/files/status':
         data = {'instanceFileTask': 1 if state.get('file_busy') else 0}
     elif route == '/api/files/list':
