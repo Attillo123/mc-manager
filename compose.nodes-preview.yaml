@@ -1,0 +1,15 @@
+# Isolated opt-in 3B preview. Combine with compose.yaml, compose.react-preview.yaml
+# and compose.auth-users-preview.yaml; never with compose.fastify-preview.yaml.
+services:
+  backend:
+    environment:
+      NODES_OWNER: typescript
+      NODES_SERVICE_ORIGIN: http://backend-ts:3000
+  backend-ts:
+    environment:
+      NODES_OWNER: typescript
+      NODES_DATABASE_URL: ${NODES_DATABASE_URL:?set isolated dedicated node writer URL}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+  frontend:
+    volumes:
+      - ./frontend/nodes-preview:/etc/nginx/pilot:ro

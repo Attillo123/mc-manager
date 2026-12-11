@@ -19,9 +19,10 @@ from app.services.mcsm_client import McsmApiError, McsmClient, RemoteInstanceDet
 
 router = APIRouter(prefix="/servers", tags=["servers"])
 discovery_router = APIRouter(prefix="/servers", tags=["servers"])
+list_router = APIRouter(prefix="/servers", tags=["servers"])
 
 
-@discovery_router.get("", response_model=list[ServerPublic])
+@list_router.get("", response_model=list[ServerPublic])
 async def list_servers(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> list[ServerInstance]:
     return list((await db.scalars(select(ServerInstance).order_by(ServerInstance.name))).all())
 

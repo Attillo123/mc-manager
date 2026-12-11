@@ -14,12 +14,15 @@ const name = `mc_pilot_test_${suffix}`
 const role = `mc_pilot_reader_${suffix}`
 const password = `fixture_${suffix}`
 const nginx = process.argv.includes('--nginx')
-const authUsers = process.argv.includes('--auth-users')
+const nodes = process.argv.includes('--nodes')
+const authUsers = process.argv.includes('--auth-users') || nodes
+const nodeRole = `mc_node_writer_${suffix}`
 const children = []
 const containers = []
 const files = []
 let admin, postgresContainer, databaseCreated = false, roleCreated = false
 let pythonService
+let nodeRoleCreated = false
 const python = process.env.PYTHON || 'python'
 const logPath = resolve(process.env.PILOT_TEST_LOG_DIR || join(root, '.test-tmp', `pilot-${suffix}`))
 await (await import('node:fs/promises')).mkdir(logPath, { recursive: true })
@@ -69,8 +72,10 @@ try {
   // Random database and role identifiers contain only a fixed prefix + hex.
   await admin.query(`CREATE DATABASE ${name}`); databaseCreated = true
   await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`); roleCreated = true
+  if (nodes) { await admin.query(`CREATE ROLE ${nodeRole} LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`); nodeRoleCreated = true }
   const ownerUrl = new URL(adminUrl); ownerUrl.pathname = `/${name}`
   const readerUrl = new URL(ownerUrl); readerUrl.username = role; readerUrl.password = password
+  const nodesUrl = new URL(ownerUrl); nodesUrl.username = nodeRole; nodesUrl.password = password
   const environment = {
     ...process.env, APP_ENV: 'test', APP_SECRET_KEY: 'react-e2e-fixture-secret-key-at-least-32', APP_ENCRYPTION_KEY: '',
     INITIAL_ADMIN_USERNAME: '', INITIAL_ADMIN_PASSWORD: '',
@@ -82,6 +87,7 @@ try {
     PILOT_TEST_PYTHON: python, PILOT_TEST_ROOT: root,
   }
   if (authUsers) Object.assign(environment, { AUTH_USERS_OWNER: 'typescript', AUTH_CONTRACT_BASELINE: '1' })
+  if (nodes) Object.assign(environment, { NODES_OWNER: 'typescript', NODES_CONTRACT: '1', NODES_CONTRACT_BASELINE: '1', NODES_DATABASE_URL: nodesUrl.href, NODES_SERVICE_ORIGIN: 'http://127.0.0.1:3000', PANEL_FIXTURE_ORIGIN: 'http://127.0.0.1:18005/panel', PANEL_TEST_AUDIT: join(temporary, 'panel-audit.jsonl') })
   await writeFile(environment.PILOT_TEST_CONTROL, '{}')
   await writeFile(environment.PILOT_TEST_AUDIT, '')
   run(python, ['-m', 'alembic', 'upgrade', 'head'], { cwd: join(root, 'backend'), env: environment })
@@ -100,15 +106,24 @@ try {
       await owner.query(`GRANT SELECT,INSERT,UPDATE ON public.users TO ${role}`)
       await owner.query(`GRANT USAGE ON SEQUENCE public.users_id_seq TO ${role}`)
     } else await owner.query(`ALTER ROLE ${role} IN DATABASE ${name} SET default_transaction_read_only = on`)
+    if (nodes) {
+      await owner.query(`GRANT CONNECT ON DATABASE ${name} TO ${nodeRole}`)
+      await owner.query(`GRANT USAGE ON SCHEMA public TO ${nodeRole}`)
+      await owner.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON public.mcsm_nodes TO ${nodeRole}`)
+      await owner.query(`GRANT SELECT,INSERT,UPDATE ON public.server_instances TO ${nodeRole}`)
+      await owner.query(`GRANT SELECT(active_server_id) ON public.backup_jobs TO ${nodeRole}`)
+      await owner.query(`GRANT USAGE ON SEQUENCE public.mcsm_nodes_id_seq,public.server_instances_id_seq TO ${nodeRole}`)
+    }
   } finally { await owner.end() }
   run(python, ['backend-ts/scripts/fixture_api.py', '--seed'], { env: environment })
+  if (nodes) { await writeFile(environment.PANEL_TEST_AUDIT, ''); background(python, ['backend-ts/scripts/panel_fixture.py'], environment, 'panel'); await wait('http://127.0.0.1:18005/health') }
   environment.PILOT_TEST_EXPIRED = run(python, ['backend-ts/scripts/fixture_api.py', '--expired'], { env: environment })
   pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], environment, 'fastapi')
   await wait('http://127.0.0.1:8000/api/v1/health')
   if (nginx) {
     run('docker', ['build', '-f', 'backend-ts/Dockerfile', '-t', `mc-pilot-api:${suffix}`, '.'])
     const container = `mc-pilot-api-${suffix}`; containers.push(container)
-    run('docker', ['run', '-d', '--name', container, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, ...(authUsers ? ['-e', 'AUTH_USERS_OWNER=typescript', '-e', `APP_SECRET_KEY=${environment.APP_SECRET_KEY}`] : []), `mc-pilot-api:${suffix}`])
+    run('docker', ['run', '-d', '--name', container, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, ...(authUsers ? ['-e', 'AUTH_USERS_OWNER=typescript', '-e', `APP_SECRET_KEY=${environment.APP_SECRET_KEY}`] : []), ...(nodes ? ['-e', 'NODES_OWNER=typescript', '-e', `NODES_DATABASE_URL=${nodesUrl.href}`] : []), `mc-pilot-api:${suffix}`])
   } else {
     background(process.execPath, ['backend-ts/dist/main.js'], environment, 'fastify')
   }
@@ -120,7 +135,7 @@ try {
     if (competing.status !== 1 || !competing.stderr.includes('Auth/users writer already running')) throw new Error('Python writer did not reject TS ownership lock')
   }
   const testEnv = { ...environment, PILOT_TEST_LOG_DIR: logPath }
-  const contracts = spawnSync(process.execPath, ['--test', authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
+  const contracts = spawnSync(process.execPath, ['--test', nodes ? 'backend-ts/tests/nodes-contract.test.mjs' : authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
   if (contracts.status !== 0) throw new Error('Real PostgreSQL/FastAPI/Fastify contract failed')
   if (nginx) {
     if (authUsers) {
@@ -128,13 +143,14 @@ try {
       // proxy/browser acceptance against the actual ownership mode afterwards.
       pythonService.kill('SIGTERM')
       await new Promise(resolve => pythonService.once('exit', resolve))
-      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0' }, 'fastapi-unmigrated')
+      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0', NODES_CONTRACT_BASELINE: '0' }, 'fastapi-unmigrated')
       await wait('http://127.0.0.1:8000/api/v1/health')
       for (const path of ['/api/v1/auth/me', '/api/v1/users']) {
         if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated auth/users routes')
       }
       const oldTool = spawnSync(python, ['-m', 'app.cli', 'reset-admin-password', '--username', 'preview-admin'], { cwd: join(root, 'backend'), env: environment, input: '', encoding: 'utf8', timeout: 5000 })
       if (oldTool.status !== 1 || !oldTool.stderr.includes('Auth/users belongs to TypeScript')) throw new Error('Python maintenance tool did not refuse migrated ownership')
+      if (nodes) for (const path of ['/api/v1/nodes', '/api/v1/servers/1', '/api/v1/servers/1/status']) if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated node/detail route')
     }
     // Only test setup mutates fixture rows. The service remains SELECT-only.
     const reset = new pg.Client({ connectionString: ownerUrl.href }); await reset.connect()
@@ -144,7 +160,7 @@ try {
     const container = `mc-pilot-nginx-${suffix}`; containers.push(container)
     const startNginx = enabled => {
       run('docker', ['run', '-d', '--name', container, '--network', 'host', '--add-host', 'backend:127.0.0.1', '--add-host', 'backend-ts:127.0.0.1',
-        ...(enabled ? ['-v', `${join(root, 'frontend', authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
+        ...(enabled ? ['-v', `${join(root, 'frontend', nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
       run('docker', ['exec', container, 'nginx', '-t'])
     }
     const browser = () => {
@@ -154,7 +170,7 @@ try {
       if (result.status !== 0) throw new Error('Existing React/Vue browser contract failed')
     }
     startNginx(true); await wait('http://127.0.0.1:8080/api/v1/health')
-    const proxy = spawnSync(process.execPath, ['--test', authUsers ? 'backend-ts/tests/auth-proxy.test.mjs' : 'backend-ts/tests/proxy.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
+    const proxy = spawnSync(process.execPath, ['--test', nodes ? 'backend-ts/tests/nodes-proxy.test.mjs' : authUsers ? 'backend-ts/tests/auth-proxy.test.mjs' : 'backend-ts/tests/proxy.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
     if (proxy.status !== 0) throw new Error('Exact Nginx routing contract failed')
     browser()
     run('docker', ['rm', '-f', container])
@@ -171,7 +187,7 @@ try {
       const old = pythonService
       old.kill('SIGTERM')
       await new Promise(resolve => old.once('exit', resolve))
-      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0' }, 'fastapi-rollback')
+      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0', NODES_OWNER: 'python', NODES_CONTRACT_BASELINE: '0' }, 'fastapi-rollback')
       await wait('http://127.0.0.1:8000/api/v1/health')
     }
     startNginx(false); await wait('http://127.0.0.1:8080/api/v1/health')
@@ -182,7 +198,7 @@ try {
       if (resetLogin.status !== 200) throw new Error('Python could not verify TypeScript maintenance password')
       const restoredPassword = await fetch('http://127.0.0.1:8080/api/v1/users/1/reset-password', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: rollbackCookie }, body: JSON.stringify({ password: 'preview-only-password' }) })
       if (restoredPassword.status !== 200) throw new Error('Python did not resume sole user writer ownership')
-      for (const path of ['/api/v1/auth/me', '/api/v1/users', '/api/v1/servers']) {
+      for (const path of ['/api/v1/auth/me', '/api/v1/users', '/api/v1/servers', ...(nodes ? ['/api/v1/nodes', '/api/v1/servers/1/status'] : [])]) {
         const restored = await fetch(`http://127.0.0.1:8080${path}`, { headers: { Cookie: rollbackCookie } })
         if (restored.status !== 200 || restored.headers.get('x-api-implementation') !== 'fastapi-fixture') throw new Error('Original TS cookie/data did not survive ownership rollback')
       }
@@ -209,6 +225,7 @@ try {
   if (admin) {
     if (databaseCreated) await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`).catch(error => { console.error('Test database cleanup failed'); process.exitCode = 1 })
     if (roleCreated) await admin.query(`DROP ROLE IF EXISTS ${role}`).catch(error => { console.error('Test role cleanup failed'); process.exitCode = 1 })
+    if (nodeRoleCreated) await admin.query(`DROP ROLE IF EXISTS ${nodeRole}`).catch(() => { console.error('Node test role cleanup failed'); process.exitCode = 1 })
     await admin.end()
   }
   if (postgresContainer) spawnSync('docker', ['rm', '-f', postgresContainer], { stdio: 'ignore' })

@@ -11,7 +11,7 @@ from app.api.gamerules import router as gamerules_router
 from app.api.health import router as health_router
 from app.api.nodes import router as nodes_router
 from app.api.players import router as players_router
-from app.api.servers import discovery_router
+from app.api.servers import discovery_router, list_router
 from app.api.servers import router as servers_router
 from app.api.tools import router as tools_router
 from app.api.users import router as users_router
@@ -70,6 +70,8 @@ app.add_middleware(
 app.include_router(health_router, prefix="/api/v1")
 if settings.nodes_owner == 'python':
     app.include_router(nodes_router, prefix="/api/v1")
+app.include_router(list_router, prefix='/api/v1')
+if settings.nodes_owner == 'python':
     app.include_router(discovery_router, prefix='/api/v1')
 app.include_router(servers_router, prefix="/api/v1")
 app.include_router(tools_router, prefix="/api/v1")

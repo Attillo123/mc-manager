@@ -41,6 +41,7 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
   if (nodesEnabled) {
     const url = new URL(env.NODES_DATABASE_URL || '')
     if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('PostgreSQL is required')
+    if (url.host !== database.host || url.pathname !== database.pathname) throw new Error('Nodes and auth must use the same database')
     if (env.APP_ENV === 'production' && !env.APP_ENCRYPTION_KEY) throw new Error('Production encryption key required')
     nodes = { databaseUrl: url.href, key: fernetKey(secret, env.APP_ENCRYPTION_KEY) }
   }
