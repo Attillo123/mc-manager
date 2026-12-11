@@ -3,6 +3,7 @@ export class PanelError extends Error {
 }
 export type RemoteInstance = { daemon_id: string; instance_id: string; name: string; status: string; reported_version: string | null }
 export type RemoteDetail = RemoteInstance & { instance_type: string | null; current_players: number | null; max_players: number | null; process_info: Record<string, unknown> | null; disk_usage: number | null }
+export type LifecycleAction = 'start' | 'stop' | 'restart' | 'save'
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 const truth = (value: unknown): boolean => !!value && !(Array.isArray(value) && !value.length) && !(object(value) && !Object.keys(value).length)
 const string = (value: unknown): string => value === null ? 'None' : value === true ? 'True' : value === false ? 'False' : String(value)
@@ -40,6 +41,13 @@ export class PanelClient {
       throw new PanelError('REMOTE_API_ERROR', 'MCSManager API 返回错误')
     }
     return body.data
+  }
+  async lifecycle(daemon: string, instance: string, action: LifecycleAction) {
+    const paths = { start: '/api/protected_instance/open', stop: '/api/protected_instance/stop', restart: '/api/protected_instance/restart', save: '/api/protected_instance/command' }
+    if (!Object.hasOwn(paths, action)) throw new Error('Unsupported lifecycle action')
+    const data = await this.request(paths[action], { daemonId: daemon, uuid: instance, ...(action === 'save' ? { command: 'save-all' } : {}) })
+    if (action === 'save' && data !== true && !(object(data) && Object.keys(data).length === 1 && data.instanceUuid === instance)) throw new PanelError('REMOTE_COMMAND_REJECTED', 'MCSManager 未确认命令发送成功')
+    return { success: true, message: { start: '启动请求已发送', stop: '停止请求已发送', restart: '重启请求已发送', save: '命令已发送' }[action] }
   }
   async daemons() {
     const data = await this.request('/api/service/remote_services_list')
