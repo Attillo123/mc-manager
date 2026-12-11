@@ -25,6 +25,6 @@ test('shared HTTP original baseline, single commands, roles and unchanged databa
  await mode({reported_status:0});assert.equal((await compare(base+'/whitelist')).data.members_source,'whitelist.json')
  await mode({})
  assert.deepEqual((await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows,before)
- const rows=(await readFile(process.env.PANEL_TEST_AUDIT,'utf8')).trim().split('\n').filter(Boolean).map(JSON.parse)
+ const rows=(await readFile(process.env.PANEL_TEST_AUDIT,'utf8')).trim().split('\n').filter(Boolean).map(row=>JSON.parse(row))
  assert.ok(rows.filter(row=>row.command).every(row=>row.daemon==='shared-daemon'))
 })

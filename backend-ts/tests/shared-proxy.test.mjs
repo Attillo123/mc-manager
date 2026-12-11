@@ -7,5 +7,5 @@ test('shared group exact methods and nonmigrated operations keep one executor',a
  for(const [method,path,implementation] of [['GET','players','fastify-pilot'],['POST','tools/locate','fastify-pilot'],['GET','gamerules','fastify-pilot'],['GET','gamerules/minecraft:advance_time','fastify-pilot'],['PUT','gamerules/minecraft:advance_time','fastify-pilot'],['GET','whitelist','fastify-pilot'],['POST','whitelist/on','fastify-pilot'],['POST','whitelist/players','fastify-pilot'],['DELETE','whitelist/players/Steve','fastify-pilot'],['POST','start','fastapi-fixture'],['GET','backups','fastapi-fixture'],['POST','tools/%6cocate','fastapi-fixture'],['POST','whitelist/unknown','fastapi-fixture']]){
   const response=await fetch(base+'/api/v1/servers/1/'+path,{method,headers});assert.equal(response.headers.get('x-api-implementation'),implementation,method+' '+path)
  }
- await writeFile(process.env.PILOT_TEST_CONTROL,'{}')
+ await writeFile(process.env.PILOT_TEST_CONTROL,JSON.stringify({reported_version:'26.3',shared_queries:true}))
 })
