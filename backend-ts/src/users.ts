@@ -28,6 +28,9 @@ export async function currentUser(request: FastifyRequest, store: UserStore, sec
   return publicUser(user)
 }
 function publicUser(user: User): User { return { id: user.id, username: user.username, role: user.role, is_active: user.is_active } }
+export async function initializeAdmin(store: UserStore, username?: string, password?: string): Promise<void> {
+  if (username && password && !await store.find(username)) await store.create(username, await hashPassword(password), 'admin')
+}
 type Issue = { type: string; loc: (string | number)[]; msg: string }
 function payload(request: FastifyRequest, kind: 'login' | 'create' | 'update' | 'reset'): Record<string, unknown> {
   const body = request.body

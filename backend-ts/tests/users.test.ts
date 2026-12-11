@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createApp } from '../src/app.js'
 import { config } from '../src/config.js'
-import { hashPassword } from '../src/session.js'
-import type { StoredUser, UserStore } from '../src/users.js'
+import { hashPassword, verifyPassword } from '../src/session.js'
+import { initializeAdmin, type StoredUser, type UserStore } from '../src/users.js'
 
 test('auth/users module shares cookies, enforces live role/state and never forwards identity', async () => {
   const rows: StoredUser[] = [{ id: 1, username: 'admin', password_hash: await hashPassword('fixture-password'), role: 'admin', is_active: true }]
@@ -57,4 +57,33 @@ test('auth/users module shares cookies, enforces live role/state and never forwa
     assert.equal(logout.body, '')
     assert.match(String(logout.headers['set-cookie']), /Max-Age=0/)
   } finally { await app.close() }
+})
+
+test('initial administrator creates only absent names and never promotes or resets existing users', async () => {
+  const existing: StoredUser = { id: 9, username: 'existing-viewer', password_hash: 'unchanged', role: 'viewer', is_active: false }
+  const writes: StoredUser[] = []
+  const store: UserStore = {
+    async find(username) { return username === existing.username ? existing : writes.find(row => row.username === username) },
+    async create(username, password_hash, role) { const user = { id: 10, username, password_hash, role, is_active: true }; writes.push(user); return user },
+    async users() { throw new Error('unused') }, async update() { assert.fail('bootstrap must not update') },
+  }
+  await initializeAdmin(store, 'missing-password')
+  await initializeAdmin(store, undefined, 'fixture-password')
+  await initializeAdmin(store, existing.username, 'fixture-password')
+  assert.deepEqual(existing, { id: 9, username: 'existing-viewer', password_hash: 'unchanged', role: 'viewer', is_active: false })
+  assert.equal(writes.length, 0)
+  await initializeAdmin(store, 'new-admin', 'fixture-password')
+  await initializeAdmin(store, 'new-admin', 'different-password')
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].role, 'admin')
+  assert.equal(await verifyPassword('fixture-password', writes[0].password_hash), true)
+})
+
+test('session configuration preserves production Secure and token lifetime bounds', () => {
+  const env = { PILOT_DATABASE_URL: 'postgresql://fixture:fixture@localhost/isolated', AUTH_USERS_OWNER: 'typescript', APP_ENV: 'production', APP_SECRET_KEY: 'fixture-signing-secret-at-least-32-characters' }
+  assert.equal(config(env).auth?.secure, true)
+  assert.equal(config(env).auth?.minutes, 480)
+  assert.equal(config({ ...env, ACCESS_TOKEN_EXPIRE_MINUTES: '1' }).auth?.minutes, 1)
+  assert.equal(config({ ...env, ACCESS_TOKEN_EXPIRE_MINUTES: '1440' }).auth?.minutes, 1440)
+  for (const change of [{ APP_SECRET_KEY: 'short' }, { APP_SECRET_KEY: 'change-me-fixture-signing-secret-32' }, { SESSION_COOKIE_SECURE: 'false' }, { ACCESS_TOKEN_EXPIRE_MINUTES: '0' }, { ACCESS_TOKEN_EXPIRE_MINUTES: '1441' }]) assert.throws(() => config({ ...env, ...change }))
 })

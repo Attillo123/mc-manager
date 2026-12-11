@@ -120,6 +120,12 @@ jobs:
           PILOT_TEST_LOG_DIR: /tmp/auth-users-contract
         run: npm --prefix backend-ts run test:contract -- --auth-users --nginx
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auth-users-alembic-schema
+          path: /tmp/auth-users-contract/alembic-schema.sql
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: fastify-pilot-contract-logs
