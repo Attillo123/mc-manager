@@ -137,7 +137,7 @@ try {
     const competing = spawnSync(python, ['-c', 'import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'], { cwd: join(root, 'backend'), env: { ...environment, AUTH_USERS_OWNER: 'python' }, encoding: 'utf8', timeout: 5000 })
     if (competing.status !== 1 || !competing.stderr.includes('Auth/users writer already running')) throw new Error('Python writer did not reject TS ownership lock')
     if (nodes) {
-      const nodeWriter = spawnSync(python, ['-c', 'import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'], { cwd: join(root, 'backend'), env: { ...environment, AUTH_USERS_OWNER: 'typescript', NODES_OWNER: 'python' }, encoding: 'utf8', timeout: 5000 })
+      const nodeWriter = spawnSync(python, ['-c', 'import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'], { cwd: join(root, 'backend'), env: { ...environment, AUTH_USERS_OWNER: 'typescript', NODES_OWNER: 'python', LIFECYCLE_OWNER: 'python' }, encoding: 'utf8', timeout: 5000 })
       if (nodeWriter.status !== 1 || !nodeWriter.stderr.includes('Node writer already running')) throw new Error('Python node writer did not reject TS ownership lock')
     }
     if (lifecycle) {
@@ -170,9 +170,9 @@ try {
     run(python, ['backend-ts/scripts/fixture_api.py', '--browser-seed'], { env: environment })
     run('docker', ['build', '-f', 'frontend/Dockerfile', '-t', `mc-pilot-ui:${suffix}`, '.'])
     const container = `mc-pilot-nginx-${suffix}`; containers.push(container)
-    const startNginx = enabled => {
+    const startNginx = (enabled, lifecycleEnabled = lifecycle) => {
       run('docker', ['run', '-d', '--name', container, '--network', 'host', '--add-host', 'backend:127.0.0.1', '--add-host', 'backend-ts:127.0.0.1',
-        ...(enabled ? ['-v', `${join(root, 'frontend', lifecycle ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
+        ...(enabled ? ['-v', `${join(root, 'frontend', lifecycleEnabled ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
       run('docker', ['exec', container, 'nginx', '-t'])
     }
     const browser = () => {
@@ -196,6 +196,26 @@ try {
         if (rewriteCredential.status !== 200) throw new Error('TS credential write before rollback failed')
       }
       run('docker', ['rm', '-f', `mc-pilot-api-${suffix}`])
+      if (lifecycle) {
+        // Roll back just this slice first: TS retains auth/users/nodes and the
+        // sole cache writer, while Python regains all four commands together.
+        run('docker', ['run', '-d', '--name', `mc-pilot-api-${suffix}`, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, '-e', 'AUTH_USERS_OWNER=typescript', '-e', `APP_SECRET_KEY=${environment.APP_SECRET_KEY}`, '-e', 'NODES_OWNER=typescript', '-e', `NODES_DATABASE_URL=${nodesUrl.href}`, '-e', 'LIFECYCLE_OWNER=python', `mc-pilot-api:${suffix}`])
+        await wait('http://127.0.0.1:3000/health')
+        pythonService.kill('SIGTERM')
+        await new Promise(resolve => pythonService.once('exit', resolve))
+        pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', LIFECYCLE_CONTRACT_BASELINE: '0' }, 'fastapi-lifecycle-rollback')
+        await wait('http://127.0.0.1:8000/api/v1/health')
+        startNginx(true, false); await wait('http://127.0.0.1:8080/api/v1/health')
+        const auditBefore = (await readFile(environment.PANEL_TEST_AUDIT, 'utf8')).trim().split('\n').filter(Boolean).length
+        const restored = await fetch('http://127.0.0.1:8080/api/v1/servers/1/save', { method: 'POST', headers: { Cookie: rollbackCookie } })
+        if (restored.status !== 200 || restored.headers.get('x-api-implementation') !== 'fastapi-fixture' || (await restored.json()).server.id !== 1) throw new Error('Lifecycle-only rollback did not restore Python command with TS refresh')
+        const audit = (await readFile(environment.PANEL_TEST_AUDIT, 'utf8')).trim().split('\n').filter(Boolean).slice(auditBefore).map(row => JSON.parse(row))
+        if (audit.filter(row => row.path.endsWith('/api/protected_instance/command') && row.command === 'save-all').length !== 1 || audit.filter(row => row.path.endsWith('/api/instance')).length !== 1) throw new Error('Lifecycle-only rollback duplicated command or refresh')
+        browser()
+        run('docker', ['rm', '-f', container])
+        run('docker', ['rm', '-f', `mc-pilot-api-${suffix}`])
+        console.log('Lifecycle-only rollback: Python commands, TS cache refresh, original Cookie and Vue controls passed')
+      }
       const resetAdmin = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-admin'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
       if (resetAdmin.status !== 0) throw new Error('TypeScript administrator reset failed after stopping writer')
       const rejectViewer = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-viewer'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
