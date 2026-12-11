@@ -1,0 +1,8 @@
+.preview-links { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.session-loading { padding: 36px; }
+.navigation-link { gap: 10px; }
+.navigation-symbol { width: 19px; text-align: center; color: #788c79; }
+.error-state { margin-top: 18px; }
+.error-state button { margin-top: 10px; }
+.logout-error { padding: 12px 6px; }
+.detail-section pre { white-space: pre-wrap; overflow-wrap: anywhere; color: #b5c3b1; }

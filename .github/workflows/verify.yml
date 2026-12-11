@@ -41,3 +41,49 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+  react-preview:
+    # Playwright 1.58 is supported on Ubuntu 24.04; ubuntu-latest may move ahead.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend-react/package-lock.json
+      - run: pip install -e './backend[dev]'
+      - run: npm --prefix frontend ci && npm --prefix frontend-react ci
+      - run: npm --prefix frontend-react run api:check
+      - run: npm --prefix frontend-react test && npm --prefix frontend-react run build
+      - run: cd frontend-react && npx playwright install --with-deps chromium
+      - run: npm --prefix frontend-react run test:e2e
+      - name: Build and exercise Nginx preview
+        env:
+          POSTGRES_PASSWORD: ci-preview-only
+          APP_SECRET_KEY: ci-preview-fixture-secret-key-at-least-32
+          APP_ENCRYPTION_KEY: ci-preview-only
+          PUBLIC_ORIGIN: http://127.0.0.1:4174
+        run: |
+          docker compose -p react-ci -f compose.yaml -f compose.react-preview.yaml config --quiet
+          docker build -f frontend/Dockerfile -t mc-react-preview .
+          E2E_API_PORT=8000 python frontend-react/scripts/e2e_backend.py > /tmp/react-api.log 2>&1 &
+          echo $! > /tmp/react-api.pid
+          docker run -d --name react-nginx --network host --add-host backend:127.0.0.1 mc-react-preview
+          docker exec react-nginx nginx -t
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/v1/health && break; sleep 1; done
+          E2E_BASE_URL=http://127.0.0.1:8080 npm --prefix frontend-react run test:e2e
+      - name: Cleanup preview
+        if: always()
+        run: |
+          docker logs react-nginx || true
+          docker rm -f react-nginx || true
+          if [ -f /tmp/react-api.pid ]; then kill $(cat /tmp/react-api.pid) || true; fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: react-preview-failure
+          path: frontend-react/test-results

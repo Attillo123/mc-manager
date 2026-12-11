@@ -2,7 +2,7 @@
 
 本文是 mc-manager 后续技术迁移的执行入口，记录已确认的长期方向：管理前端采用 **React + TypeScript + Vite**，业务 API 分阶段迁往 **TypeScript + Fastify**，复用 PostgreSQL，ORM 拟采用 Drizzle。Minecraft 运行层的 Go / Node.js 选择独立调查。先交付本文，再按阶段实施；实现可以从本文分支接续，**不用等待文档 PR 合并或增加一轮选型审批**。
 
-本文中的新目录、路由、脚本、代理规则及验收用例，除明确标为“现有”者外，均为待实现设计。本文提交只改文档，不代表 React、Fastify、Drizzle 或原生运行层已交付，也不执行数据库迁移、切流或部署。
+本文最初提交只交付设计；后续实现按下表和各阶段验收记录更新。阶段一 1A 已新增 React 预览，详见 [React 1A 验收记录](./React-1A验收.md)；Fastify、Drizzle 和原生运行层仍为待实现设计。没有执行数据库迁移、生产切流或部署。
 
 ## 1. 基线、证据与当前进度
 
@@ -10,7 +10,7 @@
 
 - [PR #1](https://github.com/Attillo123/mc-manager/pull/1) 是 `feature/go-runtime-foundation → main` 的 Go 实验，核对时仍打开；[PR #2](https://github.com/Attillo123/mc-manager/pull/2) 已合入该实验分支，其合并提交为 `e3a7eab01aa3a13ec46d38579663fb50a3dacc68`，不是合入 main。本计划不合并、摘取或改写它们；其中的成果只能在阶段四另行评估，不能当作当前 main 的能力。
 - 仓库及适用父目录未发现 `AGENTS.md`，按实际存在的 [README](../README.md)、[开发文档](../开发文档.md)、[原开发阶段文档](../开发阶段文档.md)、阶段 4–6 使用说明和 CI 执行约定核对。原文档的产品行为继续作为回归依据；技术演进顺序以本文为准。
-- 已阅读个人开发文档 `01 · 个人项目 Git 与 PR 极简协作流程（5 分钟上手）.md`、`04 · 常用与推荐技术栈（演进活页 · 持续补充）.md`，位于本机 `C:/Users/18706/.orca/bots/bot/开发文档`。采用短分支、小 PR、自查和 CI、Compose 交付；04 是选型参考，本文已确认使用轻量 Fastify，无需引入 NestJS、Next.js、Redis 或 BullMQ 才能开始。
+- 已阅读个人开发文档 `01 · 个人项目 Git 与 PR 极简协作流程（5 分钟上手）.md`、`04 · 常用与推荐技术栈（演进活页 · 持续补充）.md`。采用短分支、小 PR、自查和 CI、Compose 交付；04 是选型参考，本文已确认使用轻量 Fastify，无需引入 NestJS、Next.js、Redis 或 BullMQ 才能开始。
 
 | 核对项 | main 中的事实与证据 | 对迁移的约束 |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
 | 本迁移阶段 | 本文交付时状态 | 下一项可执行工作 |
 | --- | --- | --- |
 | 文档准备 | 完成设计与代码证据核对，检查结果见文档 PR | 从文档提交创建实现短分支 |
-| 阶段一 React 前端 | 未开始，main 仍为 Vue | 新增 `frontend-react/`，交付登录 → 实例列表 → 详情/状态切片 |
+| 阶段一 React 前端 | 1A 代码已实现：`frontend-react/` 登录、列表、详情/状态；默认入口仍为 Vue，验证边界见 [验收记录](./React-1A验收.md) | 1A 审查与 CI 后可接续只读 Fastify 试点；1B 管理页面尚未迁移 |
 | 阶段二 Fastify 试点 | 未开始，main 业务 API 仍为 FastAPI | 在阶段一切片可验证后试迁 `GET /api/v1/servers` |
 | 阶段三业务 API | 未开始，Drizzle 尚未引入 | 先核对 PostgreSQL schema 与每项写入归属，再按模块接管 |
 | 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |
@@ -66,7 +66,7 @@
 
 ### 3.3 本地预览与现有 Nginx 同源预览
 
-当前可运行的原系统命令在 README；新 React 命令与代理均待阶段一实现，不能直接套用到 main：
+原系统与已实现的 1A 预览命令见 [README](../README.md#react-阶段-1a-预览)；以下保留设计约束，实际验证结果见 [验收记录](./React-1A验收.md)：
 
 1. 按 README 启动 FastAPI 于 `127.0.0.1:8000`，使用隔离开发库 / 测试节点。现有 Vue `npm run dev` 使用 5173；React Vite 拟使用 5174、`base: '/react/'`，路由 basename 同步为 `/react`，`/api` dev proxy 指向 8000，不重写路径。先固定使用 `127.0.0.1`，避免与 localhost 混用导致 Cookie 问题。
 2. React 工程具备 `npm ci`、`npm run dev -- --host 127.0.0.1`、`npm test`、`npm run build`、`npm run preview -- --host 127.0.0.1`。dev 入口为 `http://127.0.0.1:5174/react/servers`；`vite preview` 默认端口与 dev 不同，也不天然带 API 代理，应在实现 PR 明确配置 preview proxy 或通过下述 Nginx 预览。
@@ -216,6 +216,6 @@
 
 ## 7. 文档交付与下一步
 
-本次只提交本文和 README 的单一入口，验证相对链接、证据路径、基线差异与 `git diff --check`，并检查文档 PR 的现有 CI。检查结果、PR、分支和提交写在交付报告，避免把尚未运行的检查写成通过。不会合并、部署或更动 Go 实验 PR。
+最初的文档准备提交只包含本文和 README 的单一入口，已由 PR #3 合入 main（`919cd53`）。1A 实现分支以前述文档为依据接续，独立 PR 直接面向更新后的 main；检查结果、预览方式与未验证项写在 [验收记录](./React-1A验收.md)。不合并、部署或更动 Go 实验 PR。
 
 协调员可直接从本文提交开始阶段一 1A：新增 `frontend-react/`，实现相对 `/api/v1` 客户端与 OpenAPI 类型生成，先连通登录、`/auth/me`、退出及实例列表，再完成详情/状态、同源 Nginx 预览和 Vue 返回入口。首个实现 PR 的范围保持在该切片，不改数据库、业务 API 或运行层；依据 3.4 验收并在进度表记录真实结果后接续阶段二。

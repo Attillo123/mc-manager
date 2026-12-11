@@ -48,6 +48,61 @@ python -m app.cli reset-admin-password --username admin
 
 命令会隐藏输入新密码，并要求输入两次确认。
 
+## React 阶段 1A 预览
+
+默认根入口继续为 Vue。React 位于 `/react/`，已提供登录、会话恢复、退出、实例列表、详情与手动状态刷新；管理操作和其他页面通过普通链接返回 Vue，共用 `mc_manager_session` Cookie 和 FastAPI `/api/v1`。详情 GET 会沿用后端的远端查询与缓存更新，页面不轮询，也不自动重试。完整验收证据与限制见 [React 1A 验收记录](./docs/React-1A验收.md)。
+
+使用 Node 22、npm 锁文件和已启动的开发 FastAPI（`127.0.0.1:8000`）。先在独立终端启动 Vue，供预览中的未迁页面使用：
+
+```powershell
+$env:VITE_API_BASE_URL='/api/v1'
+npm --prefix frontend ci
+npm --prefix frontend run dev -- --host 127.0.0.1
+```
+
+另开终端运行 React：
+
+```powershell
+npm --prefix frontend-react ci
+npm --prefix frontend-react run dev
+# http://127.0.0.1:5174/react/servers
+```
+
+从 React 返回 Vue 时，页面仍使用 `5174` 同源入口，例如 `http://127.0.0.1:5174/servers`；Vite 将 Vue 页面/资源代理到 `5173`，将 `/api` 原样代理到 `8000`。在这个预览模式下请统一从 `5174` 进入两套页面。也可以先执行 `npm --prefix frontend-react run build`，再执行 `npm --prefix frontend-react run preview`，使用 `http://127.0.0.1:4174/react/servers`；preview 同样具有 API/Vue 代理。后端地址不同时可设置 `API_PROXY_TARGET`。请统一使用 `127.0.0.1`，开发 HTTP 使用 development 配置。
+
+Linux / Docker 可用时，从仓库根目录启动独立 Compose 项目，数据库卷与已有项目隔离：
+
+```powershell
+$env:POSTGRES_PASSWORD='react-preview-only'
+$env:APP_SECRET_KEY='react-preview-fixture-secret-key-at-least-32'
+$env:APP_ENCRYPTION_KEY=(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+$env:PUBLIC_ORIGIN='http://127.0.0.1:18080'
+docker compose -p mc-react-1a -f compose.yaml -f compose.react-preview.yaml config --quiet
+docker compose -p mc-react-1a -f compose.yaml -f compose.react-preview.yaml up --build -d
+```
+
+访问 `http://127.0.0.1:18080/react/servers`，Vue 为同源 `/servers`。独立空库的预览管理员为 `preview-admin` / `preview-only-password`，固定测试凭据仅用于此回环开发预览。初始列表为空；请只连接测试节点。覆盖配置使用 Compose `!override`，需要 Docker Compose 2.24.4 或更新版本。结束时运行同参数的 `down`；默认保留此项目的数据库卷。生产仍按原配置使用 HTTPS 和 Secure Cookie，此覆盖文件不用于生产。
+
+OpenAPI 类型从当前 FastAPI 导出，固定生成器版本，不需要启动后端或连接数据库；先安装后端 Python 依赖，再在 React 目录执行：
+
+```powershell
+npm --prefix frontend-react run api:generate
+npm --prefix frontend-react run api:check
+npm --prefix frontend-react test
+npm --prefix frontend-react run build
+```
+
+真实 FastAPI 浏览器回归使用临时 SQLite、独立 admin/viewer 与远端 Panel 替身，不访问开发库或真实节点。安装 `pip install -e './backend[dev]'`、两套前端的 `npm ci` 后运行：
+
+```powershell
+cd frontend-react
+npx playwright install chromium
+npm run build
+npm run test:e2e
+```
+
+它自动启动 `18001`（FastAPI）、`5173`（Vue）、`4174`（React preview），端口需空闲；失败截图和 trace 在 `frontend-react/test-results/`。Linux CI 还构建实际 Nginx 镜像，重复同组浏览器用例并核对历史路由、资源 404、缓存与安全头。Windows 本机没有可用 Docker 引擎时无需为此改变生产配置。
+
 ## MCSManager 节点连接说明
 
 面板当前连接的是 MCSManager **Panel API**。节点设置里的地址应填写 Panel 的地址，例如：
