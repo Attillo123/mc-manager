@@ -103,6 +103,24 @@ npm run test:e2e
 
 它自动启动 `18001`（FastAPI）、`5173`（Vue）、`4174`（React preview），端口需空闲；失败截图和 trace 在 `frontend-react/test-results/`。Linux CI 还构建实际 Nginx 镜像，重复同组浏览器用例并核对历史路由、资源 404、缓存与安全头。Windows 本机没有可用 Docker 引擎时无需为此改变生产配置。
 
+## Fastify 阶段二只读列表试点
+
+默认 Nginx 仍将所有 `/api/` 请求发给 FastAPI。只有显式挂载 `frontend/fastify-pilot/` 配置并提供隔离的 `backend-ts` 服务时，精确 `GET /api/v1/servers`（含 query）才改由 Fastify 处理；尾斜杠、HEAD、非 GET、编码路径、详情/status、auth、用户、备份和其他路由继续到 FastAPI。移除该配置挂载并重建/重载 Nginx 即回退。Fastify 实时转发原 Cookie 到固定的内部 FastAPI `/api/v1/auth/me`，认证失败关闭；数据库账户只允许读取 `server_instances` 的列表字段。不要将试点开到生产或复用数据库 owner 凭据。
+
+合同验证需要 Docker Engine、Python 3.12、Node 22 和 Playwright Chromium。它创建随机名称的临时 PostgreSQL 数据库和 SELECT-only 角色，执行现有 Alembic schema，在测试数据库中插入夹具并清理；`--nginx` 还构建真实前后端镜像，检查代理精确选路、React/Vue 页面及关闭试点后的 FastAPI 回退：
+
+```sh
+pip install -e './backend[dev]'
+npm --prefix backend-ts ci
+npm --prefix backend-ts run build
+npm --prefix backend-ts test
+npm --prefix frontend ci && npm --prefix frontend-react ci
+cd frontend-react && npx playwright install --with-deps chromium && cd ..
+npm --prefix backend-ts run test:contract -- --nginx
+```
+
+不带 `--nginx` 可只跑真实 PostgreSQL、FastAPI、Fastify 的 HTTP 合同。Windows 本机没有可用 Docker Linux 引擎时，这两个真实服务编排合同尚未在本机执行；Linux Verify 的 `fastify-readonly-pilot` job 运行完整命令。本机可分别运行 `npm --prefix backend-ts run build`、`npm --prefix backend-ts test`、现有前端测试/构建，作为不依赖容器的证据。试点仅验证列表，不迁移 schema、业务数据或其他 API。
+
 ## MCSManager 节点连接说明
 
 面板当前连接的是 MCSManager **Panel API**。节点设置里的地址应填写 Panel 的地址，例如：

@@ -1,4 +1,4 @@
-import Fastify from 'fastify'
+import Fastify, { LogController } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import type { Config } from './config.js'
 import type { Server } from './database.js'
@@ -16,7 +16,7 @@ function isRecord(value: unknown): value is Record<string, unknown> { return val
 
 export function createApp(settings: Config, store: { list(): Promise<Server[]> }, fetchAuth: typeof fetch = fetch) {
   const app = Fastify({
-    exposeHeadRoutes: false, disableRequestLogging: true,
+    exposeHeadRoutes: false, logController: new LogController({ disableRequestLogging: true }),
     genReqId: () => randomUUID().replaceAll('-', ''), requestIdHeader: false,
     logger: { level: 'error', redact: ['req.headers.cookie', 'req.headers.authorization'] },
   })
