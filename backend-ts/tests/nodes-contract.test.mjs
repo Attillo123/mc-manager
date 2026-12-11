@@ -48,6 +48,8 @@ test('real PostgreSQL/FastAPI/Fastify/Panel node and discovery contracts', { tim
   assert.equal(created.body.base_url, 'http://127.0.0.1:18005/nested/panel')
   assert.ok(!JSON.stringify(created.body).includes('fixture-key'))
   const id = old.body.id; const second = created.body.id
+  const legacy = (await owner.query("INSERT INTO server_instances(node_id,remote_instance_id,name,instance_type,last_status) VALUES($1,'same','Legacy empty daemon','legacy-kind','0') RETURNING *", [id])).rows[0]
+  assert.equal(legacy.remote_daemon_id, '')
   await compare('/nodes', 'GET', undefined, admin)
   await compare(`/nodes/${id}`, 'PATCH', { name: 'Updated', api_key: null, is_enabled: 'true' }, admin)
   await compare('/nodes/not-int', 'PATCH', { name: '' }, admin)
@@ -67,6 +69,7 @@ test('real PostgreSQL/FastAPI/Fastify/Panel node and discovery contracts', { tim
   const originalIds = tsSync.body.map(row => row.id)
   assert.equal(new Set(originalIds).size, 3); assert.equal(originalIds.length, 4)
   assert.equal(tsSync.body[0].id, tsSync.body[1].id)
+  assert.deepEqual((await owner.query('SELECT * FROM server_instances WHERE id=$1', [legacy.id])).rows[0], legacy, 'old empty-daemon identity and cache remain unchanged')
   const sequence = (await owner.query('SELECT last_value FROM server_instances_id_seq')).rows
   const concurrent = await Promise.all([request(ts, `/nodes/${id}/sync`, 'POST', undefined, admin), request(ts, `/nodes/${id}/sync`, 'POST', undefined, admin)])
   for (const response of concurrent) assert.deepEqual(response.body.map(row => row.id), originalIds)
@@ -77,6 +80,11 @@ test('real PostgreSQL/FastAPI/Fastify/Panel node and discovery contracts', { tim
   await writeFile(process.env.PILOT_TEST_CONTROL, JSON.stringify({ invalid_sync: true }))
   assert.equal((await compare(`/nodes/${id}/sync`, 'POST', undefined, admin)).status, 500)
   assert.deepEqual((await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows, beforeInvalidSync, 'failed sync rolls back every inserted/updated row')
+  await writeFile(process.env.PILOT_TEST_CONTROL, '{}')
+  await writeFile(process.env.PILOT_TEST_CONTROL, JSON.stringify({ empty_sync: true }))
+  const beforeEmpty = (await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows
+  assert.deepEqual((await compare(`/nodes/${id}/sync`, 'POST', undefined, admin)).body, [])
+  assert.deepEqual((await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows, beforeEmpty, 'empty discovery must not delete prior instances or rewrite caches')
   await writeFile(process.env.PILOT_TEST_CONTROL, '{}')
   const server = originalIds[0]
   await compare(`/servers/${server}`, 'GET', undefined, viewer)
