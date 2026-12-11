@@ -28,7 +28,7 @@
 | 文档准备 | 完成设计与代码证据核对，检查结果见文档 PR | 从文档提交创建实现短分支 |
 | 阶段一 React 前端 | 1A 代码已实现：`frontend-react/` 登录、列表、详情/状态；默认入口仍为 Vue，验证边界见 [验收记录](./React-1A验收.md) | 1A 审查与 CI 后可接续只读 Fastify 试点；1B 管理页面尚未迁移 |
 | 阶段二 Fastify 试点 | PR #5、#6 已合入；`main` 的 `113751eabbfc2fcc08a9eb441fc0498b032f5837` 在 Linux Verify [48819514573](https://github.com/Attillo123/mc-manager/actions/runs/48819514573) 全部通过，含隔离 PostgreSQL、真实 FastAPI/Fastify、Nginx 精确选路、React/Vue 与回退合同；本机 Docker Linux 引擎不可用 | 阶段三 3A 在独立分支实施；生产切流与真实 Minecraft 部署未执行 |
-| 阶段三业务 API | 3A [PR #7](https://github.com/Attillo123/mc-manager/pull/7)、3B [PR #8](https://github.com/Attillo123/mc-manager/pull/8) 已验收；3C 生命周期子片 [PR #9](https://github.com/Attillo123/mc-manager/pull/9) 已实现，首轮 Linux Verify [48841016803](https://github.com/Attillo123/mc-manager/actions/runs/48841016803) 通过，扩充的 Vue/单模块回退与备份恢复用例继续复验；仍复用参数化 SQL 与 Alembic DDL | 默认部署仍为 FastAPI，不合并或部署；#9 基于开放的 #8/398817e，详见 5.7 与 [生命周期交接](./阶段3C-生命周期交接.md)；3C 玩家/工具/图鉴、3D–3E 未迁移 |
+| 阶段三业务 API | 3A [PR #7](https://github.com/Attillo123/mc-manager/pull/7)、3B [PR #8](https://github.com/Attillo123/mc-manager/pull/8) 已验收；3C 生命周期子片 [PR #9](https://github.com/Attillo123/mc-manager/pull/9) 代码 fa8b1d7 的 Linux Verify [48842139758](https://github.com/Attillo123/mc-manager/actions/runs/48842139758) 全部通过，含 Vue 与两种回退、备份恢复；仍复用参数化 SQL 与 Alembic DDL | 默认部署仍为 FastAPI，不合并或部署；#9 基于开放的 #8/398817e，详见 5.7 与 [生命周期交接](./阶段3C-生命周期交接.md)；3C 玩家/工具/图鉴、3D–3E 未迁移 |
 | 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |
 
 每个实现 PR 更新此表及对应验收记录，写清“代码已实现 / 自动化已通过 / 真实环境已验证 / 未验证项”。小切片先交付，后续阶段按依赖接续；这是执行和回归清单，无需为每个条目另设人工审批。
@@ -232,9 +232,9 @@ Linux CI 运行 Python 419 tests、TS 21 tests、Vue 45 tests、React 6 tests、
 - 复用 3A 实时 Cookie/角色校验、3B Fernet、Panel 前缀和 daemon/instance 联合身份、节点共享锁与缓存写连接。固定官方 open/stop/restart/command API，save 固定 `save-all` 并保持旧回执检查；管理员、停用、输入/Origin、远端错误及成功后一次刷新合同保持，失败或超时不自动重发、不转另一执行方。
 - `LIFECYCLE_OWNER=typescript` 要求同一 3A/3B 配置，同批关闭 Python 四路由并精确分流至 TS；模块锁 `(736301,5)` 拒绝两个执行方启动。非生命周期路径、玩家/工具/图鉴、世界规则/白名单和备份仍归 Python；无通用命令 API、生产授权或 schema 改动。
 - start/restart 继续按 `backup_jobs.active_server_id` 拒绝 queued/running/unknown；stop/save 保持可用。Python 备份创建、Python/TS 动作共同使用 PostgreSQL 实例事务锁 `(736303,server_id)`，在节点锁之后获得，关闭“检查备份后立即接管”的竞争窗口；创建时恢复检查延迟提交至任务写入，拒绝时仍提交已有恢复结果，保持旧 unknown/释放互斥语义。
-- 首轮代码 `06a5df0c72988ac38cb227387c7f86e328035421` 在 Linux Verify [48841016803](https://github.com/Attillo123/mc-manager/actions/runs/48841016803) 四项 job 全通过，真实 PostgreSQL 18、FastAPI/Fastify、Panel HTTP 替身与 Nginx 已跑实。差分涵盖四动作、单发/一次刷新、跨实例、远端异常/超时与缓存、角色停用、无任务新增、受限 DB 权限、活动备份与两个竞争方向；阶段二/3A/3B 合同及默认入口仍通过。
+- 代码验收提交 `fa8b1d7e2f6541bf1e99227e686b0193910e8018` 在 Linux Verify [48842139758](https://github.com/Attillo123/mc-manager/actions/runs/48842139758) 四项 job 全通过，真实 PostgreSQL 18、FastAPI/Fastify、Panel HTTP 替身与 Nginx 已跑实。差分涵盖四动作、单发/一次刷新、跨实例、远端异常/超时与缓存、角色停用、无任务新增、受限 DB 权限、活动备份与两个竞争方向；阶段二/3A/3B 合同及默认入口仍通过。
 
-后续 Vue 四按钮（含取消确认）、只回退生命周期保留 3A/3B、全回退及备份恢复回归已加入，最终提交与 Linux 复验结果待补记；不将首轮证据扩大为新增用例已通过。Windows 本机默认 Python 全量此前为 418 passed / 1 PostgreSQL skipped，新增恢复聚焦回归 95 passed；TS 构建/23 tests、API 类型及五份 Compose 配置检查通过，容器验收依靠 Linux CI。
+上述 Linux 验收还覆盖 Vue 原四按钮（含取消确认），启用、只回退生命周期保留 3A/3B、完整回退后三种模式各 7 个 React/Vue 浏览器用例通过。单模块回退实测原 Cookie、Python 单次命令和 TS 单次缓存刷新；完整回退实际停止 TS，再用原 Cookie/密文/数据返回默认 FastAPI，管理员维护、3A/3B 兼容仍通过。Python 421 tests（含 PostgreSQL）、TS 23 tests、Vue 45 tests、React 6 tests、类型与构建均通过。Windows 本机 Python 420 passed / 1 PostgreSQL skipped，恢复聚焦回归 95 passed；TS 构建/23 tests、API 类型及五份 Compose 配置检查通过，容器验收依靠 Linux CI。
 
 预览、写入归属和回退步骤见 [生命周期交接手册](./阶段3C-生命周期交接.md)：保留同一 Cookie、Fernet 密文、缓存与 backup_jobs，无 DDL downgrade；先排空并停止旧执行方，再恢复目标所有权和代理，核对可能已发送的远端结果，不重发。生产部署、真实节点/JVM、生产吞吐与旧库副本未验证；玩家、结构化工具、图鉴及共享日志查询、3D–3E 均未完成，运行层语言未改动。
 
