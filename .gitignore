@@ -22,5 +22,7 @@ frontend-react/node_modules/
 frontend-react/dist/
 frontend-react/test-results/
 frontend-react/playwright-report/
+backend-ts/node_modules/
+backend-ts/dist/
 *.log
 .test-tmp/

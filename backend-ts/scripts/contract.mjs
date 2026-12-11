@@ -1,0 +1,161 @@
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
+import { createWriteStream } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { resolve, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { randomBytes } from 'node:crypto'
+import pg from 'pg'
+
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const temporary = await mkdtemp(join(tmpdir(), 'mc-pilot-contract-'))
+const suffix = randomBytes(6).toString('hex')
+const name = `mc_pilot_test_${suffix}`
+const role = `mc_pilot_reader_${suffix}`
+const password = `fixture_${suffix}`
+const nginx = process.argv.includes('--nginx')
+const children = []
+const containers = []
+const files = []
+let admin, postgresContainer, databaseCreated = false, roleCreated = false
+const python = process.env.PYTHON || 'python'
+const logPath = resolve(process.env.PILOT_TEST_LOG_DIR || join(root, '.test-tmp', `pilot-${suffix}`))
+await (await import('node:fs/promises')).mkdir(logPath, { recursive: true })
+
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', ...options })
+  if (result.error || result.status !== 0) {
+    // Only test commands and fixture credentials are used here. Full output is
+    // kept in the dedicated local test directory, never dumped to CI by default.
+    throw new Error(`${command} ${args[0]} failed: ${result.error?.message || result.stderr?.slice(-1500) || result.stdout?.slice(-1500)}`)
+  }
+  return result.stdout.trim()
+}
+function background(command, args, env, label) {
+  const output = createWriteStream(join(logPath, `${label}.log`))
+  files.push(output)
+  const child = spawn(command, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
+  child.stdout.pipe(output); child.stderr.pipe(output)
+  children.push(child)
+  return child
+}
+async function wait(url) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try { if ((await fetch(url, { signal: AbortSignal.timeout(500) })).ok) return } catch {}
+    await new Promise(resolve => setTimeout(resolve, 200))
+  }
+  throw new Error(`Service did not start: ${url}; logs: ${logPath}`)
+}
+try {
+  let adminUrl = process.env.PILOT_TEST_ADMIN_URL
+  if (!adminUrl) {
+    // This is always a new disposable PostgreSQL 18, not the configured app DB.
+    const container = `mc-pilot-postgres-${suffix}`
+    run('docker', ['run', '-d', '--name', container, '-e', `POSTGRES_PASSWORD=${password}`, '-p', '127.0.0.1::5432', 'postgres:18-alpine'])
+    postgresContainer = container
+    const address = run('docker', ['port', container, '5432/tcp']).split('\n')[0].trim()
+    adminUrl = `postgresql://postgres:${password}@${address}/postgres`
+  }
+  admin = new pg.Client({ connectionString: adminUrl })
+  for (let attempt = 0;; attempt++) {
+    try { await admin.connect(); break } catch (error) {
+      if (attempt === 40) throw error
+      admin = new pg.Client({ connectionString: adminUrl })
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+  }
+  // Random database and role identifiers contain only a fixed prefix + hex.
+  await admin.query(`CREATE DATABASE ${name}`); databaseCreated = true
+  await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`); roleCreated = true
+  const ownerUrl = new URL(adminUrl); ownerUrl.pathname = `/${name}`
+  const readerUrl = new URL(ownerUrl); readerUrl.username = role; readerUrl.password = password
+  const environment = {
+    ...process.env, APP_ENV: 'test', APP_SECRET_KEY: 'react-e2e-fixture-secret-key-at-least-32', APP_ENCRYPTION_KEY: '',
+    INITIAL_ADMIN_USERNAME: '', INITIAL_ADMIN_PASSWORD: '',
+    DATABASE_URL: ownerUrl.href.replace('postgresql:', 'postgresql+asyncpg:').replace(/^postgres:/, 'postgresql+asyncpg:'),
+    BACKEND_CORS_ORIGINS: 'http://127.0.0.1:8080,http://127.0.0.1:5173',
+    PILOT_TEST_AUDIT: join(temporary, 'audit.jsonl'), PILOT_TEST_CONTROL: join(temporary, 'control.json'),
+    PILOT_TEST_OWNER_URL: ownerUrl.href, PILOT_DATABASE_URL: readerUrl.href,
+    FASTAPI_ORIGIN: 'http://127.0.0.1:8000', AUTH_TIMEOUT_MS: '250', HOST: '127.0.0.1', PORT: '3000',
+    PILOT_TEST_PYTHON: python, PILOT_TEST_ROOT: root,
+  }
+  await writeFile(environment.PILOT_TEST_CONTROL, '{}')
+  await writeFile(environment.PILOT_TEST_AUDIT, '')
+  run(python, ['-m', 'alembic', 'upgrade', 'head'], { cwd: join(root, 'backend'), env: environment })
+  const owner = new pg.Client({ connectionString: ownerUrl.href }); await owner.connect()
+  try {
+    await owner.query(`REVOKE ALL ON DATABASE ${name} FROM PUBLIC`)
+    await owner.query(`GRANT CONNECT ON DATABASE ${name} TO ${role}`)
+    await owner.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC`)
+    await owner.query(`GRANT USAGE ON SCHEMA public TO ${role}`)
+    await owner.query(`GRANT SELECT (id,node_id,remote_daemon_id,remote_instance_id,name,instance_type,reported_version,last_status) ON public.server_instances TO ${role}`)
+    await owner.query(`ALTER ROLE ${role} IN DATABASE ${name} SET default_transaction_read_only = on`)
+  } finally { await owner.end() }
+  run(python, ['backend-ts/scripts/fixture_api.py', '--seed'], { env: environment })
+  environment.PILOT_TEST_EXPIRED = run(python, ['backend-ts/scripts/fixture_api.py', '--expired'], { env: environment })
+  background(python, ['backend-ts/scripts/fixture_api.py'], environment, 'fastapi')
+  await wait('http://127.0.0.1:8000/api/v1/health')
+  if (nginx) {
+    run('docker', ['build', '-f', 'backend-ts/Dockerfile', '-t', `mc-pilot-api:${suffix}`, '.'])
+    const container = `mc-pilot-api-${suffix}`; containers.push(container)
+    run('docker', ['run', '-d', '--name', container, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, `mc-pilot-api:${suffix}`])
+  } else {
+    background(process.execPath, ['backend-ts/dist/main.js'], environment, 'fastify')
+  }
+  await wait('http://127.0.0.1:3000/health')
+  const testEnv = { ...environment, PILOT_TEST_LOG_DIR: logPath }
+  const contracts = spawnSync(process.execPath, ['--test', 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
+  if (contracts.status !== 0) throw new Error('Real PostgreSQL/FastAPI/Fastify contract failed')
+  if (nginx) {
+    // Only test setup mutates fixture rows. The service remains SELECT-only.
+    const reset = new pg.Client({ connectionString: ownerUrl.href }); await reset.connect()
+    try { await reset.query('TRUNCATE server_instances, mcsm_nodes RESTART IDENTITY CASCADE') } finally { await reset.end() }
+    run(python, ['backend-ts/scripts/fixture_api.py', '--browser-seed'], { env: environment })
+    run('docker', ['build', '-f', 'frontend/Dockerfile', '-t', `mc-pilot-ui:${suffix}`, '.'])
+    const container = `mc-pilot-nginx-${suffix}`; containers.push(container)
+    const startNginx = enabled => {
+      run('docker', ['run', '-d', '--name', container, '--network', 'host', '--add-host', 'backend:127.0.0.1', '--add-host', 'backend-ts:127.0.0.1',
+        ...(enabled ? ['-v', `${join(root, 'frontend', 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
+      run('docker', ['exec', container, 'nginx', '-t'])
+    }
+    const browser = () => {
+      const result = spawnSync(process.execPath, ['frontend-react/node_modules/@playwright/test/cli.js', 'test', '--config', 'frontend-react/playwright.config.ts'], {
+        cwd: root, env: { ...environment, E2E_BASE_URL: 'http://127.0.0.1:8080' }, stdio: 'inherit',
+      })
+      if (result.status !== 0) throw new Error('Existing React/Vue browser contract failed')
+    }
+    startNginx(true); await wait('http://127.0.0.1:8080/api/v1/health')
+    const proxy = spawnSync(process.execPath, ['--test', 'backend-ts/tests/proxy.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
+    if (proxy.status !== 0) throw new Error('Exact Nginx routing contract failed')
+    browser()
+    run('docker', ['rm', '-f', container])
+    startNginx(false); await wait('http://127.0.0.1:8080/api/v1/health')
+    const response = await fetch('http://127.0.0.1:8080/api/v1/servers')
+    if (response.headers.get('x-api-implementation') !== 'fastapi-fixture' || response.status !== 401) throw new Error('Rollback did not return to FastAPI')
+    browser()
+    console.log('Nginx exact routing + React/Vue with pilot enabled and rolled back: passed')
+  }
+  console.log(`Contract complete; isolated database/role removed on exit; logs: ${logPath}`)
+} catch (error) {
+  console.error(error.message)
+  console.error(`Detailed service logs: ${logPath}`)
+  process.exitCode = 1
+} finally {
+  for (const container of containers.reverse()) {
+    const logs = spawnSync('docker', ['logs', container], { encoding: 'utf8' })
+    await writeFile(join(logPath, `${container}.log`), (logs.stdout || '') + (logs.stderr || ''))
+    spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' })
+  }
+  for (const child of children.reverse()) {
+    child.kill('SIGTERM')
+    await Promise.race([new Promise(resolve => child.once('exit', resolve)), new Promise(resolve => setTimeout(() => { child.kill('SIGKILL'); resolve() }, 3000))])
+  }
+  for (const file of files) file.end()
+  if (admin) {
+    if (databaseCreated) await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`).catch(error => { console.error('Test database cleanup failed'); process.exitCode = 1 })
+    if (roleCreated) await admin.query(`DROP ROLE IF EXISTS ${role}`).catch(error => { console.error('Test role cleanup failed'); process.exitCode = 1 })
+    await admin.end()
+  }
+  if (postgresContainer) spawnSync('docker', ['rm', '-f', postgresContainer], { stdio: 'ignore' })
+  await rm(temporary, { recursive: true, force: true })
+}
