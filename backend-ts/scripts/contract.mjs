@@ -143,7 +143,7 @@ try {
     const competing = spawnSync(python, ['-c', 'import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'], { cwd: join(root, 'backend'), env: { ...environment, AUTH_USERS_OWNER: 'python' }, encoding: 'utf8', timeout: 5000 })
     if (competing.status !== 1 || !competing.stderr.includes('Auth/users writer already running')) throw new Error('Python writer did not reject TS ownership lock')
     if (nodes) {
-      const nodeWriter = spawnSync(python, ['-c', 'import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'], { cwd: join(root, 'backend'), env: { ...environment, AUTH_USERS_OWNER: 'typescript', NODES_OWNER: 'python', LIFECYCLE_OWNER: 'python', COMMANDS_OWNER:'python' }, encoding: 'utf8', timeout: 5000 })
+      const nodeWriter = spawnSync(python, ['-c', 'import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'], { cwd: join(root, 'backend'), env: { ...environment, AUTH_USERS_OWNER: 'typescript', NODES_OWNER: 'python', LIFECYCLE_OWNER: 'python', COMMANDS_OWNER:'python', SHARED_GAME_OWNER:'python' }, encoding: 'utf8', timeout: 5000 })
       if (nodeWriter.status !== 1 || !nodeWriter.stderr.includes('Node writer already running')) throw new Error('Python node writer did not reject TS ownership lock')
     }
     if (lifecycle) {
