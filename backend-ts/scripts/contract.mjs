@@ -179,6 +179,7 @@ try {
       if (catalog) for (const path of ['/api/v1/servers/1/tools/options', '/api/v1/catalog/26.3/icons/missing.png']) if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated catalog route')
       if (lifecycle) for (const action of ['start', 'stop', 'restart', 'save']) if ((await fetch(`http://127.0.0.1:8000/api/v1/servers/1/${action}`, { method: 'POST' })).status !== 404) throw new Error('Python retained migrated lifecycle route')
       if(commands) for(const path of ['tools/give','tools/effect','tools/teleport','tools/fill','players/Steve/kick','players/Steve/ban','players/Steve/pardon','players/Steve/message']) if((await fetch('http://127.0.0.1:8000/api/v1/servers/1/'+path,{method:'POST'})).status!==405) throw new Error('Python retained finite POST execution route')
+      if(sharedGame) for(const path of ['players','gamerules','whitelist']) if((await fetch('http://127.0.0.1:8000/api/v1/servers/1/'+path)).status!==404) throw new Error('Python retained shared game executor')
     }
     // Only test setup mutates fixture rows. The service remains SELECT-only.
     const reset = new pg.Client({ connectionString: ownerUrl.href }); await reset.connect()
@@ -262,6 +263,7 @@ try {
     browser()
     console.log('Nginx exact routing + React/Vue with pilot enabled and rolled back: passed')
     if(commands && rollbackCookie){const restored=await fetch('http://127.0.0.1:8080/api/v1/servers/1/players/Steve/kick',{method:'POST',headers:{Cookie:rollbackCookie}});if(restored.status!==200||restored.headers.get('x-api-implementation')!=='fastapi-fixture') throw new Error('Finite command rollback did not restore Python with original Cookie')}
+    if(sharedGame && rollbackCookie) for(const path of ['players','gamerules','whitelist']) {const restored=await fetch('http://127.0.0.1:8080/api/v1/servers/1/'+path,{headers:{Cookie:rollbackCookie}});if(restored.status!==200||restored.headers.get('x-api-implementation')!=='fastapi-fixture') throw new Error('Shared game rollback did not restore Python with original Cookie')}
   }
   console.log(`Contract complete; isolated database/role removed on exit; logs: ${logPath}`)
 } catch (error) {
