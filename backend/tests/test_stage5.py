@@ -543,6 +543,29 @@ async def test_orphaned_jobs_become_unknown_and_history_survives_remote_outage(h
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("busy", [True, False])
+async def test_rejected_backup_creation_keeps_reconciled_recovery(harness, busy):
+    h = harness
+    h.remote.detail.status = "0"
+    payload = backup_payload()
+    assert (await h.client.post("/api/v1/servers/1/backup", json=payload)).status_code == 202
+    async with h.factory() as db:
+        job = await db.get(BackupJob, payload["request_id"])
+        job.deadline_at = datetime.now(UTC) - timedelta(minutes=1)
+        await db.commit()
+    h.remote.task_count = 1 if busy else 0
+    h.remote.detail.status = "3"
+    response = await h.client.post("/api/v1/servers/1/backup", json=backup_payload())
+    assert response.status_code == 409
+    assert response.json()["code"] == ("BACKUP_BUSY" if busy else "BACKUP_UNAVAILABLE")
+    async with h.factory() as db:
+        job = await db.get(BackupJob, payload["request_id"])
+        assert job.status == "unknown"
+        assert job.active_server_id == (1 if busy else None)
+    assert len(h.queue) == 1 and not h.remote.compress_calls
+
+
+@pytest.mark.asyncio
 async def test_adapter_file_methods_use_documented_requests(monkeypatch):
     requests = []
     timeouts = []

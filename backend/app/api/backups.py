@@ -78,11 +78,18 @@ async def create_backup(server_id: int, payload: BackupRequest, _: User = Depend
     if active:
         await reconcile(active, client, server, db, commit=False)
         if active.active_server_id is not None:
+            # Persist recovery just as before, releasing the instance lock only
+            # when this request is about to return without creating a job.
+            await db.commit()
             raise HTTPException(409, detail={"code": "BACKUP_BUSY", "message": "该实例已有备份任务或结果待确认，请刷新任务状态。"})
     supported = await backup_service.backup_capability(client, server.remote_daemon_id, server.remote_instance_id, detail.status)
     if not supported.available:
+        if active:
+            await db.commit()
         raise HTTPException(409, detail={"code": "BACKUP_UNAVAILABLE", "message": supported.message})
     if not set(payload.directories).issubset(supported.directories):
+        if active:
+            await db.commit()
         raise HTTPException(422, detail={"code": "INVALID_BACKUP_TARGET", "message": "备份目录不存在，请刷新可选目录。"})
     now = datetime.now(UTC)
     job = BackupJob(id=payload.request_id, server_id=server_id, active_server_id=server_id, status="queued", archive=f"/mc-manager-backup-{payload.request_id}.zip", directories=payload.directories, message="备份任务已创建，等待执行。", created_at=now, deadline_at=now + timedelta(seconds=backup_service.BACKUP_TIMEOUT + 60))
