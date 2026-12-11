@@ -14,5 +14,7 @@ test('finite command builders preserve exact actions, Unicode and decimal bounda
   for(const [action,body,command] of vectors) assert.equal(commandInput(request(body),action).command,command)
   for(const body of [{target_player:'@a',item_id:'stone',count:1},{target_player:'Steve',item_id:'stone\ngive',count:1},{target_player:'Steve',item_id:'stone',count:true},{target_player:'Steve',item_id:'stone',count:65},{target_player:'Steve',item_id:'stone',count:1,extra:'secret'}]) assert.throws(()=>commandInput(request(body),'give'),HttpFailure)
   assert.throws(()=>commandInput(request({message:'中文\n命令'}),'message'),HttpFailure)
+  assert.equal(commandInput(request({message:'\u0085中文\u0085'}),'message').command,'tell Steve 中文')
+  assert.equal(commandInput(request({message:'\ufeff中文\ufeff'}),'message').command,'tell Steve \ufeff中文\ufeff')
   assert.throws(()=>commandInput(request(undefined,'Steve;op'),'kick'),HttpFailure)
 })

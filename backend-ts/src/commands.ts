@@ -8,6 +8,7 @@ const invalid = (message: string): never => { throw new HttpFailure(422, { code:
 const player = (value: string) => { if (!/^[A-Za-z0-9_]{3,16}(?![\s\S])/.test(value)) invalid('玩家名称必须是 3-16 位字母、数字或下划线'); return value }
 const resource = (value: string, label: string) => { if (!/^(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+(?![\s\S])/.test(value)) throw new Error(label+'格式不正确'); return value.includes(':') ? value : 'minecraft:'+value }
 const coordinate = (value: number, label = '坐标') => { if (!Number.isFinite(value) || Math.abs(value)>30000000) throw new Error(label+'必须在 -30000000 到 30000000 之间'); return value }
+const trimMessage=(value:string)=>value.replace(/^[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g,'')
 const format = (value: number) => { coordinate(value); const text=String(value); if (!/[eE]/.test(text)) return text; const [mantissa, exponent]=text.toLowerCase().split('e'); const negative=mantissa.startsWith('-'), digits=mantissa.replace('-','').replace('.',''); const point=(mantissa.replace('-','').split('.')[0].length)+Number(exponent); return (negative?'-':'')+(point<=0?'0.'+'0'.repeat(-point)+digits:point>=digits.length?digits+'0'.repeat(point-digits.length):digits.slice(0,point)+'.'+digits.slice(point)) }
 function payload(request: FastifyRequest, action: CommandAction): Record<string, unknown> {
   const body=request.body
@@ -42,7 +43,7 @@ function payload(request: FastifyRequest, action: CommandAction): Record<string,
     try {
       if(key==='target_player' && !/^[A-Za-z0-9_]{3,16}(?![\s\S])/.test(value)) throw new Error('玩家名称必须是 3-16 位字母、数字或下划线')
       if(key.endsWith('_id')) input[key]=resource(value,key==='item_id'?'物品 ID':key==='effect_id'?'效果 ID':'方块 ID')
-      if(key==='message') {if(!value.trim() || /[\x00-\x1f\x7f]/.test(value)) throw new Error('消息长度必须为 1-256 个字符，且不能包含控制字符');input.message=value.trim()}
+      if(key==='message') {if(!trimMessage(value) || /[\x00-\x1f\x7f]/.test(value)) throw new Error('消息长度必须为 1-256 个字符，且不能包含控制字符');input.message=trimMessage(value)}
     } catch(error) {issues.push({type:'value_error',loc,msg:'Value error, '+(error as Error).message})}
   }
   for(const key of Object.keys(input)) if(!keys.includes(key)) issues.push({type:'extra_forbidden',loc:['body',key],msg:'Extra inputs are not permitted'})
