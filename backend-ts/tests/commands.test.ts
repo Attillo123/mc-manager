@@ -3,6 +3,10 @@ import {test} from 'node:test'
 import {commandInput,type CommandAction} from '../src/commands.js'
 import type {FastifyRequest} from 'fastify'
 import {HttpFailure} from '../src/users.js'
+import {createApp} from '../src/app.js'
+import {config} from '../src/config.js'
+import {signSession} from '../src/session.js'
+import type {NodesStore} from '../src/nodes-store.js'
 const request=(body:unknown,player='Steve')=>({body,params:{player}} as unknown as FastifyRequest)
 test('finite command builders preserve exact actions, Unicode and decimal boundaries',()=>{
   const vectors:[CommandAction,unknown,string][]=[
@@ -17,4 +21,26 @@ test('finite command builders preserve exact actions, Unicode and decimal bounda
   assert.equal(commandInput(request({message:'\u0085中文\u0085'}),'message').command,'tell Steve 中文')
   assert.equal(commandInput(request({message:'\ufeff中文\ufeff'}),'message').command,'tell Steve \ufeff中文\ufeff')
   assert.throws(()=>commandInput(request(undefined,'Steve;op'),'kick'),HttpFailure)
+})
+test('HTTP strict integers retain JSON token kinds and permissions before sending',async()=>{
+ const settings=config({PILOT_DATABASE_URL:'postgresql://auth:fixture@localhost/isolated',NODES_DATABASE_URL:'postgresql://nodes:fixture@localhost/isolated',AUTH_USERS_OWNER:'typescript',NODES_OWNER:'typescript',COMMANDS_OWNER:'typescript'})
+ const user={id:1,username:'fixture',role:'admin',is_active:true,password_hash:'unused'}
+ const calls:unknown[]=[]
+ const nodes={async command(id:number,spec:unknown){calls.push([id,spec]);return {success:true}}} as unknown as NodesStore
+ const users={async find(){return user},async users(){return []},async create(){return user},async update(){return user}}
+ const app=createApp(settings,{userStore:users,nodes,async list(){return []}})
+ const headers={cookie:'mc_manager_session='+await signSession(user.username,settings.auth!.secret,Math.floor(Date.now()/1000)+60),'content-type':'application/json'}
+ try{
+  for(const count of ['1.0','1e0','true','"1"']){
+   const result=await app.inject({method:'POST',url:'/api/v1/servers/1/tools/give',headers,payload:'{"target_player":"Steve","item_id":"stone","count":'+count+'}'})
+   assert.equal(result.statusCode,422,count);assert.equal(result.json().detail[0].type,'int_type')
+  }
+  assert.equal(calls.length,0)
+  assert.equal((await app.inject({method:'POST',url:'/api/v1/servers/1/tools/give',headers,payload:'{"target_player":"Steve","item_id":"stone","count":1}'})).statusCode,200)
+  user.role='viewer'
+  assert.equal((await app.inject({method:'POST',url:'/api/v1/servers/1/players/Steve/kick',headers})).statusCode,403)
+  user.is_active=false
+  assert.equal((await app.inject({method:'POST',url:'/api/v1/servers/1/players/Steve/kick',headers})).statusCode,401)
+  assert.equal(calls.length,1)
+ }finally{await app.close()}
 })

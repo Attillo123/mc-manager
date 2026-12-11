@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { currentUser, HttpFailure, pathInteger, type UserStore, type AuthSettings } from './users.js'
 import type { NodesStore } from './nodes-store.js'
+import {jsonFloatFields} from './input.js'
 export type CommandAction = 'give' | 'effect' | 'teleport' | 'fill' | 'kick' | 'ban' | 'pardon' | 'message'
 export type CommandSpec = { command: string; category?: 'items' | 'effects' | 'blocks'; resource?: string; level?: number }
 type Issue = { type: string; loc: (string | number)[]; msg: string }
@@ -15,6 +16,7 @@ function payload(request: FastifyRequest, action: CommandAction): Record<string,
   if(body===undefined) throw new HttpFailure(422,[{type:'missing',loc:['body'],msg:'Field required'}])
   if(!body || typeof body!=='object' || Array.isArray(body)) throw new HttpFailure(422,[{type:'model_attributes_type',loc:['body'],msg:'Input should be a valid dictionary or object to extract fields from'}])
   const input={...body as Record<string,unknown>}, issues:Issue[]=[]
+  const floatFields=(body as Record<symbol,Set<string>>)[jsonFloatFields]||new Set<string>()
   const fields: Record<string,string[]>={give:['target_player','item_id','count'],effect:['target_player','effect_id','level','duration'],teleport:['target_player','x','y','z'],fill:['x1','y1','z1','x2','y2','z2','block_id','mode'],message:['message']}
   const keys=fields[action] || []
   for(const key of keys) {
@@ -23,7 +25,7 @@ function payload(request: FastifyRequest, action: CommandAction): Record<string,
     if(value===undefined) {issues.push({type:'missing',loc,msg:'Field required'});continue}
     const integer=['count','level','x1','y1','z1','x2','y2','z2'].includes(key)
     if(integer || ['x','y','z'].includes(key)) {
-      if(typeof value!=='number' || integer&&!Number.isInteger(value)) {issues.push({type:integer?'int_type':'float_type',loc,msg:integer?'Input should be a valid integer':'Input should be a valid number'});continue}
+      if(typeof value!=='number' || integer&&(!Number.isInteger(value)||floatFields.has(key))) {issues.push({type:integer?'int_type':'float_type',loc,msg:integer?'Input should be a valid integer':'Input should be a valid number'});continue}
       const maximum=key==='count'?64:key==='level'?255:undefined
       if(maximum && value<1) issues.push({type:'greater_than_equal',loc,msg:'Input should be greater than or equal to 1'})
       else if(maximum && value>maximum) issues.push({type:'less_than_equal',loc,msg:'Input should be less than or equal to '+maximum})
@@ -31,7 +33,7 @@ function payload(request: FastifyRequest, action: CommandAction): Record<string,
       continue
     }
     if(key==='duration') {
-      if(typeof value==='number' && Number.isInteger(value)) {if(value<1||value>1000000) issues.push({type:'value_error',loc,msg:'Value error, 持续时间必须在 1-1000000 秒之间或使用 inf'})}
+      if(typeof value==='number' && Number.isInteger(value)&&!floatFields.has(key)) {if(value<1||value>1000000) issues.push({type:'value_error',loc,msg:'Value error, 持续时间必须在 1-1000000 秒之间或使用 inf'})}
       else if(value!=='inf') {issues.push({type:'int_type',loc:[...loc,'int'],msg:'Input should be a valid integer'},{type:'literal_error',loc:[...loc,"literal['inf']"],msg:"Input should be 'inf'"})}
       continue
     }

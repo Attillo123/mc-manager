@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HttpFailure } from './users.js'
+export const jsonFloatFields = Symbol('jsonFloatFields')
 
 function needsBody(request: FastifyRequest, nodes: boolean, commands:boolean) {
   const path = request.raw.url?.split('?')[0]
@@ -14,7 +15,17 @@ export function installAuthParsing(app: FastifyInstance, nodes = false, commands
   const parser = (request: FastifyRequest, body: string, done: (error: Error | null, result?: unknown) => void) => {
     if (!needsBody(request, nodes,commands)) return done(null, body)
     if (!body.length) return done(null, undefined)
-    try { done(null, JSON.parse(body)) } catch (failure) {
+    try {
+      const floats=new WeakMap<object,Set<string>>()
+      const parsed=JSON.parse(body,function(this:object,key:string,value:unknown,context?:{source?:string}) {
+        if(commands && typeof value==='number' && context?.source && /[.eE]/.test(context.source)) {
+          const keys=floats.get(this)||new Set<string>(); keys.add(key); floats.set(this,keys)
+        }
+        return value
+      })
+      if(parsed && typeof parsed==='object') Object.defineProperty(parsed,jsonFloatFields,{value:floats.get(parsed)||new Set<string>()})
+      done(null, parsed)
+    } catch (failure) {
       const message = failure instanceof Error ? failure.message : ''
       const position = /position (\d+)/.exec(message)
       const lineColumn = /line (\d+) column (\d+)/.exec(message)
