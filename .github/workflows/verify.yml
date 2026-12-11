@@ -12,11 +12,33 @@ jobs:
         with:
           go-version-file: runtime/go.mod
           cache: false
-      - run: test -z "$(gofmt -l cmd)"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: test -z "$(gofmt -l cmd internal)"
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./...
       - run: docker build -t mc-runtime:test .
+      - run: docker build --target native -t mc-runtime-native:test .
+  native-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: runtime/go.mod
+          cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e './backend[dev]'
+      - run: python runtime/tests/native_smoke.py
   backend:
     runs-on: ubuntu-latest
     services:

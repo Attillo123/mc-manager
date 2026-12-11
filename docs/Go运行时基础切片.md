@@ -1,5 +1,7 @@
 # Go 运行时基础切片
 
+> 本文记录 PR #1 的健康探测基础。后续原生能力、单 Linux 主机部署与实际验证边界见 [原生 Java 运行时](./原生Java运行时.md)；下文的“尚未实现”描述仅限 PR #1。
+
 本次只交付可选的 Go 服务、后端鉴权探测和 CLI 基础，供后续逐步替换 MCSManager。它不是 Minecraft 进程管理器；`capabilities` 仅返回 `["health"]`。Python 3.12 / FastAPI / SQLAlchemy / Alembic、Vue 3 / TypeScript / Vite / Pinia、PostgreSQL / Nginx 均保留，未升级现有依赖。
 
 ## 运行和部署
