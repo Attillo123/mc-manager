@@ -150,6 +150,10 @@ try {
     }
   }
   const testEnv = { ...environment, PILOT_TEST_LOG_DIR: logPath }
+  if(commands) {
+    const executor=spawnSync(python,['-c','import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'],{cwd:join(root,'backend'),env:{...environment,COMMANDS_OWNER:'python'},encoding:'utf8',timeout:5000})
+    if(executor.status!==1 || !executor.stderr.includes('Game command executor already running')) throw new Error('Python game executor did not reject TS ownership')
+  }
   const contracts = spawnSync(process.execPath, ['--test', commands ? 'backend-ts/tests/commands-contract.test.mjs' : catalog ? 'backend-ts/tests/catalog-contract.test.mjs' : lifecycle ? 'backend-ts/tests/lifecycle-contract.test.mjs' : nodes ? 'backend-ts/tests/nodes-contract.test.mjs' : authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
   if (contracts.status !== 0) throw new Error('Real PostgreSQL/FastAPI/Fastify contract failed')
   if (nginx) {
@@ -168,6 +172,7 @@ try {
       if (nodes) for (const path of ['/api/v1/nodes', '/api/v1/servers/1', '/api/v1/servers/1/status']) if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated node/detail route')
       if (catalog) for (const path of ['/api/v1/servers/1/tools/options', '/api/v1/catalog/26.3/icons/missing.png']) if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated catalog route')
       if (lifecycle) for (const action of ['start', 'stop', 'restart', 'save']) if ((await fetch(`http://127.0.0.1:8000/api/v1/servers/1/${action}`, { method: 'POST' })).status !== 404) throw new Error('Python retained migrated lifecycle route')
+      if(commands) for(const path of ['tools/give','tools/effect','tools/teleport','tools/fill','players/Steve/kick','players/Steve/ban','players/Steve/pardon','players/Steve/message']) if((await fetch('http://127.0.0.1:8000/api/v1/servers/1/'+path,{method:'POST'})).status!==404) throw new Error('Python retained finite command route')
     }
     // Only test setup mutates fixture rows. The service remains SELECT-only.
     const reset = new pg.Client({ connectionString: ownerUrl.href }); await reset.connect()
@@ -250,6 +255,7 @@ try {
     }
     browser()
     console.log('Nginx exact routing + React/Vue with pilot enabled and rolled back: passed')
+    if(commands && rollbackCookie){const restored=await fetch('http://127.0.0.1:8080/api/v1/servers/1/players/Steve/kick',{method:'POST',headers:{Cookie:rollbackCookie}});if(restored.status!==200||restored.headers.get('x-api-implementation')!=='fastapi-fixture') throw new Error('Finite command rollback did not restore Python with original Cookie')}
   }
   console.log(`Contract complete; isolated database/role removed on exit; logs: ${logPath}`)
 } catch (error) {
