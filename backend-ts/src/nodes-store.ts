@@ -80,7 +80,7 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
     async updateNode(id: number, values: NodeValues) {
       return transaction(async client => {
         const row = await node(client, id, true)
-        const entries = Object.entries(values).map(([name, value]) => name === 'api_key' ? ['api_key_encrypted', encryptSecret(String(value), key)] : [name, value])
+        const entries = Object.entries(values).map(([name, value]) => name === 'api_key' ? ['api_key_encrypted', encryptSecret(String(value), key)] : [name, value]).filter(([name, value]) => row[name as keyof NodeRow] !== value)
         if (!entries.length) return publicNode(row)
         if (entries.some(([name]) => !['name', 'base_url', 'api_key_encrypted', 'is_enabled'].includes(String(name)))) throw new Error('Invalid node update')
         return publicNode((await client.query<NodeRow>(`UPDATE public.mcsm_nodes SET ${entries.map(([name], index) => `${name}=$${index + 2}`).join(',')},updated_at=now() WHERE id=$1 RETURNING ${nodeColumns}`, [id, ...entries.map(([, value]) => value)])).rows[0])

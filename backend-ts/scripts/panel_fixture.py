@@ -43,6 +43,8 @@ async def panel(request: Request, path: str):
     if route == '/api/service/remote_services_list':
         data = [{'uuid': 'daemon-a', 'available': True}, {'uuid': 'daemon-b', 'available': True}, {'uuid': 'offline-daemon', 'available': False}]
     elif route == '/api/service/remote_service_instances':
+        if state.get('invalid_sync'):
+            return {'status': 200, 'data': {'maxPage': 1, 'data': [{'instanceUuid': 'valid-before-error', 'config': {'nickname': 'valid'}}, {'instanceUuid': 'oversize-after', 'config': {'nickname': 'x' * 300}}]}}
         daemon = request.query_params.get('daemonId')
         page = int(request.query_params.get('page', '1'))
         rows = [{'instanceUuid': 'same', 'config': {'nickname': '同步实例'}, 'status': 0, 'info': {'version': ' 26.3 '}}]

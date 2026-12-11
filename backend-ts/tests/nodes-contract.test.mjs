@@ -73,6 +73,11 @@ test('real PostgreSQL/FastAPI/Fastify/Panel node and discovery contracts', { tim
   assert.deepEqual((await owner.query('SELECT last_value FROM server_instances_id_seq')).rows, sequence)
   assert.equal((await request(ts, `/nodes/${second}/sync`, 'POST', undefined, admin)).status, 200)
   assert.equal((await owner.query('SELECT count(*)::integer AS count FROM server_instances WHERE node_id=$1', [second])).rows[0].count, 3)
+  const beforeInvalidSync = (await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows
+  await writeFile(process.env.PILOT_TEST_CONTROL, JSON.stringify({ invalid_sync: true }))
+  assert.equal((await compare(`/nodes/${id}/sync`, 'POST', undefined, admin)).status, 500)
+  assert.deepEqual((await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows, beforeInvalidSync, 'failed sync rolls back every inserted/updated row')
+  await writeFile(process.env.PILOT_TEST_CONTROL, '{}')
   const server = originalIds[0]
   await compare(`/servers/${server}`, 'GET', undefined, viewer)
   await compare(`/servers/${server}/status`, 'GET', undefined, admin)
