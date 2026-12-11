@@ -27,7 +27,7 @@
 | --- | --- | --- |
 | 文档准备 | 完成设计与代码证据核对，检查结果见文档 PR | 从文档提交创建实现短分支 |
 | 阶段一 React 前端 | 1A 代码已实现：`frontend-react/` 登录、列表、详情/状态；默认入口仍为 Vue，验证边界见 [验收记录](./React-1A验收.md) | 1A 审查与 CI 后可接续只读 Fastify 试点；1B 管理页面尚未迁移 |
-| 阶段二 Fastify 试点 | 已实现独立 Fastify 列表服务、隔离 PostgreSQL SELECT-only 角色、实时 FastAPI Cookie 鉴权、可选精确 Nginx 选路与回退合同；本机 Docker Linux 引擎不可用，完整真实服务合同交由 Verify Linux job 复验 | 独立 PR 对比 `main`；待 Linux CI 完成后根据检查结果修正。阶段三尚未开始 |
+| 阶段二 Fastify 试点 | PR #5、#6 已合入；`main` 的 `113751eabbfc2fcc08a9eb441fc0498b032f5837` 在 Linux Verify [48819514573](https://github.com/Attillo123/mc-manager/actions/runs/48819514573) 全部通过，含隔离 PostgreSQL、真实 FastAPI/Fastify、Nginx 精确选路、React/Vue 与回退合同；本机 Docker Linux 引擎不可用 | 阶段三 3A 在独立分支实施；生产切流与真实 Minecraft 部署未执行 |
 | 阶段三业务 API | 未开始，Drizzle 尚未引入 | 先核对 PostgreSQL schema 与每项写入归属，再按模块接管 |
 | 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |
 
