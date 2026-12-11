@@ -12,6 +12,7 @@ app = FastAPI()
 control = Path(os.environ['PILOT_TEST_CONTROL'])
 audit = Path(os.environ['PANEL_TEST_AUDIT'])
 instance_states = {}
+timed_out_commands_completed = 0
 
 
 def record(event):
@@ -21,8 +22,9 @@ def record(event):
 
 @app.api_route('/{path:path}', methods=['GET', 'POST', 'PUT'])
 async def panel(request: Request, path: str):
+    global timed_out_commands_completed
     if path == 'health':
-        return {'status': 'ok'}
+        return {'status': 'ok', 'timed_out_commands_completed': timed_out_commands_completed}
     record({'path': request.url.path, 'method': request.method, 'daemon': request.query_params.get('daemonId'), 'instance': request.query_params.get('uuid'), 'page': request.query_params.get('page'), 'command': request.query_params.get('command'), 'identity_headers': any(name in request.headers for name in ['x-user', 'x-role']), 'has_key': 'apikey' in request.query_params})
     state = json.loads(control.read_text(encoding='utf-8'))
     route = '/api/' + request.url.path.split('/api/', 1)[1] if '/api/' in request.url.path else ''
@@ -92,6 +94,8 @@ async def panel(request: Request, path: str):
         data = True
     else:
         return JSONResponse({'status': 404}, status_code=404)
+    if mode == 'timeout' and route.startswith('/api/protected_instance/'):
+        timed_out_commands_completed += 1
     return {'status': 200, 'data': data}
 
 

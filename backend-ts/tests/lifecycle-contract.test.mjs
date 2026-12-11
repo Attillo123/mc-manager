@@ -12,7 +12,7 @@ const mode = value => writeFile(process.env.PILOT_TEST_CONTROL, JSON.stringify({
 const events = async () => (await readFile(process.env.PANEL_TEST_AUDIT, 'utf8')).trim().split('\n').filter(Boolean).map(row => JSON.parse(row))
 const commands = rows => rows.filter(row => row.path.includes('/api/protected_instance/'))
 async function waitFor(check, label) {
-  for (let attempt = 0; attempt < 150; attempt++) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 20)) }
+  for (let attempt = 0; attempt < 500; attempt++) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 20)) }
   throw new Error(`Fixture did not reach ${label}`)
 }
 async function request(origin, path, method = 'POST', cookie, body) {
@@ -81,6 +81,13 @@ test('lifecycle contracts, single commands, unchanged tasks and shared backup ex
     const delta = (await events()).slice(before.length)
     assert.equal(commands(delta).length, 2); assert.equal(delta.filter(row => row.path.endsWith('/api/instance')).length, 0)
     assert.deepEqual((await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows, cache)
+    if (failure === 'timeout') {
+      // An aborted client request does not cancel remote execution. Drain the
+      // fixture's two delayed commands before independent backup-race setup;
+      // otherwise a late restart can legitimately undo that setup's stop.
+      await waitFor(async () => (await (await fetch('http://127.0.0.1:18005/health')).json()).timed_out_commands_completed === 2, 'timed-out remote commands completed')
+      assert.deepEqual((await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows, cache)
+    }
   }
   await mode({ reject_save: true })
   assert.equal((await compare(`/servers/${first}/save`, admin)).body.code, 'REMOTE_COMMAND_REJECTED')
