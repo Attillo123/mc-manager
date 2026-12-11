@@ -56,6 +56,9 @@ if os.environ.get('CATALOG_CONTRACT_BASELINE') == '1':
     app.include_router(options_router, prefix='/api/v1')
 
 if os.environ.get('COMMANDS_CONTRACT_BASELINE') == '1':
+    # Remove non-executing production method placeholders only for sequential
+    # old/new replay; the real ownership-mode restart retains them.
+    app.router.routes[:] = [route for route in app.router.routes if type(getattr(route, 'endpoint', None)).__name__ != 'CommandMethodOnly']
     from app.api.players import commands_router as player_commands_router
     from app.api.tools import commands_router as tool_commands_router
     app.include_router(player_commands_router,prefix='/api/v1')

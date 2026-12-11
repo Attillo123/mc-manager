@@ -34,12 +34,12 @@ function payload(request: FastifyRequest, action: CommandAction): Record<string,
     }
     if(key==='duration') {
       if(typeof value==='number' && Number.isInteger(value)&&!floatFields.has(key)) {if(value<1||value>1000000) issues.push({type:'value_error',loc,msg:'Value error, 持续时间必须在 1-1000000 秒之间或使用 inf'})}
-      else if(value!=='inf') {issues.push({type:'int_type',loc:[...loc,'int'],msg:'Input should be a valid integer'},{type:'literal_error',loc:[...loc,"literal['inf']"],msg:"Input should be 'inf'"})}
+      else if(value!=='inf') {const unicode=typeof value==='string'&&/[\ud800-\udfff]/u.test(value);issues.push({type:'int_type',loc:[...loc,'int'],msg:'Input should be a valid integer'},{type:unicode?'string_unicode':'literal_error',loc:[...loc,"literal['inf']"],msg:unicode?'Input should be a valid string, unable to parse raw data as a unicode string':"Input should be 'inf'"})}
       continue
     }
-    if(key==='mode') {if(!['replace','destroy','keep','hollow','outline'].includes(String(value)) || typeof value!=='string') issues.push({type:'literal_error',loc,msg:"Input should be 'replace', 'destroy', 'keep', 'hollow' or 'outline'"});continue}
+    if(key==='mode') {if(typeof value==='string'&&/[\ud800-\udfff]/u.test(value))issues.push({type:'string_unicode',loc,msg:'Input should be a valid string, unable to parse raw data as a unicode string'});else if(!['replace','destroy','keep','hollow','outline'].includes(String(value)) || typeof value!=='string') issues.push({type:'literal_error',loc,msg:"Input should be 'replace', 'destroy', 'keep', 'hollow' or 'outline'"});continue}
     if(typeof value!=='string') {issues.push({type:'string_type',loc,msg:'Input should be a valid string'});continue}
-    if(/[\ud800-\udfff]/u.test(value)) {issues.push({type:'string_unicode',loc,msg:'Input should be a valid string, unable to parse raw data as a unicode string'});continue}
+    if(key!=='target_player' && /[\ud800-\udfff]/u.test(value)) {issues.push({type:'string_unicode',loc,msg:'Input should be a valid string, unable to parse raw data as a unicode string'});continue}
     const length=[...value].length, maximum=key==='message'?256:key.endsWith('_id')?128:undefined
     if(maximum && length<1) {issues.push({type:'string_too_short',loc,msg:'String should have at least 1 character'});continue}
     if(maximum && length>maximum) {issues.push({type:'string_too_long',loc,msg:'String should have at most '+maximum+' characters'});continue}
