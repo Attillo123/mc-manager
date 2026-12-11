@@ -37,6 +37,20 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
     if (settings.auth && !['GET', 'HEAD', 'OPTIONS'].includes(request.method) && origin && !settings.allowedOrigins.includes(origin) && origin !== `${request.protocol}://${request.host}`) {
       throw new HttpFailure(403, { code: 'ORIGIN_NOT_ALLOWED', message: '请求来源未授权' })
     }
+    if (settings.auth) {
+      const raw = request.raw.url || ''
+      const path = raw.split('?')[0]
+      const canonical = path.endsWith('/') ? path.slice(0, -1) : path
+      const methods = canonical === '/api/v1/auth/login' || canonical === '/api/v1/auth/logout' ? ['POST']
+        : canonical === '/api/v1/auth/me' ? ['GET'] : canonical === '/api/v1/users' ? ['GET', 'POST']
+          : /^\/api\/v1\/users\/[^/]+\/reset-password$/.test(canonical) ? ['POST']
+            : /^\/api\/v1\/users\/[^/]+$/.test(canonical) ? ['PATCH'] : undefined
+      if (methods && path !== canonical) return reply.code(307).header('Location', `${request.protocol}://${request.host}${canonical}${raw.includes('?') ? raw.slice(raw.indexOf('?')) : ''}`).send()
+      if (methods && !methods.includes(request.method)) {
+        reply.header('Allow', methods.join(', '))
+        throw new HttpFailure(405, 'Method Not Allowed')
+      }
+    }
   })
   const error = (reply: import('fastify').FastifyReply, status: number, body: ErrorBody) =>
     reply.code(status).header('Content-Type', 'application/json').send(Buffer.from(JSON.stringify({ ...body, request_id: reply.request.id })))
