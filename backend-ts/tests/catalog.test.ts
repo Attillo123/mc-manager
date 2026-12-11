@@ -37,6 +37,11 @@ test('packaged exact version registries and approved PNG bytes retain resource b
     assert.equal(reply.statusCode, 200)
     assert.equal(reply.headers['content-type'], 'image/png')
     assert.equal(reply.headers['cache-control'], 'public, max-age=604800')
+    const partial = await app.inject({ url: '/api/v1/catalog/26.3/icons/' + icon, headers: { ...headers, range: 'bytes=0-7' } })
+    assert.equal(partial.statusCode, 206)
+    assert.equal(partial.rawPayload.toString('hex'), '89504e470d0a1a0a')
+    assert.ok(reply.headers.etag)
+    assert.equal((await app.inject({ url: '/api/v1/catalog/26.3/icons/' + icon, headers: { ...headers, range: 'bytes=0-7', 'if-range': 'old-resource' } })).statusCode, 200)
     user.is_active = false
     assert.equal((await app.inject({ url: '/api/v1/servers/1/tools/options', headers })).statusCode, 401)
     assert.equal(reads, 1)

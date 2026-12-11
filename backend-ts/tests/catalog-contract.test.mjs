@@ -34,6 +34,17 @@ test('catalog/options exact data, PNG, permissions and unchanged cache with real
     else { const a=await old.json(), b=await current.json(); delete a.request_id; delete b.request_id; assert.deepEqual(b,a) }
   }
   assert.equal((await request(ts, '/servers/' + id + '/tools/options')).status, 401)
+  for (const range of ['bytes=0-7', 'bytes=-8', 'bytes=0-2,5-7', 'bytes=999999-', 'items=0-7', 'bytes=bad']) {
+    const path = '/api/v1/catalog/26.3/icons/' + icon
+    const a = await fetch(python+path,{headers:{Cookie:viewer,Range:range}}), b = await fetch(ts+path,{headers:{Cookie:viewer,Range:range}})
+    assert.equal(b.status,a.status,range)
+    assert.equal(b.headers.get('content-range'),a.headers.get('content-range'))
+    const contentA=Buffer.from(await a.arrayBuffer()), contentB=Buffer.from(await b.arrayBuffer())
+    if (range.includes(',')) {
+      const boundaryA=a.headers.get('content-type').split('boundary=')[1], boundaryB=b.headers.get('content-type').split('boundary=')[1]
+      assert.equal(contentB.toString('latin1').replaceAll(boundaryB,'BOUNDARY'),contentA.toString('latin1').replaceAll(boundaryA,'BOUNDARY'))
+    } else assert.deepEqual(contentB,contentA,range)
+  }
   await owner.query("UPDATE users SET is_active=false WHERE username='preview-viewer'")
   assert.equal((await request(ts, '/catalog/26.3/icons/' + icon, viewer)).status, 401)
   await owner.query("UPDATE users SET is_active=true WHERE username='preview-viewer'")
