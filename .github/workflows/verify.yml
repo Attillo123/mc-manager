@@ -135,10 +135,6 @@ jobs:
         env:
           PILOT_TEST_LOG_DIR: /tmp/commands-contract
         run: npm --prefix backend-ts run test:contract -- --commands --nginx
-      - name: Run shared player locate gamerule whitelist ownership and rollback
-        env:
-          PILOT_TEST_LOG_DIR: /tmp/shared-game-contract
-        run: npm --prefix backend-ts run test:contract -- --shared-game --nginx
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -162,5 +158,36 @@ jobs:
             /tmp/lifecycle-contract
             /tmp/catalog-contract
             /tmp/commands-contract
+            /tmp/shared-game-contract
+            frontend-react/test-results
+  shared-game-module:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend-ts/package-lock.json
+            frontend/package-lock.json
+            frontend-react/package-lock.json
+      - run: pip install -e './backend[dev]'
+      - run: npm --prefix backend-ts ci && npm --prefix backend-ts run build && npm --prefix backend-ts test
+      - run: npm --prefix frontend ci && npm --prefix frontend-react ci
+      - run: cd frontend-react && npx playwright install --with-deps chromium
+      - name: Run shared player locate gamerule whitelist ownership and rollback
+        env:
+          PILOT_TEST_LOG_DIR: /tmp/shared-game-contract
+        run: npm --prefix backend-ts run test:contract -- --shared-game --nginx
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: shared-game-contract-logs
+          path: |
             /tmp/shared-game-contract
             frontend-react/test-results
