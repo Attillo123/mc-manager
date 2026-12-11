@@ -28,7 +28,7 @@
 | 文档准备 | 完成设计与代码证据核对，检查结果见文档 PR | 从文档提交创建实现短分支 |
 | 阶段一 React 前端 | 1A 代码已实现：`frontend-react/` 登录、列表、详情/状态；默认入口仍为 Vue，验证边界见 [验收记录](./React-1A验收.md) | 1A 审查与 CI 后可接续只读 Fastify 试点；1B 管理页面尚未迁移 |
 | 阶段二 Fastify 试点 | PR #5、#6 已合入；`main` 的 `113751eabbfc2fcc08a9eb441fc0498b032f5837` 在 Linux Verify [48819514573](https://github.com/Attillo123/mc-manager/actions/runs/48819514573) 全部通过，含隔离 PostgreSQL、真实 FastAPI/Fastify、Nginx 精确选路、React/Vue 与回退合同；本机 Docker Linux 引擎不可用 | 阶段三 3A 在独立分支实施；生产切流与真实 Minecraft 部署未执行 |
-| 阶段三业务 API | 3A [PR #7](https://github.com/Attillo123/mc-manager/pull/7) 已实现并自动化验收：代码提交 `c209f1b1d3c9bfdcca445c94b8be2bae9f619ec2` 的 Linux Verify [48828620359](https://github.com/Attillo123/mc-manager/actions/runs/48828620359) 全部成功；auth/users、同一 TS 实例列表认证、管理员工具和初始化、单写锁、可选代理与实际写方回退均覆盖；users 复用参数化 SQL，未引入 Drizzle 或改 DDL | 3A 可审查，默认部署仍为 FastAPI，不合并或部署；详见 5.5、[用户认证基线](./阶段3A-用户认证基线.md) 和 [运行手册](./阶段3A-交接运行手册.md)；3B–3E 未迁移 |
+| 阶段三业务 API | 3A [PR #7](https://github.com/Attillo123/mc-manager/pull/7) 与 3B [PR #8](https://github.com/Attillo123/mc-manager/pull/8) 已实现并自动化验收；3A 证据见 5.5，3B 代码 `d416b638ce6148da2237fd3d2a94bb7b4b6dfee7` 的 Linux Verify [48837023014](https://github.com/Attillo123/mc-manager/actions/runs/48837023014) 全部成功；仍复用参数化 SQL 与 Alembic DDL | 默认部署仍为 FastAPI，不合并或部署；3B 独立堆叠在开放的 #7/f2ee986 上，详见 5.6 与 [3B 交接手册](./阶段3B-交接运行手册.md)；3C–3E 未迁移 |
 | 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |
 
 每个实现 PR 更新此表及对应验收记录，写清“代码已实现 / 自动化已通过 / 真实环境已验证 / 未验证项”。小切片先交付，后续阶段按依赖接续；这是执行和回归清单，无需为每个条目另设人工审批。
@@ -140,7 +140,7 @@
 | 次序 | 模块 | 切换前 → 切换后写入归属 | 主要兼容点 |
 | --- | --- | --- | --- |
 | 3A | 用户、登录和权限 | Python → TS，切换时 auth 与 users 同批路由 | 原 Cookie/JWT/Argon2id、实时停用与角色检查、管理员初始化与重置密码工具；随后停止阶段二鉴权转发 |
-| 3B | 节点与实例发现 / 详情状态 | Python → TS；切换前仍由 Python 执行同步和详情缓存更新 | Fernet、Panel URL 前缀、daemon/instance 联合唯一键、同步去重、缓存与远端错误；节点删除还关联实例与备份记录 |
+| 3B | 节点与实例发现 / 详情状态 | 默认 Python；可选 NODES_OWNER=typescript 时节点、同步和详情缓存归 TS，Python 生命周期操作后的刷新同样委托 TS；模块锁与节点共享/独占锁防止跨模块双写/删除竞争 | PR #8、代码 d416b63、Verify 48837023014 已验收 Fernet、前缀/分页、联合键、同步重复/竞争/整批回滚、缓存与远端错误、节点删除级联及 BACKUP_BUSY；详见 5.6 |
 | 3C | 生命周期、玩家、结构化工具、版本图鉴 | 每组外部命令与相关查询由同一服务执行 | 停服/重启确认、玩家日志增量判定、命令注入防护、精确版本资源、PNG 白名单；不可双发查询命令或写命令 |
 | 3D | 世界规则、白名单 | Python → TS，含查询与解析锁 | 当前值与过时日志区分，规则类型/范围、26.3 命令反馈、server.properties 来源，缺数据明确不可用 |
 | 3E | 备份与任务恢复 | Python → TS，创建/执行/查询 reconcile/释放互斥一起接管 | 幂等请求 ID、状态机、远端 ZIP 回执、任务未知、生命周期互斥及单 worker 限制 |
@@ -208,6 +208,22 @@
 - 回退实际停止 TS 写方、维护工具重置管理员、拒绝提升 viewer，再恢复 Python 写方和默认 Nginx；原 TS Cookie、TS 密码和数据可由 Python 继续使用，随后 React/Vue 浏览器合同通过。无需数据库 downgrade 或批量密码重置，操作步骤与旧工具归属见 [交接手册](./阶段3A-交接运行手册.md)。
 
 本机 `npm --prefix backend-ts run build` 与 17 tests 通过；Python 全量 418 passed / 1 PostgreSQL skipped，使用独立 basetemp 避开 Windows 默认临时目录权限；最终阶段 6 聚焦回归 19 passed / 1 skipped。可选 Compose 合并配置检查通过。Windows Docker Linux 引擎未执行本轮容器验收，容器/数据库/代理/两前端证据来自上述 Linux CI；未验证生产部署、生产脱敏副本 schema 漂移和真实 Minecraft 节点，不将此记录扩大为这些环境的验收。节点、Fernet 凭据和运行层未迁移，3B–3E 继续由 Python 负责。
+
+### 5.6 阶段 3B 实施与验收记录
+
+2026-12-12 实际核对 GitHub：PR #7 仍开放且为 `f2ee986e9d3229cc74996ac11415f245e3609d6d`，因此从该已验收提交建立独立短分支 `feat/ts-nodes-3b`，PR #8 以 `feat/ts-auth-users-3a` 为对比基线，未改写 #7、main 或 Go 实验。代码验收提交 `d416b638ce6148da2237fd3d2a94bb7b4b6dfee7` 的 Linux Verify [48837023014](https://github.com/Attillo123/mc-manager/actions/runs/48837023014) 四项 job 全部成功，后续文档补记不改变业务逻辑。
+
+实际范围为 `GET/POST /nodes`、`PATCH/DELETE /nodes/{id}`、`POST /nodes/{id}/test`、`POST /nodes/{id}/sync`、现有 `GET /servers` 及 `GET /servers/{id}`、`GET /servers/{id}/status`（均以 `/api/v1` 为前缀），节点公开字段、输入/错误/角色实时校验与旧客户端保持合同。默认 Python 入口继续运行；3B 预览同批关闭 Python 节点与详情/status 路由，TS 使用独立节点写角色，auth/users 保持 3A 角色，不修改生产授权、数据、格式或 DDL。
+
+- **数据与密钥**：固定 Python/TS Fernet 向量双向验证（显式密钥与旧 SHA256 派生），真实库 Python 创建的密文由 TS 使用、TS 创建/更新的密文由 Python 使用；节点 Key/密文不进入公开响应或 Panel 访问日志。临时 PostgreSQL Alembic schema-only 产物 `nodes-alembic-schema` 实际核对原序列/归属/default、可空时间、空 daemon 默认值、联合唯一键及删除级联；不使用 Drizzle push。
+- **发现与缓存**：带多层 Panel URL 前缀、daemon 分页和禁用节点测试/同步；重复响应条目沿用同一 ID，重复/并发同步不重复写行或消耗新 ID；失败整批回滚，空发现不删旧数据，旧空 daemon 记录不被合并。详情/status 远端成功才写缓存，HTTP/API 鉴权错误、无效 JSON/形状、超时均保持原缓存及 200/remote_error 行为，404/503 边界保持。
+- **单写与跨模块**：TS DML 只在持节点模块锁的连接执行，第二个 TS/Python 写方拒绝启动；受限角色实测不能写 users/backup_jobs、不能直接删除实例或执行 DDL。Python 生命周期仍只发送一次命令，详情刷新交 TS；TS 不可用封闭返回 NODE_SERVICE_UNAVAILABLE，未回退刷新或重发。未迁玩家、工具、规则、白名单和备份仍走 Python。
+- **删除与备份**：节点级共享/独占事务锁协调未迁请求与删除；active_server_id 未释放时默认 Python 和 TS 均返回 BACKUP_BUSY，start/restart 原互斥保留。合同实测删除等待共享锁、再检查新提交活动备份并拒绝，备份释放后节点删除级联清理实例及历史；新增删除保护是避免破坏活动/unknown 任务的必要行为收紧。
+- **代理、前端和回退**：真实 Nginx 方法/原始 URI 精确分流，编码路径及非 3B 路由继续 Python；旧 Vue 节点创建、编辑、连接检查、同步、删除与 React 发现列表均验收。3B 启用及实际停止 TS、恢复 Python/default Nginx 后各 6 个浏览器用例通过，原 Cookie、TS 密文和缓存继续可用；3A/阶段二合同和默认入口回归仍通过。
+
+Linux CI 运行 Python 419 tests、TS 21 tests、Vue 45 tests、React 6 tests、API 类型检查及构建；真实 PostgreSQL 18、FastAPI/Fastify、Panel HTTP 替身与 Nginx 均跑实。同步与删除竞争使用隔离数据，角色仅在临时本机库/Linux CI 创建，退出清理；没有真实节点凭据。Windows 本地 TS 构建/21 tests、Python 418 passed / 1 PostgreSQL skipped、生成 API 类型检查和四份 Compose 合并配置检查通过，长日志保留临时目录。
+
+尚未验证生产部署、实际旧库副本 schema 漂移、真实 Panel/Minecraft 节点、生产吞吐与故障切换；本机 Docker Linux 引擎未用于容器验收。试点节点事务排队，远端慢请求会延迟其他节点写入；上线前仍须按 [3B 交接手册](./阶段3B-交接运行手册.md) 在独立脱敏副本演练和排空任务。生命周期、玩家工具、备份和运行层未迁移，3C–3E 保持 Python 负责人；无需数据库 downgrade 或批量重置 Key。
 
 ## 6. 阶段四：独立决定 Minecraft 运行层的 Go / Node.js
 

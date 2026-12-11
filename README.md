@@ -145,5 +145,5 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 
 ## TypeScript 节点与实例 3B 可选预览
 
-节点与实例的 3B 可选预览见 [3B 交接手册](docs/阶段3B-交接运行手册.md) 和 [路由/schema 基线](docs/阶段3B-节点与实例基线.md)。使用 `compose.nodes-preview.yaml` 叠加 3A 隔离配置，生命周期、玩家工具和备份继续由 Python 执行；本阶段不合并或部署。
+节点与实例的 3B 可选预览见 [3B 交接手册](docs/阶段3B-交接运行手册.md) 和 [路由/schema 基线](docs/阶段3B-节点与实例基线.md)。代码 d416b63 的 Linux Verify [48837023014](https://github.com/Attillo123/mc-manager/actions/runs/48837023014) 已通过真实 PostgreSQL、Panel 替身、Nginx、Vue 节点管理、React 发现和回退合同。使用 `compose.nodes-preview.yaml` 叠加 3A 隔离配置，生命周期、玩家工具和备份继续由 Python 执行；默认仍为 FastAPI，本阶段不合并或部署，生产与真实节点未验收。
 
