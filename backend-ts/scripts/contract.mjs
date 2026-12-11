@@ -166,6 +166,8 @@ try {
     if (rollbackCookie) {
       const resetLogin = await fetch('http://127.0.0.1:8080/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'preview-admin', password: 'maintenance-fixture-password' }) })
       if (resetLogin.status !== 200) throw new Error('Python could not verify TypeScript maintenance password')
+      const restoredPassword = await fetch('http://127.0.0.1:8080/api/v1/users/1/reset-password', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: rollbackCookie }, body: JSON.stringify({ password: 'preview-only-password' }) })
+      if (restoredPassword.status !== 200) throw new Error('Python did not resume sole user writer ownership')
       for (const path of ['/api/v1/auth/me', '/api/v1/users', '/api/v1/servers']) {
         const restored = await fetch(`http://127.0.0.1:8080${path}`, { headers: { Cookie: rollbackCookie } })
         if (restored.status !== 200 || restored.headers.get('x-api-implementation') !== 'fastapi-fixture') throw new Error('Original TS cookie/data did not survive ownership rollback')
