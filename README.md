@@ -147,3 +147,7 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 
 节点与实例的 3B 可选预览见 [3B 交接手册](docs/阶段3B-交接运行手册.md) 和 [路由/schema 基线](docs/阶段3B-节点与实例基线.md)。代码 d416b63 的 Linux Verify [48837023014](https://github.com/Attillo123/mc-manager/actions/runs/48837023014) 已通过真实 PostgreSQL、Panel 替身、Nginx、Vue 节点管理、React 发现和回退合同。使用 `compose.nodes-preview.yaml` 叠加 3A 隔离配置，生命周期、玩家工具和备份继续由 Python 执行；默认仍为 FastAPI，本阶段不合并或部署，生产与真实节点未验收。
 
+## TypeScript 生命周期 3C 子片可选预览
+
+[PR #9](https://github.com/Attillo123/mc-manager/pull/9) 在 #8/398817e 之上接管现有 start/stop/restart/save 四个 POST 动作，保留旧 Vue 确认入口及 React 返回链接。隔离环境在 3A/3B 配置之后叠加 `compose.lifecycle-preview.yaml`，使四动作和详情缓存由同一 TS 执行方处理；默认仍为 FastAPI。备份创建和生命周期共用实例锁，start/restart 保留活动/未知备份的 `BACKUP_BUSY`，没有新任务表或通用远程命令。首轮 Linux Verify [48841016803](https://github.com/Attillo123/mc-manager/actions/runs/48841016803) 已通过真实 PostgreSQL、Panel 替身和 Nginx 合同；扩充验收及仅生命周期/完整回退步骤见 [3C 生命周期交接](docs/阶段3C-生命周期交接.md)。玩家、工具、图鉴与共享日志查询继续归 Python，生产与真实 JVM 未验收。
+
