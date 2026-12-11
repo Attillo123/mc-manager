@@ -13,7 +13,7 @@ const trimMessage=(value:string)=>value.replace(/^[\u0009-\u000d\u001c-\u0020\u0
 const format = (value: number) => { coordinate(value); const text=String(value); if (!/[eE]/.test(text)) return text; const [mantissa, exponent]=text.toLowerCase().split('e'); const negative=mantissa.startsWith('-'), digits=mantissa.replace('-','').replace('.',''); const point=(mantissa.replace('-','').split('.')[0].length)+Number(exponent); return (negative?'-':'')+(point<=0?'0.'+'0'.repeat(-point)+digits:point>=digits.length?digits+'0'.repeat(point-digits.length):digits.slice(0,point)+'.'+digits.slice(point)) }
 function payload(request: FastifyRequest, action: CommandAction): Record<string, unknown> {
   const body=request.body
-  if(body===undefined || body===null) throw new HttpFailure(422,[{type:'missing',loc:['body'],msg:'Field required'}])
+  if(body===undefined) throw new HttpFailure(422,[{type:'missing',loc:['body'],msg:'Field required'}])
   if(!body || typeof body!=='object' || Array.isArray(body)) throw new HttpFailure(422,[{type:'model_attributes_type',loc:['body'],msg:'Input should be a valid dictionary or object to extract fields from'}])
   const input={...body as Record<string,unknown>}, issues:Issue[]=[]
   const floatFields=(body as Record<symbol,Set<string>>)[jsonFloatFields]||new Set<string>()
