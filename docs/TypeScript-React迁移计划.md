@@ -142,7 +142,7 @@
 | 3A | 用户、登录和权限 | Python → TS，切换时 auth 与 users 同批路由 | 原 Cookie/JWT/Argon2id、实时停用与角色检查、管理员初始化与重置密码工具；随后停止阶段二鉴权转发 |
 | 3B | 节点与实例发现 / 详情状态 | 默认 Python；可选 NODES_OWNER=typescript 时节点、同步和详情缓存归 TS，Python 生命周期操作后的刷新同样委托 TS；模块锁与节点共享/独占锁防止跨模块双写/删除竞争 | PR #8、代码 d416b63、Verify 48837023014 已验收 Fernet、前缀/分页、联合键、同步重复/竞争/整批回滚、缓存与远端错误、节点删除级联及 BACKUP_BUSY；详见 5.6 |
 | 3C | 生命周期、玩家、结构化工具、版本图鉴 | 默认 Python；独立可选预览分别由 LIFECYCLE_OWNER 接管四生命周期、CATALOG_OWNER 接管 options/PNG、COMMANDS_OWNER 接管八工具/玩家动作，均保持同组单一执行方 | PR #9/#10/#11 见 5.7–5.8；备份实例锁与 BACKUP_BUSY、有限 Panel 命令、精确版本/PNG、旧 Vue 和回退已验收；玩家 GET/locate 与 3D 共享日志窗口仍统一 Python |
-| 3D | 世界规则、白名单 | Python → TS，含查询与解析锁 | 当前值与过时日志区分，规则类型/范围、26.3 命令反馈、server.properties 来源，缺数据明确不可用 |
+| 3D | 世界规则、白名单及玩家 GET/locate | 草稿 PR #12 已实现整组领域、HTTP 和 SHARED_GAME_OWNER，默认 Python；尚待 Linux 验收 | 37 项本机 TS 测试通过，含 26.3 目录 Python 差分和取消；真实两后端/PG/Nginx/Vue 回退合同在 CI，不能声明完成，见共享协调进度 |
 | 3E | 备份与任务恢复 | Python → TS，创建/执行/查询 reconcile/释放互斥一起接管 | 幂等请求 ID、状态机、远端 ZIP 回执、任务未知、生命周期互斥及单 worker 限制 |
 
 跨模块共享的保护先做好再切换：例如 3C 生命周期接管后，仍必须查询 Python 负责的 `backup_jobs.active_server_id`，保持 start/restart 的 `BACKUP_BUSY`；节点删除不能与执行中任务互相破坏。转移共享写路径时扩大到同一小批路由，或暂时转发给旧负责人，不能让两个 ORM 同时更新同一实例状态。
