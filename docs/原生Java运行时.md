@@ -104,4 +104,6 @@ Linux CI 用 Java 21 编译的确定性 FixtureServer 覆盖实际 JVM 生命周
 
 `python runtime/tests/native_smoke.py --jar /path/to/server.jar` 可在已取得服务端且明确同意 EULA 后执行真实游戏测试，须显式设置 `MINECRAFT_EULA_ACCEPTED=true`。测试只绑定 Linux 本机随机游戏端口，使用临时世界，验证启动就绪、say、零在线玩家查询、保存停止、世界快照恢复及再次启动，不覆盖真实玩家加入、模组、跨主机、性能或全部 Minecraft 版本。实际运行结果和准确版本记录在 PR 验证报告中；MCP/ACP 未实现。
 
-CI 的真实游戏步骤默认跳过，只有仓库变量 `MINECRAFT_EULA_ACCEPTED=true`（运维已明确同意 [Minecraft EULA](https://www.minecraft.net/en-us/eula)）才会下载官方 1.21.1 服务端、核对官方元数据尺寸与 SHA-1 并执行同一测试。下载脚本本身不接受 EULA、不提交 JAR 到仓库。若未授权，应保留跳过并明确记录 fixture 与实机结果的区别。
+CI 的真实游戏步骤默认跳过，仅允许在 `workflow_dispatch` 单次运行中显式选择布尔输入 `minecraft_eula_accepted=true`，表示有权同意 [Minecraft EULA](https://www.minecraft.net/en-us/eula) 并仅用于本次临时 1.21.1 测试。workflow 名称为 `Verify`，文件 `.github/workflows/verify.yml`，本 PR ref 为 `feature/native-java-runtime`；push、pull_request 以及输入为 false 的手动运行均不执行真实游戏步骤，不读取或修改仓库级同意变量。该步骤才会下载官方服务端、核对元数据尺寸与 SHA-1 并执行测试。下载脚本本身不接受 EULA、不提交 JAR 到仓库。若未授权，应保留跳过并明确记录 fixture 与实机结果的区别。
+
+目前没有用户授权接受该条款，官方 Minecraft 实机检查仍待一次性授权。已有 Linux JVM fixture 结果只证明进程与协议闭环，不能声称已验收真实 Minecraft 1.21.1 或 26.3。合成 fixture 的 EULA 门禁测试文件不用于任何 Minecraft JAR。
