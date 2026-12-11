@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import http from 'node:http'
 import { test } from 'node:test'
 
 const base = 'http://127.0.0.1:8080'
@@ -37,9 +38,18 @@ test('write Origin protection and forwarded Host/proto remain owned by FastAPI',
   assert.equal(blocked.status, 403)
   assert.equal((await blocked.json()).code, 'ORIGIN_NOT_ALLOWED')
   assert.equal(blocked.headers.get('x-api-implementation'), 'fastapi-fixture')
-  const slash = await fetch(`${base}/api/v1/servers/?x=1`, { headers: { Host: 'preview.example:8080', 'X-Forwarded-Proto': 'https' }, redirect: 'manual' })
-  assert.equal(slash.status, 307)
-  assert.equal(slash.headers.get('location'), 'https://preview.example:8080/api/v1/servers?x=1')
+  const slash = await new Promise((resolve, reject) => {
+    const request = http.request(`${base}/api/v1/servers/?x=1`, {
+      headers: { Host: 'preview.example:8080', 'X-Forwarded-Proto': 'https' },
+    }, response => {
+      response.resume()
+      response.on('end', () => resolve(response))
+    })
+    request.on('error', reject)
+    request.end()
+  })
+  assert.equal(slash.statusCode, 307)
+  assert.equal(slash.headers.location, 'https://preview.example:8080/api/v1/servers?x=1')
   const options = await fetch(`${base}/api/v1/servers`, { method: 'OPTIONS', headers: { Origin: base, 'Access-Control-Request-Method': 'GET' } })
   assert.equal(options.status, 200)
   assert.equal(options.headers.get('access-control-allow-origin'), base)
