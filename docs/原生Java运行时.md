@@ -4,7 +4,7 @@
 
 ## 实际依赖和实例准备
 
-- 原生进程管理仅支持 Linux，Go 1.25 构建；非 Linux 仍可使用健康服务和 CLI，但配置原生数据目录后会明确拒绝启动。
+- 原生进程管理仅支持 Linux，最低 Go 1.25.2 构建（需要该补丁修复 Linux `os.Root.OpenRoot` 的子根路径名称）；非 Linux 仍可使用健康服务和 CLI，但配置原生数据目录后会明确拒绝启动。
 - 运维明确提供绝对路径 `MC_RUNTIME_DATA` 和 `MC_RUNTIME_JAVA`，后者为实际 Java 可执行文件。不要使用 root 运行，也不要在两个运行时之间共享同一数据根目录；文件锁会拒绝第二个所有者。
 - 实例须已存在于 `<MC_RUNTIME_DATA>/instances/<id>/`。ID 为 1–48 个小写字母、数字或短横线，首字符不能是短横线。登记只接受 ID、显示名称、JAR 文件名和 256–16384 MiB 内存上限，不接受工作目录、shell、Java 路径或额外 JVM 参数。
 - JAR 是用户自行取得并信任的 Minecraft Java 服务端；用户须已同意对应 EULA，准备含 `eula=true` 的 `eula.txt`。运行时不下载 JAR、不替用户接受 EULA。Java 版本必须与该 JAR 匹配；可选镜像提供 Java 21，不代表支持需要其他 Java 版本的服务端或 26.3。

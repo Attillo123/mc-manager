@@ -88,7 +88,9 @@ func eventually(t *testing.T, condition func() bool) {
 
 func TestNativeLifecycleAndPersistence(t *testing.T) {
 	m, dir := newFixture(t)
-	t.Logf("root=%q java=%q", m.root.Name(), m.java)
+	if !filepath.IsAbs(m.root.Name()) {
+		t.Fatal("data root must retain its absolute name")
+	}
 	if _, err := New(dir, m.java); err == nil {
 		t.Fatal("duplicate owner accepted")
 	}
