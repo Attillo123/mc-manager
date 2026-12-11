@@ -14,6 +14,7 @@ const name = `mc_pilot_test_${suffix}`
 const role = `mc_pilot_reader_${suffix}`
 const password = `fixture_${suffix}`
 const nginx = process.argv.includes('--nginx')
+const authUsers = process.argv.includes('--auth-users')
 const children = []
 const containers = []
 const files = []
@@ -79,6 +80,7 @@ try {
     FASTAPI_ORIGIN: 'http://127.0.0.1:8000', AUTH_TIMEOUT_MS: '250', HOST: '127.0.0.1', PORT: '3000',
     PILOT_TEST_PYTHON: python, PILOT_TEST_ROOT: root,
   }
+  if (authUsers) Object.assign(environment, { AUTH_USERS_OWNER: 'typescript', AUTH_CONTRACT_BASELINE: '1' })
   await writeFile(environment.PILOT_TEST_CONTROL, '{}')
   await writeFile(environment.PILOT_TEST_AUDIT, '')
   run(python, ['-m', 'alembic', 'upgrade', 'head'], { cwd: join(root, 'backend'), env: environment })
@@ -89,7 +91,10 @@ try {
     await owner.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC`)
     await owner.query(`GRANT USAGE ON SCHEMA public TO ${role}`)
     await owner.query(`GRANT SELECT (id,node_id,remote_daemon_id,remote_instance_id,name,instance_type,reported_version,last_status) ON public.server_instances TO ${role}`)
-    await owner.query(`ALTER ROLE ${role} IN DATABASE ${name} SET default_transaction_read_only = on`)
+    if (authUsers) {
+      await owner.query(`GRANT SELECT,INSERT,UPDATE ON public.users TO ${role}`)
+      await owner.query(`GRANT USAGE ON SEQUENCE public.users_id_seq TO ${role}`)
+    } else await owner.query(`ALTER ROLE ${role} IN DATABASE ${name} SET default_transaction_read_only = on`)
   } finally { await owner.end() }
   run(python, ['backend-ts/scripts/fixture_api.py', '--seed'], { env: environment })
   environment.PILOT_TEST_EXPIRED = run(python, ['backend-ts/scripts/fixture_api.py', '--expired'], { env: environment })
@@ -98,13 +103,13 @@ try {
   if (nginx) {
     run('docker', ['build', '-f', 'backend-ts/Dockerfile', '-t', `mc-pilot-api:${suffix}`, '.'])
     const container = `mc-pilot-api-${suffix}`; containers.push(container)
-    run('docker', ['run', '-d', '--name', container, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, `mc-pilot-api:${suffix}`])
+    run('docker', ['run', '-d', '--name', container, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, ...(authUsers ? ['-e', 'AUTH_USERS_OWNER=typescript', '-e', `APP_SECRET_KEY=${environment.APP_SECRET_KEY}`] : []), `mc-pilot-api:${suffix}`])
   } else {
     background(process.execPath, ['backend-ts/dist/main.js'], environment, 'fastify')
   }
   await wait('http://127.0.0.1:3000/health')
   const testEnv = { ...environment, PILOT_TEST_LOG_DIR: logPath }
-  const contracts = spawnSync(process.execPath, ['--test', 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
+  const contracts = spawnSync(process.execPath, ['--test', authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
   if (contracts.status !== 0) throw new Error('Real PostgreSQL/FastAPI/Fastify contract failed')
   if (nginx) {
     // Only test setup mutates fixture rows. The service remains SELECT-only.
@@ -115,7 +120,7 @@ try {
     const container = `mc-pilot-nginx-${suffix}`; containers.push(container)
     const startNginx = enabled => {
       run('docker', ['run', '-d', '--name', container, '--network', 'host', '--add-host', 'backend:127.0.0.1', '--add-host', 'backend-ts:127.0.0.1',
-        ...(enabled ? ['-v', `${join(root, 'frontend', 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
+        ...(enabled ? ['-v', `${join(root, 'frontend', authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
       run('docker', ['exec', container, 'nginx', '-t'])
     }
     const browser = () => {
@@ -125,7 +130,7 @@ try {
       if (result.status !== 0) throw new Error('Existing React/Vue browser contract failed')
     }
     startNginx(true); await wait('http://127.0.0.1:8080/api/v1/health')
-    const proxy = spawnSync(process.execPath, ['--test', 'backend-ts/tests/proxy.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
+    const proxy = spawnSync(process.execPath, ['--test', authUsers ? 'backend-ts/tests/auth-proxy.test.mjs' : 'backend-ts/tests/proxy.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
     if (proxy.status !== 0) throw new Error('Exact Nginx routing contract failed')
     browser()
     run('docker', ['rm', '-f', container])

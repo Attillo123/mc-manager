@@ -115,8 +115,14 @@ jobs:
         env:
           PILOT_TEST_LOG_DIR: /tmp/fastify-pilot-contract
         run: npm --prefix backend-ts run test:contract -- --nginx
+      - name: Run auth/users PostgreSQL, cross-runtime sessions, Nginx and frontends
+        env:
+          PILOT_TEST_LOG_DIR: /tmp/auth-users-contract
+        run: npm --prefix backend-ts run test:contract -- --auth-users --nginx
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: fastify-pilot-contract-logs
-          path: /tmp/fastify-pilot-contract
+          path: |
+            /tmp/fastify-pilot-contract
+            /tmp/auth-users-contract
