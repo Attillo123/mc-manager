@@ -1,0 +1,84 @@
+"""Isolated contract HTTP service: real FastAPI/auth/database, fixture Panel only."""
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+
+import jwt
+import uvicorn
+from fastapi.responses import JSONResponse, RedirectResponse
+
+from app.core.crypto import encrypt_secret
+from app.core.database import SessionFactory
+from app.core.security import hash_password
+from app.main import app
+from app.models.mcsm_node import McsmNode
+from app.models.server_instance import ServerInstance
+from app.models.user import User
+from app.services.mcsm_client import McsmApiError, McsmClient, RemoteInstanceDetail
+
+audit = Path(os.environ["PILOT_TEST_AUDIT"])
+control = Path(os.environ["PILOT_TEST_CONTROL"])
+
+
+def record(event):
+    with audit.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(event, ensure_ascii=False) + "\n")
+
+
+@app.middleware("http")
+async def fixture_observability(request, call_next):
+    record({"method": request.method, "path": request.scope["raw_path"].decode(),
+            "identity_headers": any(name in request.headers for name in ("x-user", "x-role", "x-auth-url"))})
+    mode = json.loads(control.read_text(encoding="utf-8")) if control.exists() else {}
+    if request.url.path == "/api/v1/auth/me" and mode.get("auth"):
+        if mode["auth"] == "timeout":
+            await asyncio.sleep(0.8)
+        elif mode["auth"] == "redirect":
+            return RedirectResponse("http://127.0.0.1:18999/never-follow", status_code=307)
+        elif mode["auth"] == "malformed":
+            return JSONResponse({"secret": "fixture-upstream-secret"})
+        else:
+            return JSONResponse({"secret": "fixture-upstream-secret"}, status_code=503)
+    response = await call_next(request)
+    response.headers["X-API-Implementation"] = "fastapi-fixture"
+    return response
+
+
+async def remote_detail(self, daemon_id, instance_id):
+    record({"remote": "get_instance_detail", "instance": instance_id})
+    if instance_id == "offline":
+        raise McsmApiError("测试远端不可用，展示本地缓存", code="REMOTE_AUTH_FAILED")
+    return RemoteInstanceDetail(
+        daemon_id=daemon_id, instance_id=instance_id, name="Fixture survival",
+        instance_type="minecraft/java", reported_version=None, status="3",
+        current_players=0, max_players=20, process_info={"cpu": 0}, disk_usage=0,
+    )
+
+
+async def seed(browser=False):
+    async with SessionFactory() as db:
+        if browser:
+            node = McsmNode(name="Fixture node", base_url="https://panel.invalid", api_key_encrypted=encrypt_secret("fixture-key"))
+            db.add(node)
+            await db.flush()
+            db.add(ServerInstance(node_id=node.id, remote_daemon_id="fixture-daemon", remote_instance_id="live", name="Fixture survival", last_status="0"))
+            db.add(ServerInstance(node_id=node.id, remote_daemon_id="fixture-daemon", remote_instance_id="offline", name="Cached offline", last_status="0"))
+        else:
+            for name, role, active in (("preview-admin", "admin", True), ("preview-viewer", "viewer", True),
+                                      ("preview-disabled", "viewer", False), ("preview-deleted", "viewer", True)):
+                db.add(User(username=name, role=role, is_active=active, password_hash=hash_password("preview-only-password")))
+        await db.commit()
+
+
+if __name__ == "__main__":
+    if "--seed" in sys.argv or "--browser-seed" in sys.argv:
+        asyncio.run(seed("--browser-seed" in sys.argv))
+    elif "--expired" in sys.argv:
+        print(jwt.encode({"sub": "preview-admin", "exp": 1}, os.environ["APP_SECRET_KEY"], algorithm="HS256"))
+    else:
+        McsmClient.get_instance_detail = remote_detail
+        uvicorn.run(app, host="127.0.0.1", port=8000)

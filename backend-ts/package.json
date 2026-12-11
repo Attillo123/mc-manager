@@ -1,0 +1,16 @@
+{
+  "name": "mc-manager-readonly-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22 <25" },
+  "scripts": {
+    "dev": "tsx src/main.ts",
+    "build": "tsc",
+    "start": "node dist/main.js",
+    "test": "tsx --test tests/*.test.ts",
+    "test:contract": "node scripts/contract.mjs"
+  },
+  "dependencies": { "fastify": "5.12.9", "pg": "8.23.1" },
+  "devDependencies": { "@types/node": "22.10.5", "@types/pg": "8.15.6", "tsx": "4.23.15", "typescript": "5.7.3" }
+}

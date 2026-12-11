@@ -87,3 +87,36 @@ jobs:
         with:
           name: react-preview-failure
           path: frontend-react/test-results
+  fastify-readonly-pilot:
+    # Exercises the opt-in route with real PostgreSQL, FastAPI, Fastify and Nginx.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend-ts/package-lock.json
+            frontend/package-lock.json
+            frontend-react/package-lock.json
+      - run: pip install -e './backend[dev]'
+      - run: npm --prefix backend-ts ci
+      - run: npm --prefix backend-ts run build && npm --prefix backend-ts test
+      - run: npm --prefix frontend ci && npm --prefix frontend-react ci
+      - run: npm --prefix frontend test && npm --prefix frontend run build
+      - run: npm --prefix frontend-react run api:check && npm --prefix frontend-react test && npm --prefix frontend-react run build
+      - run: cd frontend-react && npx playwright install --with-deps chromium
+      - name: Run disposable PostgreSQL contracts, exact Nginx routing, React/Vue checks and rollback
+        env:
+          PILOT_TEST_LOG_DIR: /tmp/fastify-pilot-contract
+        run: npm --prefix backend-ts run test:contract -- --nginx
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fastify-pilot-contract-logs
+          path: /tmp/fastify-pilot-contract
