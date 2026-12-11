@@ -12,6 +12,7 @@ temporary = tempfile.TemporaryDirectory(prefix="mc-manager-react-e2e-")
 os.environ.update(
     APP_ENV="test",
     APP_SECRET_KEY="react-e2e-fixture-secret-key-at-least-32",
+    APP_ENCRYPTION_KEY="",
     DATABASE_URL=f"sqlite+aiosqlite:///{Path(temporary.name).as_posix()}/test.db",
     BACKEND_CORS_ORIGINS="http://127.0.0.1:5174,http://127.0.0.1:4174,http://127.0.0.1:5173",
     INITIAL_ADMIN_USERNAME="",
@@ -46,7 +47,7 @@ async def seed():
 
 async def remote_detail(self, daemon_id, instance_id):
     if instance_id == "offline":
-        raise McsmApiError("REMOTE_AUTH_FAILED", "测试远端不可用，展示本地缓存")
+        raise McsmApiError("测试远端不可用，展示本地缓存", code="REMOTE_AUTH_FAILED")
     return RemoteInstanceDetail(
         daemon_id=daemon_id, instance_id=instance_id,
         name="Fixture survival", instance_type="minecraft/java", reported_version=None,

@@ -13,7 +13,7 @@ try {
   const types = astToString(await openapiTS(JSON.parse(snapshot)))
   for (const [path, content] of [['openapi.json', snapshot], ['src/api/schema.d.ts', types]]) {
     if (process.argv.includes('--check')) {
-      if (await readFile(path, 'utf8') !== content) throw new Error(`${path} differs; run npm run api:generate`)
+      if ((await readFile(path, 'utf8')).replace(/\r\n/g, '\n') !== content) throw new Error(`${path} differs; run npm run api:generate`)
     } else await writeFile(path, content)
   }
 } finally { await rm(temporary, { recursive: true, force: true }) }

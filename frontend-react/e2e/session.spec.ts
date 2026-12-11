@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { createHmac } from 'node:crypto'
 
 async function signIn(page: import('@playwright/test').Page, role: 'admin' | 'viewer') {
   await page.getByLabel('用户名', { exact: true }).fill(`preview-${role}`)
@@ -51,12 +52,46 @@ for (const role of ['admin', 'viewer'] as const) {
   })
 }
 test('expired Cookie redirects a directly opened detail; unsafe redirects stay in React', async ({ page, context }) => {
-  // Fixed expired JWT is intentionally unsigned/invalid as well; real backend
-  // expiry verification is separately covered by its security tests.
-  await context.addCookies([{ name: 'mc_manager_session', value: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwcmV2aWV3LWFkbWluIiwiZXhwIjoxfQ.invalid', url: process.env.E2E_BASE_URL || 'http://127.0.0.1:4174', httpOnly: true, sameSite: 'Lax' }])
+  // Valid fixture signature: this checks expiry rather than malformed-token rejection.
+  const unsigned = [ { alg: 'HS256', typ: 'JWT' }, { sub: 'preview-admin', exp: 1 } ]
+    .map(value => Buffer.from(JSON.stringify(value)).toString('base64url')).join('.')
+  const signature = createHmac('sha256', 'react-e2e-fixture-secret-key-at-least-32').update(unsigned).digest('base64url')
+  await context.addCookies([{ name: 'mc_manager_session', value: `${unsigned}.${signature}`, url: process.env.E2E_BASE_URL || 'http://127.0.0.1:4174', httpOnly: true, sameSite: 'Lax' }])
+  const expired = await page.request.get('/api/v1/auth/me')
+  expect(expired.status()).toBe(401)
+  expect((await expired.json()).message).toBe('登录已失效')
   await page.goto('/react/servers/1')
   await expect(page).toHaveURL(/\/react\/login/)
   await page.goto('/react/login?redirect=//evil.invalid')
   await signIn(page, 'admin')
   await expect(page).toHaveURL(/\/react\/servers$/)
+})
+
+test('Nginx serves both histories, static assets and security/cache headers', async ({ page }) => {
+  test.skip(!process.env.E2E_BASE_URL, 'Production Nginx contract is exercised in Linux CI')
+  const redirect = await page.request.get('/react', { maxRedirects: 0 })
+  expect(redirect.status()).toBe(308)
+  for (const path of ['/react/servers/1', '/servers/1']) {
+    const response = await page.request.get(path)
+    expect(response.status()).toBe(200)
+    expect(response.headers()['cache-control']).toContain('no-cache')
+    expect(response.headers()['x-content-type-options']).toBe('nosniff')
+    expect(response.headers()['referrer-policy']).toBe('same-origin')
+    expect(response.headers()['content-security-policy']).toContain("frame-ancestors 'none'")
+    const html = await response.text()
+    const assets = [...html.matchAll(/(?:src|href)="([^\"]+\.(?:js|css))"/g)].map(match => match[1])
+    expect(assets.length).toBeGreaterThan(0)
+    for (const asset of assets) {
+      const resource = await page.request.get(asset)
+      expect(resource.status()).toBe(200)
+      expect(resource.headers()['cache-control']).toContain('max-age=31536000')
+      expect(resource.headers()['x-content-type-options']).toBe('nosniff')
+    }
+  }
+  expect((await page.request.get('/react/assets/missing.js')).status()).toBe(404)
+  expect((await page.request.get('/assets/missing.js')).status()).toBe(404)
+  const anonymous = await page.request.get('/api/v1/auth/me')
+  expect(anonymous.status()).toBe(401)
+  expect(anonymous.headers()['cache-control']).toBe('no-store')
+  expect((await anonymous.json()).request_id).toBe(anonymous.headers()['x-request-id'])
 })
