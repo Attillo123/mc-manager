@@ -89,9 +89,14 @@ func main() {
 		_ = server.Shutdown(shutdown)
 	}()
 	log.Print("mc-runtime starting")
+	failed := false
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		failed = true
 		log.Print("mc-runtime listener failed")
 		cancel()
 	}
 	<-finished
+	if failed {
+		os.Exit(1)
+	}
 }

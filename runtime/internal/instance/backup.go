@@ -198,7 +198,15 @@ func (m *Manager) recoverRestores() error {
 		if err = m.root.RemoveAll(stage); err != nil {
 			return err
 		}
+		for _, name := range []string{".", "instances"} {
+			if err = m.syncDir(name); err != nil {
+				return err
+			}
+		}
 		if err = m.root.Remove(entry.Name()); err != nil {
+			return err
+		}
+		if err = m.syncDir("."); err != nil {
 			return err
 		}
 	}
@@ -259,7 +267,7 @@ func (m *Manager) Restore(id, backup string) error {
 		return err
 	}
 	info, err = r.Lstat(i.status.Jar)
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 		return failure(422, "JAR_REQUIRED")
 	}
 	data, _ := json.Marshal(j)
@@ -304,6 +312,15 @@ func (m *Manager) Restore(id, backup string) error {
 	i.status.State, i.status.ExitCode, i.status.RecoveryRequired = "stopped", nil, false
 	i.mu.Unlock()
 	return nil
+}
+
+func (m *Manager) syncDir(name string) error {
+	dir, err := m.root.Open(name)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }
 
 func extract(root *os.Root, input io.Reader, limit int64) error {

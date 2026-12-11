@@ -88,6 +88,7 @@ func eventually(t *testing.T, condition func() bool) {
 
 func TestNativeLifecycleAndPersistence(t *testing.T) {
 	m, dir := newFixture(t)
+	t.Logf("root=%q java=%q", m.root.Name(), m.java)
 	if _, err := New(dir, m.java); err == nil {
 		t.Fatal("duplicate owner accepted")
 	}
@@ -238,5 +239,80 @@ func TestRegistrationRejectsSymlinksAndEula(t *testing.T) {
 	}
 	if _, err := m.Start("test"); err == nil {
 		t.Fatal("EULA bypass accepted")
+	}
+	if err := os.Remove(filepath.Join(dir, "instances/test/server.jar")); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "server.jar")
+	if err := os.WriteFile(outside, fixtureJar(t), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "instances/test/server.jar")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Backup("test"); err == nil {
+		t.Fatal("linked JAR backed up")
+	}
+}
+
+func TestCorruptBackupNeverReplacesInstance(t *testing.T) {
+	m, dir := newFixture(t)
+	marker := filepath.Join(dir, "instances/test/marker")
+	if err := os.WriteFile(marker, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.Backup("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "backups/test", b.ID+".tar.gz"), []byte("corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = m.Restore("test", b.ID); err == nil {
+		t.Fatal("corrupt backup restored")
+	}
+	if data, _ := os.ReadFile(marker); string(data) != "original" {
+		t.Fatal("original instance replaced on failure")
+	}
+}
+
+func TestStdinBackpressureDoesNotBlockStop(t *testing.T) {
+	m, _ := newFixture(t)
+	m.StopTimeout = 100 * time.Millisecond
+	if _, err := m.Start("test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Command("test", "stall"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool {
+		logs, _ := m.Logs("test", "", 0)
+		for _, l := range logs.Lines {
+			if l.Text == "stalled" {
+				return true
+			}
+		}
+		return false
+	})
+	finished := make(chan bool, 1)
+	go func() {
+		for range 128 {
+			if m.Command("test", strings.Repeat("a", 512)) != nil {
+				finished <- true
+				return
+			}
+		}
+		finished <- false
+	}()
+	select {
+	case failed := <-finished:
+		if !failed {
+			t.Fatal("fixture did not fill stdin")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stdin write blocked indefinitely")
+	}
+	if _, err := m.Stop("test"); err != nil {
+		t.Fatal(err)
 	}
 }

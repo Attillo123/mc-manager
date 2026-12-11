@@ -342,7 +342,7 @@ func (m *Manager) Start(id string) (Status, error) {
 	cmd.Stderr = stderr
 	if err = cmd.Start(); err != nil {
 		stdin.Close()
-		return Status{}, failure(500, "PROCESS_START_FAILED")
+		return Status{}, fmt.Errorf("%w: %v (directory %s)", failure(500, "PROCESS_START_FAILED"), err, cmd.Dir)
 	}
 	i.cmd, i.stdin, i.done = cmd, stdin, make(chan struct{})
 	i.status.State, i.status.PID, i.status.Ready, i.status.ExitCode = "running", cmd.Process.Pid, false, nil
