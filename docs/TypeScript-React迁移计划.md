@@ -240,6 +240,8 @@ Linux CI 运行 Python 419 tests、TS 21 tests、Vue 45 tests、React 6 tests、
 
 ## 6. 阶段四：独立决定 Minecraft 运行层的 Go / Node.js
 
+阶段3C有限工具/玩家动作独立 [PR #11](https://github.com/Attillo123/mc-manager/pull/11) 从开放#10/563f960建立 `feat/ts-commands-3c`，以 `feat/ts-tools-catalog-3c` 对比，路由与所有权见 [有限指令交接](./阶段3C-有限指令交接.md)。接管八个POST动作及原strict DTO、运行状态/精确版本资源校验和一次Panel命令，成功仅表示发送，不写实例缓存/任务，不改变DDL或权限；`COMMANDS_OWNER` 同批切八动作，模块锁拒绝双执行方。首轮真实PostgreSQL/两后端/Panel/Nginx差分通过，新增启动互斥和Vue/回退继续复验；本机TS26、Python420 passed/1 skipped、阶段4聚焦81、构建/Ruff/API通过，最终Linux证据待补记。玩家名单GET和locate与世界规则/白名单的共享日志窗口继续Python，预留3D同批协调，不声明移除Python或阶段三全部完成。
+
 阶段 3C 后续图鉴/工具选项切片已从开放 #9/390f998 创建独立 `feat/ts-tools-catalog-3c`、[PR #10](https://github.com/Attillo123/mc-manager/pull/10)，实际路由与共享查询边界见 [交接手册](./阶段3C-图鉴与工具选项交接.md)。`CATALOG_OWNER=typescript` 同批接管 GET tools/options 与 catalog PNG，读取打包的同一批准版本资源，远端 options 不写实例缓存；默认 Python，结构化动作、玩家及 locate/世界规则/白名单的共享日志查询继续 Python，等待后续共同协调边界。TS 25 tests、默认 Python 420 passed / 1 skipped、构建/Ruff/API 类型已通过；Linux 完整数据和 Range 差分已通过，精确 Nginx 修正后的最终检查待补记，不宣称剩余阶段 3C 已完成。
 
 管理前端和业务 API 的 TS 方向已确认；Minecraft JVM 的运行层语言现在不确定。阶段四单独形成决策记录，可独立采集证据，**不阻塞阶段一至三**。现有 MCSManager 路径始终保留，原生运行层作为新增适配目标；PR #1/#2 的实验可作为待核对材料，不自动成为架构前提或合并依赖。
