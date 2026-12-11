@@ -131,6 +131,10 @@ jobs:
         env:
           PILOT_TEST_LOG_DIR: /tmp/catalog-contract
         run: npm --prefix backend-ts run test:contract -- --catalog --nginx
+      - name: Run finite tools and player commands with single executor and rollback
+        env:
+          PILOT_TEST_LOG_DIR: /tmp/commands-contract
+        run: npm --prefix backend-ts run test:contract -- --commands --nginx
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -153,4 +157,5 @@ jobs:
             /tmp/nodes-contract
             /tmp/lifecycle-contract
             /tmp/catalog-contract
+            /tmp/commands-contract
             frontend-react/test-results

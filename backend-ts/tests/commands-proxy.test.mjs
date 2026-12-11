@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+test('commands exact POST paths retain Python shared queries and all other actions',async()=>{
+ const base='http://127.0.0.1:8080',login=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'preview-admin',password:'preview-only-password'})}),headers={Cookie:login.headers.get('set-cookie').split(';')[0]}
+ for(const [method,path,implementation] of [['POST','tools/give','fastify-pilot'],['POST','tools/effect','fastify-pilot'],['POST','tools/teleport','fastify-pilot'],['POST','tools/fill','fastify-pilot'],['POST','players/Steve/kick','fastify-pilot'],['POST','players/Steve/ban','fastify-pilot'],['POST','players/Steve/pardon','fastify-pilot'],['POST','players/Steve/message','fastify-pilot'],['GET','players','fastapi-fixture'],['GET','tools/give','fastapi-fixture'],['POST','tools/locate','fastapi-fixture'],['POST','players/Steve/op','fastapi-fixture'],['GET','gamerules','fastapi-fixture'],['GET','whitelist','fastapi-fixture'],['POST','players/Steve/%6bick','fastapi-fixture']]){const response=await fetch(base+'/api/v1/servers/1/'+path,{method,headers});assert.equal(response.headers.get('x-api-implementation'),implementation,method+' '+path)}
+})
