@@ -7,6 +7,8 @@ import {createApp} from '../src/app.js'
 import {config} from '../src/config.js'
 import {signSession} from '../src/session.js'
 import type {NodesStore} from '../src/nodes-store.js'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 const request=(body:unknown,player='Steve')=>({body,params:{player}} as unknown as FastifyRequest)
 test('finite command builders preserve exact actions, Unicode and decimal boundaries',()=>{
   const vectors:[CommandAction,unknown,string][]=[
@@ -43,4 +45,28 @@ test('HTTP strict integers retain JSON token kinds and permissions before sendin
   assert.equal((await app.inject({method:'POST',url:'/api/v1/servers/1/players/Steve/kick',headers})).statusCode,401)
   assert.equal(calls.length,1)
  }finally{await app.close()}
+})
+test('synthetic DTO and command vectors match original Python validation',()=>{
+ const valid:Record<string,Record<string,unknown>>={
+  give:{target_player:'Steve',item_id:'diamond',count:1},
+  effect:{target_player:'Steve',effect_id:'speed',level:1,duration:60},
+  teleport:{target_player:'Steve',x:0,y:0,z:0},
+  fill:{x1:0,y1:0,z1:0,x2:0,y2:0,z2:0,block_id:'stone'},
+  message:{message:'中文 😀'}
+ }
+ const vectors:{action:CommandAction;body:unknown}[]=[]
+ for(const [action,body] of Object.entries(valid)){
+  vectors.push({action:action as CommandAction,body})
+  for(const key of Object.keys(body)) for(const value of [null,true,[],{},'', 'bad\ninput',-1,0,30000001,1.5])vectors.push({action:action as CommandAction,body:{...body,[key]:value}})
+  vectors.push({action:action as CommandAction,body:{...body,extra:'not reflected'}})
+ }
+ for(const message of [' '.repeat(2),'字'.repeat(256),'字'.repeat(257),'\u0085中文\u0085','\ufeff中文\ufeff','abc\u0000def'])vectors.push({action:'message',body:{message}})
+ const oracle=spawnSync(process.env.PYTHON||'python',[fileURLToPath(new URL('../scripts/commands_oracle.py',import.meta.url))],{input:JSON.stringify(vectors),encoding:'utf8',env:{...process.env,PYTHONUTF8:'1'}})
+ assert.equal(oracle.status,0,oracle.stderr)
+ const expected=oracle.stdout.trim().split('\n').map(line=>JSON.parse(line))
+ for(let i=0;i<vectors.length;i++){
+  const vector=vectors[i];let actual
+  try{actual={command:commandInput(request(vector.body),vector.action).command}}catch(error){if(!(error instanceof HttpFailure))throw error;actual={detail:error.detail}}
+  assert.deepEqual(actual,expected[i],JSON.stringify(vector))
+ }
 })

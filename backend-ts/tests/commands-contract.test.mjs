@@ -20,6 +20,8 @@ test('finite command parity, rejected parameters, live roles, single send and un
  const before=(await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows
  const tasks=(await owner.query('SELECT row_to_json(t)::text AS row FROM backup_jobs t')).rows
  assert.equal((await owner.query('SELECT pg_try_advisory_lock(736301,6) AS locked')).rows[0].locked,false)
+ const restricted=new pg.Client({connectionString:process.env.NODES_DATABASE_URL});await restricted.connect()
+ try{for(const sql of ["UPDATE users SET role=role","UPDATE backup_jobs SET status=status","CREATE TABLE forbidden_commands_probe(id int)"])await assert.rejects(restricted.query(sql),error=>error.code==='42501')}finally{await restricted.end()}
  const compare=async(path,body,cookie=admin)=>{const a=await request(python,path,cookie,body),b=await request(ts,path,cookie,body);assert.equal(b.status,a.status,path);assert.deepEqual(b.body,a.body,path);return b}
  const vectors=[
  ['tools/give',{target_player:'Steve',item_id:'diamond',count:64},'give Steve minecraft:diamond 64'],
@@ -42,7 +44,8 @@ test('finite command parity, rejected parameters, live roles, single send and un
  await owner.query("UPDATE users SET is_active=false WHERE username='preview-admin'");assert.equal((await compare('/servers/'+ids[0]+'/players/Steve/kick')).status,401);await owner.query("UPDATE users SET is_active=true WHERE username='preview-admin'")
  for(const failure of ['auth-http','http','auth-api','api','invalid-json','timeout']){await mode({command_mode:failure});const start=(await events()).length;assert.equal((await compare('/servers/'+ids[0]+'/players/Steve/kick')).status,502);assert.equal((await events()).slice(start).filter(row=>row.path.endsWith('/command')).length,2)}
  await mode({reject_save:true});assert.equal((await compare('/servers/'+ids[0]+'/players/Steve/kick')).body.code,'REMOTE_COMMAND_REJECTED')
- await mode({});const results=await Promise.all(ids.map(id=>request(ts,'/servers/'+id+'/players/Steve/message',admin,{message:'并发'})));assert.ok(results.every(result=>result.status===200))
+ await mode({});const concurrentStart=(await events()).length;const results=await Promise.all(ids.map(id=>request(ts,'/servers/'+id+'/players/Steve/message',admin,{message:'并发'})));assert.ok(results.every(result=>result.status===200))
+ const sent=(await events()).slice(concurrentStart).filter(row=>row.command);assert.equal(sent.length,2);assert.deepEqual(sent.map(row=>row.daemon).sort(),['first-daemon','second-daemon'])
  assert.deepEqual((await owner.query('SELECT row_to_json(t)::text AS row FROM server_instances t ORDER BY id')).rows,before);assert.deepEqual((await owner.query('SELECT row_to_json(t)::text AS row FROM backup_jobs t')).rows,tasks)
  console.log('Eight finite commands: exact Python parity, input/live role rejection, one send, remote faults, cross-instance and zero cache/tasks passed')
 })
