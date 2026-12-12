@@ -313,10 +313,17 @@ try {
       if (resetAdmin.status !== 0) throw new Error('TypeScript administrator reset failed after stopping writer')
       const rejectViewer = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-viewer'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
       if (rejectViewer.status !== 1) throw new Error('Administrator tool expanded viewer privileges')
+      if (backups) {
+        const rollbackRole = new pg.Client({ connectionString: ownerUrl.href }); await rollbackRole.connect()
+        try {
+          await rollbackRole.query(`REVOKE INSERT ON public.backup_jobs FROM ${nodeRole}`)
+          await rollbackRole.query(`REVOKE UPDATE(status,message,finished_at,active_server_id) ON public.backup_jobs FROM ${nodeRole}`)
+        } finally { await rollbackRole.end() }
+      }
       const old = pythonService
       old.kill('SIGTERM')
       await new Promise(resolve => old.once('exit', resolve))
-      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0', NODES_OWNER: 'python', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', CATALOG_OWNER: 'python', COMMANDS_OWNER:'python', SHARED_GAME_OWNER:'python', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0', SHARED_GAME_CONTRACT_BASELINE:'0' }, 'fastapi-rollback')
+      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0', NODES_OWNER: 'python', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', CATALOG_OWNER: 'python', COMMANDS_OWNER:'python', SHARED_GAME_OWNER:'python', BACKUPS_OWNER:'python', BACKUPS_CONTRACT_BASELINE:'0', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0', SHARED_GAME_CONTRACT_BASELINE:'0' }, 'fastapi-rollback')
       await wait('http://127.0.0.1:8000/api/v1/health')
     }
     startNginx(false); await wait('http://127.0.0.1:8080/api/v1/health')
