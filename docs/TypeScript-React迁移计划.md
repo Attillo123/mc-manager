@@ -28,7 +28,7 @@
 | 文档准备 | 完成设计与代码证据核对，检查结果见文档 PR | 从文档提交创建实现短分支 |
 | 阶段一 React 前端 | 1A 代码已实现：`frontend-react/` 登录、列表、详情/状态；默认入口仍为 Vue，验证边界见 [验收记录](./React-1A验收.md) | 1A 审查与 CI 后可接续只读 Fastify 试点；1B 管理页面尚未迁移 |
 | 阶段二 Fastify 试点 | PR #5、#6 已合入；`main` 的 `113751eabbfc2fcc08a9eb441fc0498b032f5837` 在 Linux Verify [48819514573](https://github.com/Attillo123/mc-manager/actions/runs/48819514573) 全部通过，含隔离 PostgreSQL、真实 FastAPI/Fastify、Nginx 精确选路、React/Vue 与回退合同；本机 Docker Linux 引擎不可用 | 阶段三 3A 在独立分支实施；生产切流与真实 Minecraft 部署未执行 |
-| 阶段三业务 API | 3A/3B 的 PR #7/#8、3C 生命周期/图鉴的 PR #9/#10 已验收；3C 有限工具/玩家八动作 [PR #11](https://github.com/Attillo123/mc-manager/pull/11) 代码 5711cfa 的 Verify [48863206529](https://github.com/Attillo123/mc-manager/actions/runs/48863206529)、[48863192581](https://github.com/Attillo123/mc-manager/actions/runs/48863192581) 八项全绿，含原 Vue 和回退；仍复用参数化 SQL 与 Alembic DDL | 默认 FastAPI，不合并或部署；#11 堆叠开放 #10/563f960，见 5.7–5.8 和 [有限指令交接](./阶段3C-有限指令交接.md)；玩家 GET/locate 与世界规则/白名单共享日志查询仍 Python，留到 3D 同批协调，备份留 3E |
+| 阶段三业务 API | 3A/3B 的 PR #7/#8、3C PR #9/#10/#11 已验收；3D PR #12/#13 已合入 `feat/ts-commands-3c`，详见 [共享协调记录](./阶段3D-共享协调进度.md) | 3A–3D 代码已在堆叠功能基线；本分支 3E 接管现有 backup_jobs 任务与恢复，独立短 PR，仍由 Alembic 管 DDL |
 | 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |
 
 每个实现 PR 更新此表及对应验收记录，写清“代码已实现 / 自动化已通过 / 真实环境已验证 / 未验证项”。小切片先交付，后续阶段按依赖接续；这是执行和回归清单，无需为每个条目另设人工审批。
@@ -142,8 +142,8 @@
 | 3A | 用户、登录和权限 | Python → TS，切换时 auth 与 users 同批路由 | 原 Cookie/JWT/Argon2id、实时停用与角色检查、管理员初始化与重置密码工具；随后停止阶段二鉴权转发 |
 | 3B | 节点与实例发现 / 详情状态 | 默认 Python；可选 NODES_OWNER=typescript 时节点、同步和详情缓存归 TS，Python 生命周期操作后的刷新同样委托 TS；模块锁与节点共享/独占锁防止跨模块双写/删除竞争 | PR #8、代码 d416b63、Verify 48837023014 已验收 Fernet、前缀/分页、联合键、同步重复/竞争/整批回滚、缓存与远端错误、节点删除级联及 BACKUP_BUSY；详见 5.6 |
 | 3C | 生命周期、玩家、结构化工具、版本图鉴 | 默认 Python；独立可选预览分别由 LIFECYCLE_OWNER 接管四生命周期、CATALOG_OWNER 接管 options/PNG、COMMANDS_OWNER 接管八工具/玩家动作，均保持同组单一执行方 | PR #9/#10/#11 见 5.7–5.8；备份实例锁与 BACKUP_BUSY、有限 Panel 命令、精确版本/PNG、旧 Vue 和回退已验收；玩家 GET/locate 与 3D 共享日志窗口仍统一 Python |
-| 3D | 世界规则、白名单及玩家 GET/locate | 草稿 PR #12 已实现整组领域、HTTP 和 SHARED_GAME_OWNER，默认 Python；尚待 Linux 验收 | 37 项本机 TS 测试通过，含 26.3 目录 Python 差分和取消；真实两后端/PG/Nginx/Vue 回退合同在 CI，不能声明完成，见共享协调进度 |
-| 3E | 备份与任务恢复 | Python → TS，创建/执行/查询 reconcile/释放互斥一起接管 | 幂等请求 ID、状态机、远端 ZIP 回执、任务未知、生命周期互斥及单 worker 限制 |
+| 3D | 世界规则、白名单及玩家 GET/locate | PR #12 以旧 head 58df3fd 合入，合并后修正经 PR #13 合入 f1721f3；共享组验收完成 | 84f94f5 完整 Verify 48922153715 与 #13 post-merge Verify 均五项全绿，具体代码覆盖和时间线见[共享协调记录](./阶段3D-共享协调进度.md) |
+| 3E | 备份与任务恢复 | 当前 `feat/ts-backups-3e` 分支实现中；`BACKUPS_OWNER` 默认 Python，TS 同批接管创建/执行/reconcile/释放互斥 | [3E 接管手册](./阶段3E-备份接管手册.md) 记录现有 schema 单写、远端 ZIP 回执、unknown 恢复、生命周期互斥；须当前 SHA Linux CI 全绿后才标验收完成 |
 
 跨模块共享的保护先做好再切换：例如 3C 生命周期接管后，仍必须查询 Python 负责的 `backup_jobs.active_server_id`，保持 start/restart 的 `BACKUP_BUSY`；节点删除不能与执行中任务互相破坏。转移共享写路径时扩大到同一小批路由，或暂时转发给旧负责人，不能让两个 ORM 同时更新同一实例状态。
 

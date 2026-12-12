@@ -191,3 +191,36 @@ jobs:
           path: |
             /tmp/shared-game-contract
             frontend-react/test-results
+  backups-module:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend-ts/package-lock.json
+            frontend/package-lock.json
+            frontend-react/package-lock.json
+      - run: pip install -e './backend[dev]'
+      - run: npm --prefix backend-ts ci && npm --prefix backend-ts run build && npm --prefix backend-ts test
+      - run: npm --prefix frontend ci && npm --prefix frontend-react ci
+      - run: npm --prefix frontend test && npm --prefix frontend run build
+      - run: npm --prefix frontend-react run api:check && npm --prefix frontend-react test && npm --prefix frontend-react run build
+      - run: cd frontend-react && npx playwright install --with-deps chromium
+      - name: Run backup ownership, recovery, React/Vue, Nginx and rollback contracts
+        env:
+          PILOT_TEST_LOG_DIR: /tmp/backups-contract
+        run: npm --prefix backend-ts run test:contract -- --backups --shared-game --nginx
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: backups-contract-logs
+          path: |
+            /tmp/backups-contract
+            frontend-react/test-results

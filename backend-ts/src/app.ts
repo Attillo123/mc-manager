@@ -10,6 +10,7 @@ import { registerLifecycle } from './lifecycle.js'
 import { registerCatalog } from './catalog.js'
 import { registerCommands } from './commands.js'
 import { registerSharedGame } from './shared-http.js'
+import { registerBackups } from './backups.js'
 
 type ErrorBody = { code: string; message: string; detail: unknown }
 const unavailable: ErrorBody = {
@@ -28,7 +29,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
     genReqId: () => randomUUID().replaceAll('-', ''), requestIdHeader: false,
     logger: { level: 'error', redact: ['req.headers.cookie', 'req.headers.authorization'] },
   })
-  if (settings.auth) installAuthParsing(app, !!settings.nodes, !!settings.commands, !!settings.sharedGame)
+  if (settings.auth) installAuthParsing(app, !!settings.nodes, !!settings.commands, !!settings.sharedGame, !!settings.backups)
   app.addHook('onSend', async (_request, reply, payload) => {
     if (settings.auth && String(reply.getHeader('Content-Type')).startsWith('application/json')) reply.header('Content-Type', 'application/json')
     return payload
@@ -69,7 +70,9 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
         : settings.sharedGame && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/locate|whitelist\/(?:on|off|reload|players))$/.test(canonical) ? ['POST']
         : settings.sharedGame && /^\/api\/v1\/servers\/[^/]+\/whitelist\/players\/[^/]+$/.test(canonical) ? ['DELETE'] : undefined
       if (sharedMethods && path.includes('%') && !/^\/api\/v1\/servers\/[^/%]+\/gamerules\/[a-z0-9_.-]+%3[Aa][A-Za-z][A-Za-z0-9_]*\/?$/.test(path)) return reply.callNotFound()
-      const methods = sharedMethods || (settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
+      const backupMethods = settings.backups && /^\/api\/v1\/servers\/[^/?%]+\/backup\/[^/?%]+$/.test(canonical) ? ['GET']
+        : settings.backups && /^\/api\/v1\/servers\/[^/?%]+\/(?:backups|backup(?:\/capability)?)$/.test(canonical) ? (canonical.endsWith('/backup') ? ['POST'] : ['GET']) : undefined
+      const methods = sharedMethods || backupMethods || (settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
         : settings.commands && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/(?:give|effect|teleport|fill)|players\/[^/]+\/(?:kick|ban|pardon|message))$/.test(canonical) ? ['POST']
         : settings.catalog && /^\/api\/v1\/servers\/[^/]+\/tools\/options$/.test(canonical) ? ['GET']
         : settings.lifecycle && /^\/api\/v1\/servers\/[^/]+\/(start|stop|restart|save)$/.test(canonical) ? ['POST']
@@ -109,6 +112,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
       if (settings.catalog) registerCatalog(app, store.nodes, store.userStore, settings.auth)
       if(settings.commands) registerCommands(app,store.nodes,store.userStore,settings.auth)
       if(settings.sharedGame) registerSharedGame(app,store.nodes,store.userStore,settings.auth)
+      if(settings.backups) registerBackups(app,store.nodes,store.userStore,settings.auth)
     }
   }
   app.get('/api/v1/servers', async (request, reply) => {

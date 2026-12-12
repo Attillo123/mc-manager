@@ -66,3 +66,34 @@ test('lifecycle has four fixed official actions, save acknowledgement and no res
   await assert.rejects(timeout.lifecycle('daemon', 'instance', 'restart'), failure => failure instanceof PanelError && failure.code === 'REMOTE_TIMEOUT')
   assert.equal(attempts, 1)
 })
+
+test('backup Panel calls keep fixed file paths, exact ZIP payload and cancellation without retries', async () => {
+  const calls: { url: URL; method: string; body: unknown; timeoutSignal: AbortSignal | null }[] = []
+  const client = new PanelClient('http://fixture.invalid/panel/', 'fixture-key', async (input, init) => {
+    const url = new URL(String(input)); const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+    calls.push({ url, method: String(init?.method), body, timeoutSignal: init?.signal as AbortSignal | null })
+    if (url.pathname.endsWith('/status')) return json({ instanceFileTask: 0 })
+    if (url.pathname.endsWith('/list')) return json({ items: [{ name: 'world', type: 0 }, { name: 'server.properties', type: 1 }], total: 2 })
+    if (url.pathname.endsWith('/files/')) return json('level-name=world\n')
+    return json(true)
+  })
+  assert.equal(await client.fileStatus('daemon', 'instance'), 0)
+  assert.deepEqual(await client.rootDirectories('daemon', 'instance'), ['world'])
+  assert.equal(await client.readGameFile('daemon', 'instance', '/server.properties'), 'level-name=world\n')
+  const controller = new AbortController()
+  await client.compressBackup('daemon', 'instance', '/mc-manager-backup-00000000-0000-4000-8000-000000000000.zip', ['world'], controller.signal)
+  assert.deepEqual(calls.map(row => row.method), ['GET', 'GET', 'PUT', 'POST'])
+  assert.deepEqual(calls[3]?.body, { type: 1, code: 'utf-8', source: '/mc-manager-backup-00000000-0000-4000-8000-000000000000.zip', targets: ['/world'] })
+  assert.equal(calls[3]?.timeoutSignal?.aborted, false)
+  let attempts = 0
+  const aborted = new PanelClient('http://fixture.invalid', 'fixture-key', async (_input, init) => {
+    attempts++
+    await new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true }))
+    return json(true)
+  })
+  const cancellation = new AbortController()
+  const pending = aborted.compressBackup('daemon', 'instance', '/archive.zip', ['world'], cancellation.signal)
+  cancellation.abort()
+  await assert.rejects(pending, failure => failure instanceof PanelError && failure.code === 'REMOTE_TIMEOUT')
+  assert.equal(attempts, 1)
+})

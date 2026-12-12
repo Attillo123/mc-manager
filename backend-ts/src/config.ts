@@ -11,6 +11,7 @@ export interface Config {
   catalog?: boolean
   commands?: boolean
   sharedGame?: boolean
+  backups?: boolean
 }
 import { fernetKey } from './fernet.js'
 function bounded(value: string | undefined, fallback: number, minimum: number, maximum: number) {
@@ -48,10 +49,13 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
   const commands=env.COMMANDS_OWNER==='typescript'
   if (env.SHARED_GAME_OWNER && !['python','typescript'].includes(env.SHARED_GAME_OWNER)) throw new Error('Invalid shared game owner')
   const sharedGame = env.SHARED_GAME_OWNER === 'typescript'
+  if (env.BACKUPS_OWNER && !['python', 'typescript'].includes(env.BACKUPS_OWNER)) throw new Error('Invalid backups owner')
+  const backups = env.BACKUPS_OWNER === 'typescript'
   if (sharedGame && !nodesEnabled) throw new Error('Shared game requires TypeScript nodes and auth')
   if(commands&&!nodesEnabled) throw new Error('Commands require TypeScript nodes and auth')
   if (catalog && !nodesEnabled) throw new Error('Catalog requires TypeScript nodes and shared auth')
   if (lifecycle && !nodesEnabled) throw new Error('Lifecycle requires TypeScript nodes and shared auth')
+  if (backups && !nodesEnabled) throw new Error('Backups require TypeScript nodes and shared auth')
   if (nodesEnabled && !authEnabled) throw new Error('Nodes requires the shared TypeScript auth module')
   let nodes: Config['nodes']
   if (nodesEnabled) {
@@ -72,6 +76,7 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     ...(catalog ? { catalog: true } : {}),
     ...(commands ? {commands:true} : {}),
     ...(sharedGame ? {sharedGame:true} : {}),
+    ...(backups ? { backups: true } : {}),
     ...(authEnabled ? { auth: { secret, secure: cookieSecure(env.SESSION_COOKIE_SECURE, env.APP_ENV === 'production'), minutes: bounded(env.ACCESS_TOKEN_EXPIRE_MINUTES, 480, 1, 1440), allowedOrigins } } : {}),
   }
 }

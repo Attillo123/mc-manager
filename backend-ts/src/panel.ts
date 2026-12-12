@@ -1,5 +1,5 @@
 export class PanelError extends Error {
-  constructor(public code: string, message: string) { super(message) }
+  constructor(public code: string, message: string, public statusCode?: number) { super(message) }
 }
 export type RemoteInstance = { daemon_id: string; instance_id: string; name: string; status: string; reported_version: string | null }
 export type RemoteDetail = RemoteInstance & { instance_type: string | null; current_players: number | null; max_players: number | null; process_info: Record<string, unknown> | null; disk_usage: number | null }
@@ -16,20 +16,20 @@ function integer(value: unknown): number | null {
 }
 export class PanelClient {
   constructor(private base: string, private key: string, private fetchPanel: typeof fetch = fetch, private timeoutMs = 15000) {}
-  private async request(path: string, params: Record<string, string | number> = {}, options: { signal?: AbortSignal; target?: '/server.properties' | '/whitelist.json' } = {}): Promise<unknown> {
+  private async request(path: string, params: Record<string, string | number> = {}, options: { signal?: AbortSignal; target?: string; body?: unknown; timeoutMs?: number } = {}): Promise<unknown> {
     const url = new URL(`${this.base.replace(/\/+$/, '')}${path}`)
     url.searchParams.set('apikey', this.key)
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value))
     let response: Response
     try {
-      response = await this.fetchPanel(url, { method: options.target ? 'PUT' : 'GET', ...(options.target ? { body: JSON.stringify({ target: options.target }) } : {}), redirect: 'manual', signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs), headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json; charset=utf-8' } })
+      response = await this.fetchPanel(url, { method: options.body !== undefined ? 'POST' : options.target ? 'PUT' : 'GET', ...(options.target ? { body: JSON.stringify({ target: options.target }) } : options.body !== undefined ? { body: JSON.stringify(options.body) } : {}), redirect: 'manual', signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs ?? this.timeoutMs)]) : AbortSignal.timeout(options.timeoutMs ?? this.timeoutMs), headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json; charset=utf-8' } })
     } catch (failure) {
       if (failure instanceof Error && ['TimeoutError', 'AbortError'].includes(failure.name)) throw new PanelError('REMOTE_TIMEOUT', '连接 MCSManager 超时')
       throw new PanelError('REMOTE_UNREACHABLE', '无法连接 MCSManager')
     }
     if (response.status >= 400) {
-      if ([401, 403].includes(response.status)) throw new PanelError('REMOTE_AUTH_FAILED', 'MCSManager API Key 无效，或当前地址不是 Panel API 地址')
-      throw new PanelError('REMOTE_HTTP_ERROR', 'MCSManager HTTP 请求失败')
+      if ([401, 403].includes(response.status)) throw new PanelError('REMOTE_AUTH_FAILED', 'MCSManager API Key 无效，或当前地址不是 Panel API 地址', response.status)
+      throw new PanelError('REMOTE_HTTP_ERROR', 'MCSManager HTTP 请求失败', response.status)
     }
     let body: unknown
     try { body = await response.json() } catch (failure) {
@@ -37,7 +37,8 @@ export class PanelClient {
       throw new PanelError('REMOTE_INVALID_RESPONSE', 'MCSManager 返回了无效 JSON')
     }
     if (!object(body) || body.status !== 200) {
-      if (object(body) && [401, 403].includes(Number(body.status)) && typeof body.status === 'number') throw new PanelError('REMOTE_AUTH_FAILED', 'MCSManager API Key 无效，或当前地址不是 Panel API 地址')
+      if (object(body) && [401, 403].includes(Number(body.status)) && typeof body.status === 'number') throw new PanelError('REMOTE_AUTH_FAILED', 'MCSManager API Key 无效，或当前地址不是 Panel API 地址', body.status)
+      if (object(body) && Number.isInteger(body.status)) throw new PanelError('REMOTE_API_ERROR', 'MCSManager API 返回错误', Number(body.status))
       throw new PanelError('REMOTE_API_ERROR', 'MCSManager API 返回错误')
     }
     return body.data
@@ -101,5 +102,29 @@ export class PanelClient {
     const config = object(data.config) ? data.config : {}
     const info = object(data.info) ? data.info : {}
     return { daemon_id: daemon, instance_id: string(truth(data.instanceUuid) ? data.instanceUuid : instance), name: string(truth(config.nickname) ? config.nickname : instance), instance_type: config.type == null ? null : string(config.type), status: string('status' in data ? data.status : 'unknown'), reported_version: version(info.version), current_players: integer(info.currentPlayers), max_players: integer(info.maxPlayers), process_info: object(data.processInfo) ? data.processInfo : null, disk_usage: integer(data.space) }
+  }
+  async fileStatus(daemon: string, instance: string): Promise<number> {
+    const data = await this.request('/api/files/status', { daemonId: daemon, uuid: instance })
+    if (!object(data) || !Number.isInteger(data.instanceFileTask) || Number(data.instanceFileTask) < 0) throw new PanelError('REMOTE_INVALID_RESPONSE', '文件任务状态响应格式不正确')
+    return Number(data.instanceFileTask)
+  }
+  async rootDirectories(daemon: string, instance: string): Promise<string[]> {
+    const names: string[] = []
+    for (let page = 0; page < 20; page++) {
+      const data = await this.request('/api/files/list', { daemonId: daemon, uuid: instance, target: '/', page, page_size: 100 })
+      if (!object(data) || !Array.isArray(data.items) || !Number.isInteger(data.total)) throw new PanelError('REMOTE_INVALID_RESPONSE', '文件列表响应格式不正确')
+      for (const row of data.items) {
+        if (!object(row) || typeof row.name !== 'string' || !Number.isInteger(row.type)) throw new PanelError('REMOTE_INVALID_RESPONSE', '文件列表条目格式不正确')
+        if (row.type === 0) names.push(row.name)
+      }
+      if ((page + 1) * 100 >= Number(data.total)) return [...new Set(names)].sort()
+    }
+    throw new PanelError('REMOTE_DIRECTORY_LIMIT', '实例根目录条目过多，请在 MCSManager 中整理后重试')
+  }
+  async compressBackup(daemon: string, instance: string, archive: string, directories: string[], signal: AbortSignal): Promise<void> {
+    const data = await this.request('/api/files/compress', { daemonId: daemon, uuid: instance }, {
+      body: { type: 1, code: 'utf-8', source: archive, targets: directories.map(name => `/${name}`) }, signal, timeoutMs: 1_800_000,
+    })
+    if (data !== true) throw new PanelError('REMOTE_BACKUP_UNCONFIRMED', 'MCSManager 未确认压缩完成')
   }
 }

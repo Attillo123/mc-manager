@@ -73,6 +73,11 @@ if os.environ.get('SHARED_GAME_CONTRACT_BASELINE') == '1':
     for shared_router in (shared_players, shared_tools, shared_rules, shared_whitelist):
         app.include_router(shared_router, prefix='/api/v1')
 
+if os.environ.get('BACKUPS_CONTRACT_BASELINE') == '1':
+    app.router.routes[:] = [route for route in app.router.routes if getattr(route, 'name', '') != 'backups_method_only']
+    from app.api.backups import router as backups_router
+    app.include_router(backups_router, prefix='/api/v1')
+
 audit = Path(os.environ["PILOT_TEST_AUDIT"])
 control = Path(os.environ["PILOT_TEST_CONTROL"])
 
@@ -107,7 +112,7 @@ async def remote_detail(self, daemon_id, instance_id):
         raise McsmApiError("测试远端不可用，展示本地缓存", code="REMOTE_AUTH_FAILED")
     return RemoteInstanceDetail(
         daemon_id=daemon_id, instance_id=instance_id, name="Fixture survival",
-        instance_type="minecraft/java", reported_version=None, status="3",
+        instance_type="minecraft/java", reported_version=None, status="0" if json.loads(Path(os.environ['PILOT_TEST_CONTROL']).read_text(encoding='utf-8')).get('backup_stopped', True) else "3",
         current_players=0, max_players=20, process_info={"cpu": 0}, disk_usage=0,
     )
 
@@ -135,4 +140,22 @@ if __name__ == "__main__":
     else:
         if os.environ.get('NODES_CONTRACT') != '1':
             McsmClient.get_instance_detail = remote_detail
+        if os.environ.get('BACKUPS_CONTRACT') == '1':
+            async def backup_directories(self, daemon_id, instance_id):
+                data = await self._request('GET', '/api/files/list', {'daemonId': daemon_id, 'uuid': instance_id, 'target': '/', 'page': 0, 'page_size': 100})
+                return [row['name'] for row in data.get('items', []) if row.get('type') == 0]
+
+            async def backup_read_file(self, daemon_id, instance_id, target):
+                return await self._request('PUT', '/api/files/', {'daemonId': daemon_id, 'uuid': instance_id}, json={'target': target})
+
+            async def backup_compress(self, daemon_id, instance_id, archive, directories):
+                await self._request('POST', '/api/files/compress', {'daemonId': daemon_id, 'uuid': instance_id}, json={'type': 1, 'code': 'utf-8', 'source': archive, 'targets': [f'/{name}' for name in directories]}, timeout=1800.0)
+
+            async def backup_file_status(self, daemon_id, instance_id):
+                return await self._request('GET', '/api/files/status', {'daemonId': daemon_id, 'uuid': instance_id})
+
+            McsmClient.file_status = backup_file_status
+            McsmClient.list_root_directories = backup_directories
+            McsmClient.read_file = backup_read_file
+            McsmClient.compress_backup = backup_compress
         uvicorn.run(app, host="127.0.0.1", port=8000)

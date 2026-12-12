@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, getServer, listServers, login, logout, me, type Detail, type Server, type User } from './api/client'
+import { ApiError, createBackup, getBackup, getBackupCapability, getBackups, getServer, listServers, login, logout, me, type BackupCapability, type BackupJob, type Detail, type Server, type User } from './api/client'
 import { bytes, players, safeRedirect, statusText, vuePath } from './paths'
 
 function ErrorNotice({ error, retry }: { error: unknown; retry?: () => void }) {
@@ -40,6 +40,7 @@ export function App() {
     <Route path="/login" element={user ? <Navigate replace to={safeRedirect(new URLSearchParams(location.search).get('redirect')).replace('/react', '')} /> : <Login onLogin={setUser} />} />
     <Route path="/servers" element={user ? <Shell user={user} onLogout={expire}><ServerList onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/servers/:id" element={user ? <Shell user={user} onLogout={expire}><ServerDetail onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
+    <Route path="/backups" element={user ? <Shell user={user} onLogout={expire}><Backups onExpired={expire} role={user.role} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/" element={<Navigate replace to="/servers" />} />
     <Route path="*" element={<main className="session-loading"><h1>页面不存在</h1><Link to="/servers">React 实例列表</Link> · <a href="/dashboard">返回 Vue</a></main>} />
   </Routes>
@@ -84,6 +85,101 @@ function ServerList({ onExpired }: { onExpired: () => void }) {
     }); return () => controller.abort()
   }, [attempt])
   return <><div className="page-intro"><div><p className="eyebrow">实例发现</p><h2>服务器实例</h2><p className="muted">实例来自已同步的 MCSManager daemon。</p></div><a className="secondary-button button-link" href="/nodes">管理节点</a></div><div className="preview-links"><a href="/servers">返回 Vue 实例列表</a></div>{error ? <ErrorNotice error={error} retry={() => setAttempt(value => value + 1)} /> : data === null ? <p role="status">正在加载实例…</p> : !data.length ? <div className="empty-state"><h3>还没有同步服务器</h3><p className="muted">到节点设置中测试连接并同步实例。</p></div> : <div className="table-scroll"><table className="data-table"><thead><tr><th>服务器</th><th>版本</th><th>状态</th><th>实例 ID</th><th>Daemon ID</th></tr></thead><tbody>{data.map(server => <tr key={server.id}><td className="server-name"><Link className="table-link" to={`/servers/${server.id}`}>{server.name}</Link></td><td>{server.reported_version || '未识别'}</td><td><span className={`server-status${server.last_status === '3' ? ' running' : ''}`}>{statusText(server.last_status)}</span></td><td className="id-cell">{server.remote_instance_id}</td><td className="id-cell">{server.remote_daemon_id}</td></tr>)}</tbody></table></div>}</>
+}
+function Backups({ onExpired, role }: { onExpired: () => void; role: User['role'] }) {
+  const location = useLocation()
+  const initial = new URLSearchParams(location.search).get('server') || ''
+  const [servers, setServers] = useState<Server[]>([])
+  const [serverId, setServerId] = useState(initial)
+  const [capability, setCapability] = useState<BackupCapability | null>(null)
+  const [jobs, setJobs] = useState<BackupJob[]>([])
+  const [selected, setSelected] = useState<string[]>([])
+  const [pending, setPending] = useState<{ id: string; directories: string[] } | null>(null)
+  const [loading, setLoading] = useState(false); const [sending, setSending] = useState(false)
+  const [error, setError] = useState<unknown>(null); const [notice, setNotice] = useState('')
+  const generation = useRef(0); const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const active = jobs.some(job => ['queued', 'running'].includes(job.status))
+  const busy = loading || sending
+  const parsedId = /^[1-9]\d*$/.test(serverId) && Number.isSafeInteger(Number(serverId)) ? Number(serverId) : 0
+  const selectedServer = servers.find(server => server.id === parsedId)
+  function stopPolling() { clearTimeout(timer.current); timer.current = undefined }
+  function schedule(ticket: number) {
+    stopPolling()
+    if (ticket !== generation.current || !parsedId) return
+    timer.current = setTimeout(() => { void poll(ticket) }, 3000)
+  }
+  async function poll(ticket: number) {
+    try {
+      const history = await getBackups(parsedId)
+      if (ticket !== generation.current) return
+      for (const job of history.filter(row => ['queued', 'running', 'unknown'].includes(row.status))) {
+        const result = await getBackup(parsedId, job.id)
+        if (ticket !== generation.current) return
+        setJobs(rows => rows.map(row => row.id === result.id ? result : row))
+      }
+      if (ticket === generation.current) {
+        const current = await getBackups(parsedId)
+        if (ticket !== generation.current) return
+        setJobs(current)
+        if (current.some(row => ['queued', 'running'].includes(row.status))) schedule(ticket)
+      }
+    } catch (failure) {
+      if (ticket === generation.current) setError(failure)
+    }
+  }
+  async function refresh() {
+    const ticket = ++generation.current; stopPolling(); setError(null)
+    if (!parsedId) { setCapability(null); setJobs([]); return }
+    setLoading(true)
+    const results = await Promise.allSettled([getBackupCapability(parsedId), getBackups(parsedId)])
+    if (ticket !== generation.current) return
+    const [cap, history] = results
+    if (cap.status === 'fulfilled') {
+      setCapability(cap.value)
+      setSelected(current => {
+        const available = current.filter(name => cap.value.directories?.includes(name))
+        return available.length ? available : cap.value.suggested_directory ? [cap.value.suggested_directory] : []
+      })
+    } else setCapability(null)
+    if (history.status === 'fulfilled') setJobs(history.value)
+    else setJobs([])
+    const failure = cap.status === 'rejected' ? cap.reason : history.status === 'rejected' ? history.reason : null
+    if (failure instanceof ApiError && failure.status === 401) onExpired()
+    else setError(failure)
+    setLoading(false)
+    if (history.status === 'fulfilled') setTimeout(() => schedule(ticket), 0)
+  }
+  useEffect(() => { void listServers().then(setServers).catch(failure => { if (failure instanceof ApiError && failure.status === 401) onExpired(); else setError(failure) }) }, [])
+  useEffect(() => { void refresh(); return () => { generation.current++; stopPolling() } }, [serverId])
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!parsedId || !capability?.available || role !== 'admin' || !selected.length || active || busy) return
+    const directories = pending?.directories ?? [...selected].sort()
+    if (!window.confirm(`确认备份“${selectedServer?.name || parsedId}”？\n文件夹：${directories.join('、')}\n归档保存在远端实例根目录。`)) return
+    let requestId = pending?.id
+    if (!requestId) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16)); bytes[6] = (bytes[6]! & 15) | 64; bytes[8] = (bytes[8]! & 63) | 128
+      const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('')
+      requestId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+      setPending({ id: requestId, directories })
+    }
+    setSending(true); setError(null); setNotice('')
+    try {
+      const result = await createBackup(parsedId, requestId, directories)
+      setJobs(rows => [result, ...rows.filter(row => row.id !== result.id)]); setPending(null); setNotice(result.message)
+      setTimeout(() => schedule(generation.current), 0)
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status >= 400 && failure.status < 500) setPending(null)
+      setError(failure)
+    } finally { setSending(false) }
+  }
+  const labels: Record<string, string> = { queued: '等待执行', running: '备份中', succeeded: '已完成', failed: '失败', unknown: '结果未知' }
+  return <><div className="page-intro"><div><p className="eyebrow">世界文件</p><h2>备份</h2><p className="muted">选择世界目录，通过 MCSManager 创建 ZIP 归档。</p></div></div>
+    <div className="management-toolbar"><label>服务器<select aria-label="服务器" value={serverId} disabled={sending} onChange={event => setServerId(event.target.value)}><option value="">选择服务器</option>{servers.map(server => <option key={server.id} value={server.id}>{server.name}</option>)}</select></label><button className="secondary-button" disabled={!parsedId || busy} onClick={() => void refresh()}>{loading ? '正在读取…' : '刷新能力和任务'}</button></div>
+    {error != null && <ErrorNotice error={error} retry={() => void refresh()} />}{notice && <p role="status" className="notice-banner">{notice}</p>}{role !== 'admin' && <p className="muted">当前账号为只读用户，可以查看备份能力和任务。</p>}{capability && <p className={capability.available ? 'notice-banner' : 'remote-warning'}>{capability.message}</p>}
+    {role === 'admin' && !!capability?.directories?.length && <form className="form-panel management-form" onSubmit={submit}><h3>选择世界文件夹</h3><fieldset className="form-fields backup-directories" disabled={busy || active || !!pending}>{capability.directories.map(name => <label className="checkbox-label" key={name}><input type="checkbox" checked={selected.includes(name)} onChange={event => setSelected(current => event.target.checked ? [...current, name] : current.filter(value => value !== name))} />{name}</label>)}</fieldset><p className="field-help">请选中相关维度的目录。归档只包含已选文件夹，不包含服务器配置和程序文件。</p><p className="field-help">备份开始前服务器必须停止。创建中的任务会阻止启动、重启和节点删除。</p><button className="primary-button" disabled={!capability.available || !selected.length || active || busy}>{sending ? '正在提交…' : pending ? '核对后重试原请求' : '创建备份'}</button></form>}
+    <section className="detail-section"><h3>最近备份任务</h3>{!jobs.length ? <p className="muted">{loading ? '正在读取任务…' : '暂无备份任务。'}</p> : <ul className="backup-jobs">{jobs.map(job => <li className="detail-card" key={job.id}><div className="action-bar"><strong>{labels[job.status] || job.status}</strong><time>{new Date(job.created_at).toLocaleString()}</time></div><p className="backup-path">{job.archive}</p><p>目录：{job.directories.join('、')}</p><p className={job.status === 'failed' || job.status === 'unknown' ? 'form-error' : 'muted'}>{job.message}</p></li>)}</ul>}<p className="field-help">可在 MCSManager 文件管理中检查归档。结果未知的任务不能视为有效备份。</p></section>
+  </>
 }
 export function ServerDetail({ onExpired }: { onExpired: () => void }) {
   const { id = '' } = useParams()

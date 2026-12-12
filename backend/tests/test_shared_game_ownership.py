@@ -17,12 +17,14 @@ async def check():
             ('GET','gamerules','GET'),('PUT','gamerules/minecraft:advance_time','HEAD, GET'),
             ('GET','whitelist','GET'),('POST','whitelist/on','POST'),
             ('POST','whitelist/players','POST'),('DELETE','whitelist/players/Steve','DELETE'),
+            ('GET','backup/capability','GET'),('GET','backups','GET'),
+            ('GET','backup/00000000-0000-4000-8000-000000000001','GET'),('POST','backup','POST'),
         ):
             result=await client.request(method,'/api/v1/servers/1/'+path)
             assert result.status_code==405,(path,result.status_code)
             assert set(result.headers['allow'].split(', '))==set(allow.split(', ')),(path,result.headers.get('allow'))
         assert (await client.post('/api/v1/servers/1/start')).status_code==401
-        assert (await client.get('/api/v1/servers/1/backups')).status_code==401
+        assert (await client.get('/api/v1/servers/1/backups')).status_code==405
     assert not any(getattr(route,'name','') in ('list_players','locate_resource','get_rule','set_rule','get_whitelist') for route in app.routes)
 asyncio.run(check())
 """
@@ -35,6 +37,7 @@ asyncio.run(check())
         "AUTH_USERS_OWNER": "typescript",
         "NODES_OWNER": "typescript",
         "SHARED_GAME_OWNER": "typescript",
+        "BACKUPS_OWNER": "typescript",
         "LIFECYCLE_OWNER": "python",
     }
     result = subprocess.run(
