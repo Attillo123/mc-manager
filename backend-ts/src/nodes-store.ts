@@ -416,7 +416,10 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         const created = await client.query<BackupRow>(`INSERT INTO public.backup_jobs(id,server_id,active_server_id,status,archive,directories,message,created_at,deadline_at) VALUES($1,$2,$2,'queued',$3,$4,$5,clock_timestamp(),clock_timestamp()+interval '1860 seconds') RETURNING id,server_id,status,archive,directories,message,created_at::text AS created_at,finished_at::text AS finished_at,active_server_id,deadline_at::text AS deadline_at`, [requestId, id, `/mc-manager-backup-${requestId}.zip`, JSON.stringify(directories), '备份任务已创建，等待执行。'])
         return { job: publicBackup(created.rows[0]), created: true, daemon: server.remote_daemon_id, instance: server.remote_instance_id, archive: created.rows[0].archive }
       })
-      if (result.blocked) throw new HttpFailure(result.blocked.status ?? 409, result.blocked)
+      if (result.blocked) {
+        const { status = 409, ...detail } = result.blocked
+        throw new HttpFailure(status, detail)
+      }
       if (result.created) startBackup(requestId, id, result.daemon!, result.instance!, result.archive!, directories)
       return result.job!
     },
