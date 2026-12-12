@@ -283,9 +283,15 @@ try {
         console.log('Lifecycle-only rollback: Python commands, TS cache refresh, original Cookie and Vue controls passed')
       }
       if (sharedGame) {
+        const sharedRollbackRole = new pg.Client({ connectionString: ownerUrl.href }); await sharedRollbackRole.connect()
+        try {
+          await sharedRollbackRole.query(`GRANT INSERT ON public.backup_jobs TO ${nodeRole}`)
+          await sharedRollbackRole.query(`GRANT UPDATE(status,message,finished_at,active_server_id) ON public.backup_jobs TO ${nodeRole}`)
+        } finally { await sharedRollbackRole.end() }
         run('docker', ['run','-d','--name','mc-pilot-api-'+suffix,'--network','host',
           '-e','PILOT_DATABASE_URL='+readerUrl.href,'-e','NODES_DATABASE_URL='+nodesUrl.href,
           '-e','APP_SECRET_KEY='+environment.APP_SECRET_KEY,'-e','BACKEND_CORS_ORIGINS='+environment.BACKEND_CORS_ORIGINS,
+          '-e','LIFECYCLE_OWNER=typescript','-e','BACKUPS_OWNER=typescript',
           '-e','AUTH_USERS_OWNER=typescript','-e','NODES_OWNER=typescript','-e','CATALOG_OWNER=typescript',
           '-e','COMMANDS_OWNER=typescript','-e','SHARED_GAME_OWNER=python','mc-pilot-api:'+suffix])
         await wait('http://127.0.0.1:3000/health')
