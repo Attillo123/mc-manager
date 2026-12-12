@@ -101,7 +101,7 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
       try { suggested = propertyValue(await remote.readGameFile(server.remote_daemon_id, server.remote_instance_id, '/server.properties'), 'level-name') }
       catch (failure) { if (!(failure instanceof PanelError)) throw failure }
       const suggestedDirectory = suggested && directories.includes(suggested) ? suggested : null
-      if (fileTaskCount) return { available: false, state: 'busy', message: '实例正在执行文件任务，请等待完成后刷新。', directories, suggested_directory: suggestedDirectory }
+      if (fileTaskCount) return { available: false, state: 'busy', message: '实例正在执行文件任务，请等待完成后刷新。', directories, suggested_directory: null }
       if (status !== '0') return { available: false, state: 'stop_required', message: '请先停止服务器，再备份世界文件，以保证文件一致性。', directories, suggested_directory: suggestedDirectory }
       return { available: directories.length > 0, state: directories.length ? 'available' : 'unavailable', message: directories.length ? '文件接口可访问；可尝试 ZIP 备份，压缩是否成功以远端回执为准。' : '实例根目录中没有可备份的文件夹。', directories, suggested_directory: suggestedDirectory }
     } catch (failure) {
