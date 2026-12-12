@@ -107,7 +107,10 @@ test('3E backup state machine owns the existing table and ZIP task exactly once'
       return ['unknown', 'failed', 'succeeded'].includes(timeoutSnapshot?.status)
     }, 'timeout request settles', 25000)
   } catch {
-    throw new Error(`Timeout job did not settle: ${JSON.stringify(timeoutSnapshot)}`)
+    const dbState = await owner.query(`SELECT pid,wait_event_type,wait_event,state,left(query,200) AS query FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()`)
+    const locks = await owner.query(`SELECT pid,locktype,mode,granted,classid,objid,objsubid FROM pg_locks WHERE locktype='advisory'`)
+    const panelAudit = (await events()).slice(-20)
+    throw new Error(`Timeout job did not settle: ${JSON.stringify({ timeoutSnapshot, dbState: dbState.rows, locks: locks.rows, panelAudit })}`)
   }
   assert.equal((await owner.query('SELECT status FROM backup_jobs WHERE id=$1', [id('30')])).rows[0].status, 'unknown', 'a timeout must preserve the unknown result')
   assert.equal((await owner.query('SELECT active_server_id FROM backup_jobs WHERE id=$1', [id('30')])).rows[0].active_server_id, servers[1])

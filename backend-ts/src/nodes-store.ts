@@ -147,6 +147,13 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         await client.query('SELECT pg_advisory_xact_lock(736303,$1::integer)', [serverId])
         const state = await client.query(`UPDATE public.backup_jobs SET status='running',message='正在请求 MCSManager 压缩，等待远端完成回执。' WHERE id=$1 AND status='queued' AND active_server_id=$2 RETURNING id`, [id, serverId])
         if (!state.rowCount) { await client.query('ROLLBACK'); return }
+        // Publish running before the remote ZIP request, which can take many
+        // minutes. active_server_id remains set, so lifecycle and deletion
+        // requests still reject the instance after this transaction releases
+        // its advisory lock.
+        await client.query('COMMIT')
+        await client.query('BEGIN')
+        await client.query('SET LOCAL statement_timeout=0')
         const nodeRow = await client.query<NodeRow>(`SELECT ${nodeColumns} FROM public.mcsm_nodes WHERE id=$1 AND is_enabled`, [server.rows[0].node_id])
         if (!server.rowCount || !nodeRow.rowCount) {
           await finishOnConnection(client, id, 'failed', '备份开始前实例或所属节点已不可用，未发送压缩请求。', true)
