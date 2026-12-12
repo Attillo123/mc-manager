@@ -43,7 +43,7 @@ test('React consumes shared backup capability, creates one idempotent task and r
   await expect(page.getByText('world', { exact: true })).toBeVisible()
   page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: '创建备份', exact: true }).click()
-  await expect(page.getByText('MCSManager 已确认 ZIP 压缩完成，文件保存在远端实例根目录。')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('MCSManager 已确认 ZIP 压缩完成，文件保存在远端实例根目录。').first()).toBeVisible({ timeout: 20_000 })
 })
 
 test('Vue reads the React-created backup job from the shared task API', async ({ page }) => {
@@ -54,6 +54,6 @@ test('Vue reads the React-created backup job from the shared task API', async ({
   await page.getByLabel('密码', { exact: true }).fill('preview-only-password')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByRole('heading', { name: '备份', exact: true, level: 2 })).toBeVisible()
-  await expect(page.getByText('MCSManager 已确认 ZIP 压缩完成，文件保存在远端实例根目录。')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('MCSManager 已确认 ZIP 压缩完成，文件保存在远端实例根目录。').first()).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('/mc-manager-backup-', { exact: false }).first()).toBeVisible()
 })
