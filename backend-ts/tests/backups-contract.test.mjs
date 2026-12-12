@@ -97,7 +97,9 @@ test('3E backup state machine owns the existing table and ZIP task exactly once'
 
   await mode({ backup_mode: 'timeout' })
   const timeoutBefore = (await events()).filter(row => row.path.endsWith('/api/files/compress')).length
-  await request(ts, `/servers/${servers[1]}/backup`, 'POST', adminCookie, payload('30'))
+  const timeoutAccepted = await request(ts, `/servers/${servers[1]}/backup`, 'POST', adminCookie, payload('30'))
+  assert.equal(timeoutAccepted.status, 202)
+  await waitFor(async () => (await events()).filter(row => row.path.endsWith('/api/files/compress')).length === timeoutBefore + 1, 'timeout compression request sent')
   await waitFor(async () => ['unknown', 'failed', 'succeeded'].includes((await owner.query('SELECT status FROM backup_jobs WHERE id=$1', [id('30')])).rows[0]?.status), 'timeout request settles', 25000)
   assert.equal((await owner.query('SELECT status FROM backup_jobs WHERE id=$1', [id('30')])).rows[0].status, 'unknown', 'a timeout must preserve the unknown result')
   assert.equal((await owner.query('SELECT active_server_id FROM backup_jobs WHERE id=$1', [id('30')])).rows[0].active_server_id, servers[1])
