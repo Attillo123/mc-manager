@@ -141,6 +141,8 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 
 ## TypeScript 用户认证 3A 可选预览
 
+阶段 3D 见草稿 [PR #12](https://github.com/Attillo123/mc-manager/pull/12) 与 [共享协调进度](docs/阶段3D-共享协调进度.md)。共享组领域、HTTP、所有权和精确预览已实现，本机 37 项 TS 测试通过；Linux 完整合同尚待通过，不作为阶段验收或生产部署证据。默认仍 Python，备份留 3E。
+
 默认部署仍为 FastAPI。3A 的 auth/users 同批接管、独立角色、管理员工具、启动互斥与回退步骤见 [3A 交接运行手册](docs/阶段3A-交接运行手册.md)，现有 API 与 PostgreSQL schema 见 [用户认证基线](docs/阶段3A-用户认证基线.md)。代码 `c209f1b` 的 Linux Verify [48828620359](https://github.com/Attillo123/mc-manager/actions/runs/48828620359) 已通过真实 PostgreSQL/Nginx、React/Vue 和写方回退合同。不组合阶段二列表 override；3A 使用 `compose.auth-users-preview.yaml`，仅在独立测试数据库验证，生产和真实节点未部署。
 
 ## TypeScript 节点与实例 3B 可选预览

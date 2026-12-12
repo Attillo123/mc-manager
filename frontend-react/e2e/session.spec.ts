@@ -15,7 +15,7 @@ for (const role of ['admin', 'viewer'] as const) {
     await signIn(page, role)
     await expect(page.getByRole('heading', { name: 'Fixture survival' })).toBeVisible()
     await expect(page.getByText('0 / 20', { exact: true })).toBeVisible()
-    await expect(page.locator('dd').filter({ hasText: '未识别' })).toBeVisible()
+    await expect(page.locator('dd').filter({ hasText: process.env.SHARED_GAME_CONTRACT === '1' ? '26.3' : '未识别' })).toBeVisible()
     expect(detailCalls).toHaveLength(1)
     await page.getByRole('button', { name: '刷新状态' }).click()
     await expect(page.getByRole('button', { name: '刷新状态' })).toBeEnabled()
