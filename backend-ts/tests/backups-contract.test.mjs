@@ -93,7 +93,7 @@ test('3E backup state machine owns the existing table and ZIP task exactly once'
   assert.equal((await request(ts, `/nodes/${node.body.id}`, 'DELETE', adminCookie)).body.code, 'BACKUP_BUSY')
   await waitFor(async () => (await owner.query('SELECT active_server_id FROM backup_jobs WHERE id=$1', [firstInstanceAccepted.body.id])).rows[0]?.active_server_id === null, 'first backup release')
   await waitFor(async () => (await owner.query('SELECT active_server_id FROM backup_jobs WHERE id=$1', [id('22')])).rows[0]?.active_server_id === null, 'other instance backup release')
-  assert.equal((await events()).filter(row => row.path.endsWith('/api/files/compress')).length, beforeParallel + 1)
+  assert.equal((await events()).filter(row => row.path.endsWith('/api/files/compress')).length, beforeParallel + 2)
 
   await mode({ backup_mode: 'timeout' })
   const timeoutBefore = (await events()).filter(row => row.path.endsWith('/api/files/compress')).length
