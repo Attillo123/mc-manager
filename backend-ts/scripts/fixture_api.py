@@ -65,6 +65,7 @@ if os.environ.get('COMMANDS_CONTRACT_BASELINE') == '1':
     app.include_router(tool_commands_router,prefix='/api/v1')
 
 if os.environ.get('SHARED_GAME_CONTRACT_BASELINE') == '1':
+    app.router.routes[:] = [route for route in app.router.routes if getattr(route, 'name', '') != 'shared_method_only']
     from app.api.gamerules import router as shared_rules
     from app.api.players import router as shared_players
     from app.api.tools import router as shared_tools

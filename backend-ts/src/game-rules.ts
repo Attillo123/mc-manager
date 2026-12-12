@@ -59,7 +59,8 @@ export function decimal(value: number): string {
 export function buildRule(rule: Rule, value: unknown, floatToken = false): string {
   ruleName(rule.name)
   const valid = ruleValue(rule, value, floatToken)
-  return 'gamerule ' + rule.name + ' ' + (typeof valid === 'boolean' ? String(valid) : decimal(valid))
+  const text = typeof valid === 'boolean' ? String(valid) : Object.is(valid,-0) && floatToken ? '-0.0' : decimal(valid) + (floatToken && Number.isInteger(valid) && Math.abs(valid) < 1e16 ? '.0' : '')
+  return 'gamerule ' + rule.name + ' ' + text
 }
 export function parseRule(line: string, rule: Rule): boolean | number | null {
   const names = [rule.name, ...(rule.name.startsWith('minecraft:') ? [rule.name.slice(10)] : [])].map(name => name.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&'))
