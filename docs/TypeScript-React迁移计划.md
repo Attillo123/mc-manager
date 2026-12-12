@@ -143,7 +143,7 @@
 | 3B | 节点与实例发现 / 详情状态 | 默认 Python；可选 NODES_OWNER=typescript 时节点、同步和详情缓存归 TS，Python 生命周期操作后的刷新同样委托 TS；模块锁与节点共享/独占锁防止跨模块双写/删除竞争 | PR #8、代码 d416b63、Verify 48837023014 已验收 Fernet、前缀/分页、联合键、同步重复/竞争/整批回滚、缓存与远端错误、节点删除级联及 BACKUP_BUSY；详见 5.6 |
 | 3C | 生命周期、玩家、结构化工具、版本图鉴 | 默认 Python；独立可选预览分别由 LIFECYCLE_OWNER 接管四生命周期、CATALOG_OWNER 接管 options/PNG、COMMANDS_OWNER 接管八工具/玩家动作，均保持同组单一执行方 | PR #9/#10/#11 见 5.7–5.8；备份实例锁与 BACKUP_BUSY、有限 Panel 命令、精确版本/PNG、旧 Vue 和回退已验收；玩家 GET/locate 与 3D 共享日志窗口仍统一 Python |
 | 3D | 世界规则、白名单及玩家 GET/locate | PR #12 以旧 head 58df3fd 合入，合并后修正经 PR #13 合入 f1721f3；共享组验收完成 | 84f94f5 完整 Verify 48922153715 与 #13 post-merge Verify 均五项全绿，具体代码覆盖和时间线见[共享协调记录](./阶段3D-共享协调进度.md) |
-| 3E | 备份与任务恢复 | 当前 `feat/ts-backups-3e` 分支实现中；`BACKUPS_OWNER` 默认 Python，TS 同批接管创建/执行/reconcile/释放互斥 | [3E 接管手册](./阶段3E-备份接管手册.md) 记录现有 schema 单写、远端 ZIP 回执、unknown 恢复、生命周期互斥；须当前 SHA Linux CI 全绿后才标验收完成 |
+| 3E | 备份与任务恢复 | 已完成代码验收，PR #14 `feat/ts-backups-3e`，SHA `67f5868eeecd12314596eb217aac508e6b262e4e`；默认 `BACKUPS_OWNER=python` | Push Verify [48963928714](https://github.com/Attillo123/mc-manager/actions/runs/48963928714) 与 PR Verify [48963933931](https://github.com/Attillo123/mc-manager/actions/runs/48963933931) 各 6 个 job 全绿。临时 PostgreSQL、Panel、FastAPI/Fastify、Nginx、React/Vue、回退、未知状态与单次外部动作合同见[3E 接管手册](./阶段3E-备份接管手册.md)；生产、真实 Panel/JVM 与旧库漂移未验收 |
 
 跨模块共享的保护先做好再切换：例如 3C 生命周期接管后，仍必须查询 Python 负责的 `backup_jobs.active_server_id`，保持 start/restart 的 `BACKUP_BUSY`；节点删除不能与执行中任务互相破坏。转移共享写路径时扩大到同一小批路由，或暂时转发给旧负责人，不能让两个 ORM 同时更新同一实例状态。
 

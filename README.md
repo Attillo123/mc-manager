@@ -159,5 +159,5 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 
 ## TypeScript 备份任务 3E 可选预览
 
-3E 使用 `compose.backups-preview.yaml` 叠加已经验证的 3A/3B/3C/3D 模块；唯一新增配置 `BACKUPS_OWNER=typescript` 默认仍为 Python。状态机继续存于 Alembic 已建 `backup_jobs`，并发/恢复、远端回执、安全及回退步骤见[3E 接管手册](docs/阶段3E-备份接管手册.md)。本分支完整 Linux PostgreSQL、Panel、Nginx、React/Vue Verify 尚未通过，不是完成或生产验收依据；生产数据、真实 Panel/Minecraft、EULA 和生产归档未触碰。
+3E 使用 `compose.backups-preview.yaml` 叠加已经验证的 3A/3B/3C/3D 模块；唯一新增配置 `BACKUPS_OWNER=typescript` 默认仍为 Python。状态机继续存于 Alembic 已建 `backup_jobs`，并发/恢复、远端回执、安全及回退步骤见[3E 接管手册](docs/阶段3E-备份接管手册.md)。代码 SHA `67f5868eeecd12314596eb217aac508e6b262e4e` 的 Push Verify [48963928714](https://github.com/Attillo123/mc-manager/actions/runs/48963928714) 与 PR Verify [48963933931](https://github.com/Attillo123/mc-manager/actions/runs/48963933931) 全部通过，PR #14 已 ready for review 且未合并。生产数据、真实 Panel/Minecraft、EULA 和生产归档未触碰。
 
