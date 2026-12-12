@@ -223,6 +223,11 @@ try {
       }
       run('docker', ['rm', '-f', `mc-pilot-api-${suffix}`])
       if (backups) {
+        const rollbackRole = new pg.Client({ connectionString: ownerUrl.href }); await rollbackRole.connect()
+        try {
+          await rollbackRole.query(`REVOKE INSERT ON public.backup_jobs FROM ${nodeRole}`)
+          await rollbackRole.query(`REVOKE UPDATE(status,message,finished_at,active_server_id) ON public.backup_jobs FROM ${nodeRole}`)
+        } finally { await rollbackRole.end() }
         run('docker', ['run', '-d', '--name', `mc-pilot-api-${suffix}`, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, '-e', 'AUTH_USERS_OWNER=typescript', '-e', `APP_SECRET_KEY=${environment.APP_SECRET_KEY}`, '-e', 'NODES_OWNER=typescript', '-e', `NODES_DATABASE_URL=${nodesUrl.href}`, ...(lifecycle || backups ? ['-e', 'LIFECYCLE_OWNER=typescript'] : []), ...(catalog || commands || sharedGame ? ['-e','CATALOG_OWNER=typescript'] : []), ...(commands || sharedGame ? ['-e','COMMANDS_OWNER=typescript'] : []), ...(sharedGame ? ['-e','SHARED_GAME_OWNER=typescript'] : []), '-e', 'BACKUPS_OWNER=python', `mc-pilot-api:${suffix}`])
         await wait('http://127.0.0.1:3000/health')
         pythonService.kill('SIGTERM')
