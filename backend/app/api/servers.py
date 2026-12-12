@@ -121,6 +121,8 @@ async def get_server_status(server_id: int, _: User = Depends(get_current_user),
 
 async def perform_action(server_id: int, action: str, db: AsyncSession, subject: str | None = None) -> ServerOperationResult:
     server, node = await get_server_with_node(server_id, db)
+    if db.bind.dialect.name == 'postgresql':
+        await db.execute(text('SELECT pg_advisory_xact_lock(736303,:server_id)'), {'server_id': server_id})
     if action in ("start", "restart") and await db.scalar(select(BackupJob.id).where(BackupJob.active_server_id == server_id)):
         raise HTTPException(409, detail={"code": "BACKUP_BUSY", "message": "备份正在执行或结果待确认，请先在备份页刷新并核对任务。"})
     client = McsmClient(node.base_url, decrypt_secret(node.api_key_encrypted))

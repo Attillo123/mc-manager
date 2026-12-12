@@ -11,6 +11,8 @@ from fastapi.responses import JSONResponse, Response
 app = FastAPI()
 control = Path(os.environ['PILOT_TEST_CONTROL'])
 audit = Path(os.environ['PANEL_TEST_AUDIT'])
+instance_states = {}
+timed_out_commands_completed = 0
 
 
 def record(event):
@@ -20,11 +22,21 @@ def record(event):
 
 @app.api_route('/{path:path}', methods=['GET', 'POST', 'PUT'])
 async def panel(request: Request, path: str):
+    global timed_out_commands_completed
     if path == 'health':
-        return {'status': 'ok'}
-    record({'path': request.url.path, 'method': request.method, 'daemon': request.query_params.get('daemonId'), 'instance': request.query_params.get('uuid'), 'page': request.query_params.get('page'), 'identity_headers': any(name in request.headers for name in ['x-user', 'x-role']), 'has_key': 'apikey' in request.query_params})
+        return {'status': 'ok', 'timed_out_commands_completed': timed_out_commands_completed}
+    record({'path': request.url.path, 'method': request.method, 'daemon': request.query_params.get('daemonId'), 'instance': request.query_params.get('uuid'), 'page': request.query_params.get('page'), 'command': request.query_params.get('command'), 'identity_headers': any(name in request.headers for name in ['x-user', 'x-role']), 'has_key': 'apikey' in request.query_params})
     state = json.loads(control.read_text(encoding='utf-8'))
+    route = '/api/' + request.url.path.split('/api/', 1)[1] if '/api/' in request.url.path else ''
     mode = state.get('panel_mode')
+    if route.startswith('/api/protected_instance/'):
+        mode = state.get('command_mode', mode)
+        if state.get('command_delay'):
+            await asyncio.sleep(0.4)
+    if route == '/api/instance':
+        mode = state.get('detail_mode', mode)
+        if state.get('detail_delay'):
+            await asyncio.sleep(0.4)
     if mode == 'timeout':
         await asyncio.sleep(16)
     if mode == 'auth-http' or request.query_params.get('apikey') != 'fixture-key':
@@ -59,20 +71,31 @@ async def panel(request: Request, path: str):
         instance = request.query_params.get('uuid')
         if instance == 'offline':
             return JSONResponse({'status': 403}, status_code=403)
-        data = {'instanceUuid': instance, 'config': {'nickname': 'Fixture survival' if instance == 'live' else 'Remote fixture', 'type': 'minecraft/java'}, 'status': 0 if instance == 'stopped' else 3, 'info': {'version': None, 'currentPlayers': 0, 'maxPlayers': 20}, 'processInfo': {'cpu': 0}, 'space': 0}
+        status = instance_states.get((request.query_params.get('daemonId'), instance), 0 if instance == 'stopped' else 3) if state.get('lifecycle_state') else 0 if instance == 'stopped' else 3
+        data = {'instanceUuid': instance, 'config': {'nickname': 'Fixture survival' if instance == 'live' else 'Remote fixture', 'type': 'minecraft/java'}, 'status': status, 'info': {'version': None, 'currentPlayers': 0, 'maxPlayers': 20}, 'processInfo': {'cpu': 0}, 'space': 0}
     elif route in {'/api/protected_instance/open', '/api/protected_instance/stop', '/api/protected_instance/restart', '/api/protected_instance/command'}:
         data = True
+        if state.get('lifecycle_state') and not state.get('reject_save'):
+            identity = (request.query_params.get('daemonId'), request.query_params.get('uuid'))
+            if route.endswith('/stop'):
+                instance_states[identity] = 0
+            elif route.endswith(('/open', '/restart')):
+                instance_states[identity] = 3
+        if route.endswith('/command'):
+            data = False if state.get('reject_save') else {'instanceUuid': request.query_params.get('uuid')} if state.get('ack_save') else True
     elif route == '/api/files/status':
-        data = {'instanceFileTask': 0}
+        data = {'instanceFileTask': 1 if state.get('file_busy') else 0}
     elif route == '/api/files/list':
         data = {'items': [{'name': 'world', 'type': 0}], 'total': 1}
     elif route == '/api/files/':
         data = 'level-name=world\nonline-mode=true\nwhite-list=false\n'
     elif route == '/api/files/compress':
-        await asyncio.sleep(0.2)
+        await asyncio.sleep(0.8 if state.get('compress_delay') else 0.2)
         data = True
     else:
         return JSONResponse({'status': 404}, status_code=404)
+    if mode == 'timeout' and route.startswith('/api/protected_instance/'):
+        timed_out_commands_completed += 1
     return {'status': 200, 'data': data}
 
 

@@ -6,6 +6,7 @@ import { currentUser, HttpFailure, registerUsers, type UserStore } from './users
 import { installAuthParsing } from './input.js'
 import { registerNodes } from './nodes.js'
 import type { NodesStore } from './nodes-store.js'
+import { registerLifecycle } from './lifecycle.js'
 
 type ErrorBody = { code: string; message: string; detail: unknown }
 const unavailable: ErrorBody = {
@@ -61,6 +62,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
       const path = raw.split('?')[0]
       const canonical = path.endsWith('/') ? path.slice(0, -1) : path
       const methods = settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
+        : settings.lifecycle && /^\/api\/v1\/servers\/[^/]+\/(start|stop|restart|save)$/.test(canonical) ? ['POST']
         : settings.nodes && /^\/api\/v1\/nodes\/[^/]+\/(test|sync)$/.test(canonical) ? ['POST']
           : settings.nodes && /^\/api\/v1\/nodes\/[^/]+$/.test(canonical) ? ['PATCH', 'DELETE']
             : settings.nodes && /^\/api\/v1\/servers\/[^/]+(?:\/status)?$/.test(canonical) ? ['GET']
@@ -93,6 +95,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
     if (settings.nodes) {
       if (!store.nodes) throw new Error('Node store required')
       registerNodes(app, store.nodes, store.userStore, settings.auth)
+      if (settings.lifecycle) registerLifecycle(app, store.nodes, store.userStore, settings.auth)
     }
   }
   app.get('/api/v1/servers', async (request, reply) => {

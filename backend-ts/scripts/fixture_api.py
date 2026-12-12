@@ -45,6 +45,10 @@ elif os.environ.get('NODES_CONTRACT') == '1':
 
     delegate_servers.get_settings = nodes_fixture_settings
 
+if os.environ.get('LIFECYCLE_CONTRACT_BASELINE') == '1':
+    from app.api.servers import router as lifecycle_router
+    app.include_router(lifecycle_router, prefix='/api/v1')
+
 audit = Path(os.environ["PILOT_TEST_AUDIT"])
 control = Path(os.environ["PILOT_TEST_CONTROL"])
 

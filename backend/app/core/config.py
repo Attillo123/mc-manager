@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     initial_admin_password: str | None = None
     auth_users_owner: Literal['python', 'typescript'] = 'python'
     nodes_owner: Literal['python', 'typescript'] = 'python'
+    lifecycle_owner: Literal['python', 'typescript'] = 'python'
     nodes_service_origin: str = 'http://backend-ts:3000'
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True)
@@ -36,6 +37,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def production_config(self) -> "Settings":
+        if self.lifecycle_owner == 'typescript' and self.nodes_owner != 'typescript':
+            raise ValueError('TypeScript lifecycle requires TypeScript nodes ownership')
         if self.nodes_owner == 'typescript':
             from urllib.parse import urlsplit
             origin = urlsplit(self.nodes_service_origin)

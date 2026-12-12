@@ -123,6 +123,10 @@ jobs:
         env:
           PILOT_TEST_LOG_DIR: /tmp/nodes-contract
         run: npm --prefix backend-ts run test:contract -- --nodes --nginx
+      - name: Run lifecycle commands, shared backup exclusion and Vue rollback contracts
+        env:
+          PILOT_TEST_LOG_DIR: /tmp/lifecycle-contract
+        run: npm --prefix backend-ts run test:contract -- --lifecycle --nginx
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -143,4 +147,5 @@ jobs:
             /tmp/fastify-pilot-contract
             /tmp/auth-users-contract
             /tmp/nodes-contract
+            /tmp/lifecycle-contract
             frontend-react/test-results

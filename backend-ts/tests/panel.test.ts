@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PanelClient, PanelError } from '../src/panel.js'
+import type { LifecycleAction } from '../src/panel.js'
 const json = (data: unknown, status = 200) => new Response(JSON.stringify({ status, data }))
 test('Panel uses prefix, daemon/page identity, original detail conversions and no retries', async () => {
   const paths: URL[] = []
@@ -38,4 +39,30 @@ test('Panel errors expose only stable messages and one request per attempt', asy
     await assert.rejects(client.detail('daemon', 'instance'), failure => failure instanceof PanelError && !failure.message.includes('fixture-private-key'))
     assert.equal(calls, 1)
   }
+})
+test('lifecycle has four fixed official actions, save acknowledgement and no resend', async () => {
+  for (const action of ['start', 'stop', 'restart', 'save'] as LifecycleAction[]) {
+    let calls = 0
+    const client = new PanelClient('http://fixture.invalid/prefix', 'fixture-key', async (input, options) => {
+      calls++; const url = new URL(String(input))
+      assert.equal(options?.method, 'GET')
+      assert.equal(url.pathname, `/prefix/api/protected_instance/${{ start: 'open', stop: 'stop', restart: 'restart', save: 'command' }[action]}`)
+      assert.equal(url.searchParams.get('daemonId'), 'daemon-exact')
+      assert.equal(url.searchParams.get('uuid'), 'instance-exact')
+      assert.equal(url.searchParams.get('command'), action === 'save' ? 'save-all' : null)
+      return json(action === 'save' ? { instanceUuid: 'instance-exact' } : false)
+    })
+    assert.equal((await client.lifecycle('daemon-exact', 'instance-exact', action)).success, true)
+    assert.equal(calls, 1)
+  }
+  for (const data of [false, null, { instanceUuid: 'other' }, { instanceUuid: 'instance', error: 'secret' }]) {
+    let calls = 0
+    const client = new PanelClient('http://fixture.invalid', 'fixture-key', async () => { calls++; return json(data) })
+    await assert.rejects(client.lifecycle('daemon', 'instance', 'save'), failure => failure instanceof PanelError && failure.code === 'REMOTE_COMMAND_REJECTED')
+    assert.equal(calls, 1)
+  }
+  let attempts = 0
+  const timeout = new PanelClient('http://fixture.invalid', 'fixture-key', async () => { attempts++; throw new DOMException('fixture-sensitive', 'TimeoutError') })
+  await assert.rejects(timeout.lifecycle('daemon', 'instance', 'restart'), failure => failure instanceof PanelError && failure.code === 'REMOTE_TIMEOUT')
+  assert.equal(attempts, 1)
 })
