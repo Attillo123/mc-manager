@@ -203,9 +203,9 @@ try {
     run(python, ['backend-ts/scripts/fixture_api.py', '--browser-seed'], { env: environment })
     run('docker', ['build', '-f', 'frontend/Dockerfile', '-t', `mc-pilot-ui:${suffix}`, '.'])
     const container = `mc-pilot-nginx-${suffix}`; containers.push(container)
-    const startNginx = (enabled, lifecycleEnabled = lifecycle, sharedEnabled = sharedGame, backupsEnabled = backups) => {
+    const startNginx = (enabled, lifecycleEnabled = lifecycle, sharedEnabled = sharedGame, backupsEnabled = backups, routeDirectory) => {
       run('docker', ['run', '-d', '--name', container, '--network', 'host', '--add-host', 'backend:127.0.0.1', '--add-host', 'backend-ts:127.0.0.1',
-        ...(enabled ? ['-v', `${join(root, 'frontend', backupsEnabled ? 'backups-preview' : sharedEnabled ? 'shared-game-preview' : sharedGame ? 'commands-preview' : commands ? 'commands-preview' : catalog ? 'catalog-preview' : lifecycleEnabled ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
+        ...(enabled ? ['-v', `${join(root, 'frontend', routeDirectory ?? (backupsEnabled ? 'backups-preview' : sharedEnabled ? 'shared-game-preview' : sharedGame ? 'commands-preview' : commands ? 'commands-preview' : catalog ? 'catalog-preview' : lifecycleEnabled ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot'))}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
       run('docker', ['exec', container, 'nginx', '-t'])
     }
     const browser = async () => {
@@ -293,7 +293,7 @@ try {
         await new Promise(resolve => pythonService.once('exit',resolve))
         pythonService=background(python,['backend-ts/scripts/fixture_api.py'],{...environment,AUTH_CONTRACT_BASELINE:'0',NODES_CONTRACT_BASELINE:'0',CATALOG_CONTRACT_BASELINE:'0',SHARED_GAME_OWNER:'python',SHARED_GAME_CONTRACT_BASELINE:'0'},'fastapi-shared-rollback')
         await wait('http://127.0.0.1:8000/api/v1/health')
-        startNginx(true,false,false);await wait('http://127.0.0.1:8080/api/v1/health')
+        startNginx(true,false,false,false,'backups-shared-rollback-preview');await wait('http://127.0.0.1:8080/api/v1/health')
         for(const [path,implementation] of [['players','fastapi-fixture'],['gamerules','fastapi-fixture'],['whitelist','fastapi-fixture'],['tools/options','fastify-pilot']]) {
           const restored=await fetch('http://127.0.0.1:8080/api/v1/servers/1/'+path,{headers:{Cookie:rollbackCookie}})
           if(restored.status!==200||restored.headers.get('x-api-implementation')!==implementation) throw new Error('Shared-only rollback failed: '+path)
