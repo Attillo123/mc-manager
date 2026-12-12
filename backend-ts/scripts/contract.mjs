@@ -179,7 +179,7 @@ try {
       if (catalog) for (const path of ['/api/v1/servers/1/tools/options', '/api/v1/catalog/26.3/icons/missing.png']) if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated catalog route')
       if (lifecycle) for (const action of ['start', 'stop', 'restart', 'save']) if ((await fetch(`http://127.0.0.1:8000/api/v1/servers/1/${action}`, { method: 'POST' })).status !== 404) throw new Error('Python retained migrated lifecycle route')
       if(commands) for(const path of ['tools/give','tools/effect','tools/teleport','tools/fill','players/Steve/kick','players/Steve/ban','players/Steve/pardon','players/Steve/message']) if((await fetch('http://127.0.0.1:8000/api/v1/servers/1/'+path,{method:'POST'})).status!==405) throw new Error('Python retained finite POST execution route')
-      if(sharedGame) for(const path of ['players','gamerules','whitelist']) if((await fetch('http://127.0.0.1:8000/api/v1/servers/1/'+path)).status!==404) throw new Error('Python retained shared game executor')
+      if(sharedGame) for(const path of ['players','gamerules','whitelist']) if((await fetch('http://127.0.0.1:8000/api/v1/servers/1/'+path)).status!==405) throw new Error('Python retained shared game executor')
     }
     // Only test setup mutates fixture rows. The service remains SELECT-only.
     const reset = new pg.Client({ connectionString: ownerUrl.href }); await reset.connect()
@@ -187,9 +187,9 @@ try {
     run(python, ['backend-ts/scripts/fixture_api.py', '--browser-seed'], { env: environment })
     run('docker', ['build', '-f', 'frontend/Dockerfile', '-t', `mc-pilot-ui:${suffix}`, '.'])
     const container = `mc-pilot-nginx-${suffix}`; containers.push(container)
-    const startNginx = (enabled, lifecycleEnabled = lifecycle) => {
+    const startNginx = (enabled, lifecycleEnabled = lifecycle, sharedEnabled = sharedGame) => {
       run('docker', ['run', '-d', '--name', container, '--network', 'host', '--add-host', 'backend:127.0.0.1', '--add-host', 'backend-ts:127.0.0.1',
-        ...(enabled ? ['-v', `${join(root, 'frontend', sharedGame ? 'shared-game-preview' : commands ? 'commands-preview' : catalog ? 'catalog-preview' : lifecycleEnabled ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
+        ...(enabled ? ['-v', `${join(root, 'frontend', sharedEnabled ? 'shared-game-preview' : sharedGame ? 'commands-preview' : commands ? 'commands-preview' : catalog ? 'catalog-preview' : lifecycleEnabled ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
       run('docker', ['exec', container, 'nginx', '-t'])
     }
     const browser = () => {
@@ -232,6 +232,27 @@ try {
         run('docker', ['rm', '-f', container])
         run('docker', ['rm', '-f', `mc-pilot-api-${suffix}`])
         console.log('Lifecycle-only rollback: Python commands, TS cache refresh, original Cookie and Vue controls passed')
+      }
+      if (sharedGame) {
+        run('docker', ['run','-d','--name','mc-pilot-api-'+suffix,'--network','host',
+          '-e','PILOT_DATABASE_URL='+readerUrl.href,'-e','NODES_DATABASE_URL='+nodesUrl.href,
+          '-e','APP_SECRET_KEY='+environment.APP_SECRET_KEY,'-e','BACKEND_CORS_ORIGINS='+environment.BACKEND_CORS_ORIGINS,
+          '-e','AUTH_USERS_OWNER=typescript','-e','NODES_OWNER=typescript','-e','CATALOG_OWNER=typescript',
+          '-e','COMMANDS_OWNER=typescript','-e','SHARED_GAME_OWNER=python','mc-pilot-api:'+suffix])
+        await wait('http://127.0.0.1:3000/health')
+        pythonService.kill('SIGTERM')
+        await new Promise(resolve => pythonService.once('exit',resolve))
+        pythonService=background(python,['backend-ts/scripts/fixture_api.py'],{...environment,AUTH_CONTRACT_BASELINE:'0',NODES_CONTRACT_BASELINE:'0',CATALOG_CONTRACT_BASELINE:'0',SHARED_GAME_OWNER:'python',SHARED_GAME_CONTRACT_BASELINE:'0'},'fastapi-shared-rollback')
+        await wait('http://127.0.0.1:8000/api/v1/health')
+        startNginx(true,false,false);await wait('http://127.0.0.1:8080/api/v1/health')
+        for(const [path,implementation] of [['players','fastapi-fixture'],['gamerules','fastapi-fixture'],['whitelist','fastapi-fixture'],['tools/options','fastify-pilot']]) {
+          const restored=await fetch('http://127.0.0.1:8080/api/v1/servers/1/'+path,{headers:{Cookie:rollbackCookie}})
+          if(restored.status!==200||restored.headers.get('x-api-implementation')!==implementation) throw new Error('Shared-only rollback failed: '+path)
+        }
+        browser()
+        run('docker',['rm','-f',container])
+        run('docker',['rm','-f','mc-pilot-api-'+suffix])
+        console.log('Shared-only rollback: Python windows, TS upstream modules and original Cookie passed')
       }
       const resetAdmin = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-admin'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
       if (resetAdmin.status !== 0) throw new Error('TypeScript administrator reset failed after stopping writer')

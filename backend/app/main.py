@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
+from functools import partial
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, text
+from starlette.requests import Request
 from starlette.routing import Route
 
 from app.api.auth import router as auth_router
@@ -129,6 +131,23 @@ else:
 if settings.shared_game_owner == 'python':
     app.include_router(gamerules_router, prefix="/api/v1")
     app.include_router(whitelist_router, prefix="/api/v1")
+else:
+    async def shared_method_only(_: Request, allow: str):
+        raise HTTPException(405, detail="Method Not Allowed", headers={"Allow": allow})
+
+    for shared_path, shared_allow in (
+        ("players", "GET"), ("tools/locate", "POST"), ("gamerules", "GET"),
+        ("gamerules/{rule_name}", "GET"), ("whitelist", "GET"),
+        ("whitelist/on", "POST"), ("whitelist/off", "POST"),
+        ("whitelist/reload", "POST"), ("whitelist/players", "POST"),
+        ("whitelist/players/{player}", "DELETE"),
+    ):
+        app.router.routes.append(Route(
+            f"/api/v1/servers/{{server_id}}/{shared_path}",
+            partial(shared_method_only, allow=shared_allow),
+            methods=shared_allow.split(","),
+            name="shared_method_only",
+        ))
 app.include_router(backups_router, prefix="/api/v1")
 if settings.catalog_owner == 'python':
     app.include_router(catalog_router, prefix="/api/v1")
