@@ -282,7 +282,7 @@ try {
         run('docker', ['rm', '-f', `mc-pilot-api-${suffix}`])
         console.log('Lifecycle-only rollback: Python commands, TS cache refresh, original Cookie and Vue controls passed')
       }
-      if (sharedGame) {
+      if (sharedGame && backups) {
         pythonService.kill('SIGTERM')
         await new Promise(resolve => pythonService.once('exit',resolve))
         const sharedRollbackRole = new pg.Client({ connectionString: ownerUrl.href }); await sharedRollbackRole.connect()
@@ -313,7 +313,7 @@ try {
       if (resetAdmin.status !== 0) throw new Error('TypeScript administrator reset failed after stopping writer')
       const rejectViewer = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-viewer'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
       if (rejectViewer.status !== 1) throw new Error('Administrator tool expanded viewer privileges')
-      if (backups || sharedGame) {
+      if (backups) {
         const rollbackRole = new pg.Client({ connectionString: ownerUrl.href }); await rollbackRole.connect()
         try {
           await rollbackRole.query(`REVOKE INSERT ON public.backup_jobs FROM ${nodeRole}`)
