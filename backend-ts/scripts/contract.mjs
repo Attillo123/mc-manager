@@ -251,7 +251,10 @@ try {
         const auditStart = (await readFile(environment.PANEL_TEST_AUDIT, 'utf8')).trim().split('\n').filter(Boolean).length
         const created = await fetch('http://127.0.0.1:8080/api/v1/servers/1/backup', { method: 'POST', headers: { Cookie: rollbackCookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ request_id: backupId, directories: ['world'] }) })
         if (created.status !== 202 || created.headers.get('x-api-implementation') !== 'fastapi-fixture') throw new Error('Python did not resume sole backup ownership')
-        await waitUntil(async () => (await owner.query('SELECT status FROM backup_jobs WHERE id=$1', [backupId])).rows[0]?.status === 'succeeded', 'Python rollback task complete')
+        const rollbackStatus = new pg.Client({ connectionString: ownerUrl.href }); await rollbackStatus.connect()
+        try {
+          await waitUntil(async () => (await rollbackStatus.query('SELECT status FROM backup_jobs WHERE id=$1', [backupId])).rows[0]?.status === 'succeeded', 'Python rollback task complete')
+        } finally { await rollbackStatus.end() }
         const audit = (await readFile(environment.PANEL_TEST_AUDIT, 'utf8')).trim().split('\n').slice(auditStart).filter(Boolean).map(row => JSON.parse(row))
         if (audit.filter(row => row.path.endsWith('/api/files/compress')).length !== 1) throw new Error('Backup rollback resent the remote compression')
         await browser()
