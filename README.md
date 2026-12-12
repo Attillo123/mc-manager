@@ -149,5 +149,7 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 
 ## TypeScript 生命周期 3C 子片可选预览
 
+阶段 3C 的图鉴与工具选项独立切片见 [PR #10](https://github.com/Attillo123/mc-manager/pull/10) 和 [图鉴交接](docs/阶段3C-图鉴与工具选项交接.md)，基于 #9/390f998，使用 `compose.catalog-preview.yaml` 叠加 3A/3B；只接管精确版本 options 与批准 PNG，默认仍 FastAPI。玩家、结构化工具动作和共享日志查询继续 Python，不能将此切片视为剩余 3C 完成；真实服务验收进度见手册。
+
 [PR #9](https://github.com/Attillo123/mc-manager/pull/9) 在 #8/398817e 之上接管现有 start/stop/restart/save 四个 POST 动作，保留旧 Vue 确认入口及 React 返回链接。隔离环境在 3A/3B 配置之后叠加 `compose.lifecycle-preview.yaml`，使四动作和详情缓存由同一 TS 执行方处理；默认仍为 FastAPI。备份创建和生命周期共用实例锁，start/restart 保留活动/未知备份的 `BACKUP_BUSY`，没有新任务表或通用远程命令。代码 fa8b1d7 的 Linux Verify [48842139758](https://github.com/Attillo123/mc-manager/actions/runs/48842139758) 全部通过，真实 PostgreSQL、Panel 替身、Nginx 和三种模式各 7 个 React/Vue 浏览器用例已验收；仅生命周期/完整回退步骤见 [3C 生命周期交接](docs/阶段3C-生命周期交接.md)。玩家、工具、图鉴与共享日志查询继续归 Python，生产与真实 JVM 未验收。
 

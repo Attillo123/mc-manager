@@ -13,6 +13,7 @@ from app.api.nodes import router as nodes_router
 from app.api.players import router as players_router
 from app.api.servers import discovery_router, list_router
 from app.api.servers import router as servers_router
+from app.api.tools import options_router
 from app.api.tools import router as tools_router
 from app.api.users import router as users_router
 from app.api.whitelist import router as whitelist_router
@@ -85,11 +86,14 @@ if settings.nodes_owner == 'python':
 if settings.lifecycle_owner == 'python':
     app.include_router(servers_router, prefix="/api/v1")
 app.include_router(tools_router, prefix="/api/v1")
+if settings.catalog_owner == 'python':
+    app.include_router(options_router, prefix="/api/v1")
 app.include_router(players_router, prefix="/api/v1")
 app.include_router(gamerules_router, prefix="/api/v1")
 app.include_router(whitelist_router, prefix="/api/v1")
 app.include_router(backups_router, prefix="/api/v1")
-app.include_router(catalog_router, prefix="/api/v1")
+if settings.catalog_owner == 'python':
+    app.include_router(catalog_router, prefix="/api/v1")
 if settings.auth_users_owner == 'python':
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")

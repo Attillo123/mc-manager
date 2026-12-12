@@ -7,6 +7,7 @@ import { installAuthParsing } from './input.js'
 import { registerNodes } from './nodes.js'
 import type { NodesStore } from './nodes-store.js'
 import { registerLifecycle } from './lifecycle.js'
+import { registerCatalog } from './catalog.js'
 
 type ErrorBody = { code: string; message: string; detail: unknown }
 const unavailable: ErrorBody = {
@@ -62,6 +63,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
       const path = raw.split('?')[0]
       const canonical = path.endsWith('/') ? path.slice(0, -1) : path
       const methods = settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
+        : settings.catalog && /^\/api\/v1\/servers\/[^/]+\/tools\/options$/.test(canonical) ? ['GET']
         : settings.lifecycle && /^\/api\/v1\/servers\/[^/]+\/(start|stop|restart|save)$/.test(canonical) ? ['POST']
         : settings.nodes && /^\/api\/v1\/nodes\/[^/]+\/(test|sync)$/.test(canonical) ? ['POST']
           : settings.nodes && /^\/api\/v1\/nodes\/[^/]+$/.test(canonical) ? ['PATCH', 'DELETE']
@@ -96,6 +98,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
       if (!store.nodes) throw new Error('Node store required')
       registerNodes(app, store.nodes, store.userStore, settings.auth)
       if (settings.lifecycle) registerLifecycle(app, store.nodes, store.userStore, settings.auth)
+      if (settings.catalog) registerCatalog(app, store.nodes, store.userStore, settings.auth)
     }
   }
   app.get('/api/v1/servers', async (request, reply) => {
