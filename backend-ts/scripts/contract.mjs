@@ -297,7 +297,7 @@ try {
           '-e','AUTH_USERS_OWNER=typescript','-e','NODES_OWNER=typescript','-e','CATALOG_OWNER=typescript',
           '-e','COMMANDS_OWNER=typescript','-e','SHARED_GAME_OWNER=python','mc-pilot-api:'+suffix])
         await wait('http://127.0.0.1:3000/health')
-        pythonService=background(python,['backend-ts/scripts/fixture_api.py'],{...environment,AUTH_CONTRACT_BASELINE:'0',NODES_CONTRACT_BASELINE:'0',CATALOG_CONTRACT_BASELINE:'0',BACKUPS_CONTRACT_BASELINE:'0',BACKUPS_OWNER:'typescript',SHARED_GAME_OWNER:'python',SHARED_GAME_CONTRACT_BASELINE:'0'},'fastapi-shared-rollback')
+        pythonService=background(python,['backend-ts/scripts/fixture_api.py'],{...environment,AUTH_CONTRACT_BASELINE:'0',NODES_OWNER:'typescript',NODES_CONTRACT_BASELINE:'0',NODES_DATABASE_URL:nodesUrl.href,CATALOG_CONTRACT_BASELINE:'0',BACKUPS_OWNER:'typescript',BACKUPS_CONTRACT_BASELINE:'0',SHARED_GAME_OWNER:'python',SHARED_GAME_CONTRACT_BASELINE:'0'},'fastapi-shared-rollback')
         await wait('http://127.0.0.1:8000/api/v1/health')
         startNginx(true,false,false,false,'backups-shared-rollback-preview');await wait('http://127.0.0.1:8080/api/v1/health')
         for(const [path,implementation] of [['players','fastapi-fixture'],['gamerules','fastapi-fixture'],['whitelist','fastapi-fixture'],['tools/options','fastify-pilot']]) {
