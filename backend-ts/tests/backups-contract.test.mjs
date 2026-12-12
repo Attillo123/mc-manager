@@ -12,8 +12,12 @@ const mode = value => writeFile(process.env.PILOT_TEST_CONTROL, JSON.stringify({
 const events = async () => (await readFile(process.env.PANEL_TEST_AUDIT, 'utf8')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
 async function waitFor(check, message, timeout = 8000) {
   const end = Date.now() + timeout
-  while (Date.now() < end) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 20)) }
-  throw new Error(`Fixture did not reach ${message}`)
+  let lastFailure
+  while (Date.now() < end) {
+    try { if (await check()) return } catch (failure) { lastFailure = failure }
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  throw new Error(`Fixture did not reach ${message}${lastFailure instanceof Error ? `: ${lastFailure.message}` : ''}`)
 }
 async function request(origin, path, method = 'GET', cookie, body) {
   const response = await fetch(`${origin}/api/v1${path}`, { method, headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
