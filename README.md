@@ -143,3 +143,7 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 
 默认部署仍为 FastAPI。3A 的 auth/users 同批接管、独立角色、管理员工具、启动互斥与回退步骤见 [3A 交接运行手册](docs/阶段3A-交接运行手册.md)，现有 API 与 PostgreSQL schema 见 [用户认证基线](docs/阶段3A-用户认证基线.md)。代码 `c209f1b` 的 Linux Verify [48828620359](https://github.com/Attillo123/mc-manager/actions/runs/48828620359) 已通过真实 PostgreSQL/Nginx、React/Vue 和写方回退合同。不组合阶段二列表 override；3A 使用 `compose.auth-users-preview.yaml`，仅在独立测试数据库验证，生产和真实节点未部署。
 
+## TypeScript 节点与实例 3B 可选预览
+
+节点与实例的 3B 可选预览见 [3B 交接手册](docs/阶段3B-交接运行手册.md) 和 [路由/schema 基线](docs/阶段3B-节点与实例基线.md)。代码 d416b63 的 Linux Verify [48837023014](https://github.com/Attillo123/mc-manager/actions/runs/48837023014) 已通过真实 PostgreSQL、Panel 替身、Nginx、Vue 节点管理、React 发现和回退合同。使用 `compose.nodes-preview.yaml` 叠加 3A 隔离配置，生命周期、玩家工具和备份继续由 Python 执行；默认仍为 FastAPI，本阶段不合并或部署，生产与真实节点未验收。
+

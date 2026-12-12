@@ -4,6 +4,8 @@ import type { Config } from './config.js'
 import type { Server } from './database.js'
 import { currentUser, HttpFailure, registerUsers, type UserStore } from './users.js'
 import { installAuthParsing } from './input.js'
+import { registerNodes } from './nodes.js'
+import type { NodesStore } from './nodes-store.js'
 
 type ErrorBody = { code: string; message: string; detail: unknown }
 const unavailable: ErrorBody = {
@@ -16,13 +18,13 @@ const internal: ErrorBody = {
 }
 function isRecord(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === 'object' && !Array.isArray(value) }
 
-export function createApp(settings: Config, store: { list(): Promise<Server[]>; userStore?: UserStore }, fetchAuth: typeof fetch = fetch) {
+export function createApp(settings: Config, store: { list(): Promise<Server[]>; userStore?: UserStore; nodes?: NodesStore }, fetchAuth: typeof fetch = fetch) {
   const app = Fastify({
     exposeHeadRoutes: false, logController: new LogController({ disableRequestLogging: true }),
     genReqId: () => randomUUID().replaceAll('-', ''), requestIdHeader: false,
     logger: { level: 'error', redact: ['req.headers.cookie', 'req.headers.authorization'] },
   })
-  if (settings.auth) installAuthParsing(app)
+  if (settings.auth) installAuthParsing(app, !!settings.nodes)
   app.addHook('onSend', async (_request, reply, payload) => {
     if (settings.auth && String(reply.getHeader('Content-Type')).startsWith('application/json')) reply.header('Content-Type', 'application/json')
     return payload
@@ -58,7 +60,11 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
       const raw = request.raw.url || ''
       const path = raw.split('?')[0]
       const canonical = path.endsWith('/') ? path.slice(0, -1) : path
-      const methods = canonical === '/api/v1/auth/login' || canonical === '/api/v1/auth/logout' ? ['POST']
+      const methods = settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
+        : settings.nodes && /^\/api\/v1\/nodes\/[^/]+\/(test|sync)$/.test(canonical) ? ['POST']
+          : settings.nodes && /^\/api\/v1\/nodes\/[^/]+$/.test(canonical) ? ['PATCH', 'DELETE']
+            : settings.nodes && /^\/api\/v1\/servers\/[^/]+(?:\/status)?$/.test(canonical) ? ['GET']
+        : canonical === '/api/v1/auth/login' || canonical === '/api/v1/auth/logout' ? ['POST']
         : canonical === '/api/v1/auth/me' ? ['GET'] : canonical === '/api/v1/users' ? ['GET', 'POST']
           : /^\/api\/v1\/users\/[^/]+\/reset-password$/.test(canonical) ? ['POST']
             : /^\/api\/v1\/users\/[^/]+$/.test(canonical) ? ['PATCH'] : undefined
@@ -84,6 +90,10 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
   if (settings.auth) {
     if (!store.userStore) throw new Error('Auth/users store required')
     registerUsers(app, store.userStore, settings.auth)
+    if (settings.nodes) {
+      if (!store.nodes) throw new Error('Node store required')
+      registerNodes(app, store.nodes, store.userStore, settings.auth)
+    }
   }
   app.get('/api/v1/servers', async (request, reply) => {
     // Fastify routing may normalize/interpret paths. Keep the raw path boundary

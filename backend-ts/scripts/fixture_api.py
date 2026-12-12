@@ -26,6 +26,25 @@ if os.environ.get('AUTH_CONTRACT_BASELINE') == '1':
     app.include_router(auth_router, prefix='/api/v1')
     app.include_router(users_router, prefix='/api/v1')
 
+if os.environ.get('NODES_CONTRACT_BASELINE') == '1':
+    from app.api import servers as baseline_servers
+    from app.api.nodes import router as nodes_router
+    from app.core.config import get_settings
+    baseline_settings = get_settings().model_copy(update={'nodes_owner': 'python'})
+    baseline_servers.get_settings = lambda: baseline_settings
+    app.include_router(nodes_router, prefix='/api/v1')
+    app.include_router(baseline_servers.discovery_router, prefix='/api/v1')
+elif os.environ.get('NODES_CONTRACT') == '1':
+    from app.api import servers as delegate_servers
+    from app.core.config import get_settings
+    delegate_settings = get_settings()
+
+    def nodes_fixture_settings():
+        state = json.loads(Path(os.environ['PILOT_TEST_CONTROL']).read_text(encoding='utf-8'))
+        return delegate_settings.model_copy(update={'nodes_service_origin': 'http://127.0.0.1:18998'}) if state.get('delegate_offline') else delegate_settings
+
+    delegate_servers.get_settings = nodes_fixture_settings
+
 audit = Path(os.environ["PILOT_TEST_AUDIT"])
 control = Path(os.environ["PILOT_TEST_CONTROL"])
 
@@ -68,7 +87,7 @@ async def remote_detail(self, daemon_id, instance_id):
 async def seed(browser=False):
     async with SessionFactory() as db:
         if browser:
-            node = McsmNode(name="Fixture node", base_url="https://panel.invalid", api_key_encrypted=encrypt_secret("fixture-key"))
+            node = McsmNode(name="Fixture node", base_url=os.environ.get('PANEL_FIXTURE_ORIGIN', 'https://panel.invalid'), api_key_encrypted=encrypt_secret("fixture-key"))
             db.add(node)
             await db.flush()
             db.add(ServerInstance(node_id=node.id, remote_daemon_id="fixture-daemon", remote_instance_id="live", name="Fixture survival", last_status="0"))
@@ -86,5 +105,6 @@ if __name__ == "__main__":
     elif "--expired" in sys.argv:
         print(jwt.encode({"sub": "preview-admin", "exp": 1}, os.environ["APP_SECRET_KEY"], algorithm="HS256"))
     else:
-        McsmClient.get_instance_detail = remote_detail
+        if os.environ.get('NODES_CONTRACT') != '1':
+            McsmClient.get_instance_detail = remote_detail
         uvicorn.run(app, host="127.0.0.1", port=8000)
