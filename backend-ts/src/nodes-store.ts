@@ -25,7 +25,9 @@ function publicNode(row: NodeRow): NodePublic {
   return { id: row.id, name: row.name, base_url: row.base_url, is_enabled: row.is_enabled, has_api_key: !!row.api_key_encrypted, last_tested_at: date, last_test_status: row.last_test_status }
 }
 function publicBackup(row: BackupRow): BackupPublic {
-  const date = (value: Date | string | null) => value === null ? null : typeof value === 'string' ? value.replace(' ', 'T').replace(/\+00(?::00)?$/, 'Z') : value.toISOString()
+  const date = (value: Date | string | null) => value === null ? null : typeof value === 'string'
+    ? value.replace(' ', 'T').replace(/(\.\d+)?\+00(?::00)?$/, (_, fraction: string | undefined) => `${fraction ? `.${fraction.slice(1).padEnd(6, '0')}` : ''}Z`)
+    : value.toISOString()
   return { id: row.id, server_id: row.server_id, status: row.status, archive: row.archive, directories: row.directories, message: row.message, created_at: date(row.created_at)!, finished_at: date(row.finished_at) }
 }
 function validBackupTarget(value: string): boolean {
