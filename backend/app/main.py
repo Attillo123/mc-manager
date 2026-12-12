@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.api.auth import router as auth_router
 from app.api.backups import router as backups_router
@@ -16,7 +16,7 @@ from app.api.tools import router as tools_router
 from app.api.users import router as users_router
 from app.api.whitelist import router as whitelist_router
 from app.core.config import get_settings
-from app.core.database import SessionFactory, close_database
+from app.core.database import SessionFactory, close_database, engine
 from app.core.http_errors import install_http_handling
 from app.core.security import hash_password
 from app.models.user import User
@@ -25,15 +25,26 @@ from app.services.backup_service import close_backup_tasks
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    if settings.initial_admin_username and settings.initial_admin_password:
+    writer_lock = None
+    if settings.auth_users_owner == 'python' and engine.dialect.name == 'postgresql':
+        writer_lock = await engine.connect()
+        if not await writer_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 3)')):
+            await writer_lock.close()
+            raise RuntimeError('Auth/users writer already running')
+    if settings.auth_users_owner == 'python' and settings.initial_admin_username and settings.initial_admin_password:
         async with SessionFactory() as db:
             existing = await db.scalar(select(User).where(User.username == settings.initial_admin_username))
             if existing is None:
                 db.add(User(username=settings.initial_admin_username, password_hash=hash_password(settings.initial_admin_password), role="admin"))
                 await db.commit()
-    yield
-    await close_backup_tasks()
-    await close_database()
+    try:
+        yield
+    finally:
+        if writer_lock is not None:
+            await writer_lock.execute(text('SELECT pg_advisory_unlock(736301, 3)'))
+            await writer_lock.close()
+        await close_backup_tasks()
+        await close_database()
 
 
 settings = get_settings()
@@ -55,8 +66,9 @@ app.include_router(gamerules_router, prefix="/api/v1")
 app.include_router(whitelist_router, prefix="/api/v1")
 app.include_router(backups_router, prefix="/api/v1")
 app.include_router(catalog_router, prefix="/api/v1")
-app.include_router(auth_router, prefix="/api/v1")
-app.include_router(users_router, prefix="/api/v1")
+if settings.auth_users_owner == 'python':
+    app.include_router(auth_router, prefix="/api/v1")
+    app.include_router(users_router, prefix="/api/v1")
 
 
 @app.get("/", tags=["system"])

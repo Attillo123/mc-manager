@@ -44,6 +44,9 @@ for (const role of ['admin', 'viewer'] as const) {
     await vue.reload()
     await expect(vue).toHaveURL(/\/login\?redirect=/)
     await signIn(vue, role)
+    // Wait for Vue to finish the response that sets the shared Cookie before
+    // navigating the other tab. Clicking submit alone does not await login.
+    await expect(vue.getByRole('heading', { name: '服务器实例' })).toBeVisible()
     await page.goto('/react/servers')
     await expect(page.getByRole('heading', { name: '服务器实例' })).toBeVisible()
     await vue.getByRole('button', { name: '退出登录' }).click()

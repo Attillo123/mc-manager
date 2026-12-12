@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=480, ge=1, le=1440)
     initial_admin_username: str | None = None
     initial_admin_password: str | None = None
+    auth_users_owner: Literal['python', 'typescript'] = 'python'
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True)
 

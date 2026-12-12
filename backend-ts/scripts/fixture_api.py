@@ -9,8 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
 import jwt
 import uvicorn
-from fastapi.responses import JSONResponse, RedirectResponse
-
 from app.core.crypto import encrypt_secret
 from app.core.database import SessionFactory
 from app.core.security import hash_password
@@ -19,6 +17,14 @@ from app.models.mcsm_node import McsmNode
 from app.models.server_instance import ServerInstance
 from app.models.user import User
 from app.services.mcsm_client import McsmApiError, McsmClient, RemoteInstanceDetail
+from fastapi.responses import JSONResponse, RedirectResponse
+
+if os.environ.get('AUTH_CONTRACT_BASELINE') == '1':
+    # Isolated sequential baseline replay only; never a deployment entrypoint.
+    from app.api.auth import router as auth_router
+    from app.api.users import router as users_router
+    app.include_router(auth_router, prefix='/api/v1')
+    app.include_router(users_router, prefix='/api/v1')
 
 audit = Path(os.environ["PILOT_TEST_AUDIT"])
 control = Path(os.environ["PILOT_TEST_CONTROL"])
