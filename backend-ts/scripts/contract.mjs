@@ -16,7 +16,9 @@ const password = `fixture_${suffix}`
 const nginx = process.argv.includes('--nginx')
 const lifecycle = process.argv.includes('--lifecycle')
 const catalog = process.argv.includes('--catalog')
-const nodes = process.argv.includes('--nodes') || lifecycle || catalog
+const commands = process.argv.includes('--commands')
+const sharedGame = process.argv.includes('--shared-game')
+const nodes = process.argv.includes('--nodes') || lifecycle || catalog || commands || sharedGame
 const authUsers = process.argv.includes('--auth-users') || nodes
 const nodeRole = `mc_node_writer_${suffix}`
 const children = []
@@ -93,6 +95,8 @@ try {
   if (nodes) Object.assign(environment, { NODES_OWNER: 'typescript', NODES_CONTRACT: '1', NODES_CONTRACT_BASELINE: '1', NODES_DATABASE_URL: nodesUrl.href, NODES_SERVICE_ORIGIN: 'http://127.0.0.1:3000', PANEL_FIXTURE_ORIGIN: 'http://127.0.0.1:18005/panel', PANEL_TEST_AUDIT: join(temporary, 'panel-audit.jsonl') })
   if (lifecycle) Object.assign(environment, { LIFECYCLE_OWNER: 'typescript', LIFECYCLE_CONTRACT: '1', LIFECYCLE_CONTRACT_BASELINE: '1' })
   if (catalog) Object.assign(environment, { CATALOG_OWNER: 'typescript', CATALOG_CONTRACT_BASELINE: '1' })
+  if(commands) Object.assign(environment,{COMMANDS_OWNER:'typescript',COMMANDS_CONTRACT_BASELINE:'1',CATALOG_OWNER:'typescript',CATALOG_CONTRACT_BASELINE:'1',COMMANDS_CONTRACT:'1'})
+  if(sharedGame) Object.assign(environment,{SHARED_GAME_OWNER:'typescript',SHARED_GAME_CONTRACT_BASELINE:'1',COMMANDS_OWNER:'typescript',CATALOG_OWNER:'typescript'})
   await writeFile(environment.PILOT_TEST_CONTROL, '{}')
   await writeFile(environment.PILOT_TEST_AUDIT, '')
   run(python, ['-m', 'alembic', 'upgrade', 'head'], { cwd: join(root, 'backend'), env: environment })
@@ -128,7 +132,7 @@ try {
   if (nginx) {
     run('docker', ['build', '-f', 'backend-ts/Dockerfile', '-t', `mc-pilot-api:${suffix}`, '.'])
     const container = `mc-pilot-api-${suffix}`; containers.push(container)
-    run('docker', ['run', '-d', '--name', container, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, ...(authUsers ? ['-e', 'AUTH_USERS_OWNER=typescript', '-e', `APP_SECRET_KEY=${environment.APP_SECRET_KEY}`] : []), ...(nodes ? ['-e', 'NODES_OWNER=typescript', '-e', `NODES_DATABASE_URL=${nodesUrl.href}`] : []), ...(lifecycle ? ['-e', 'LIFECYCLE_OWNER=typescript'] : []), ...(catalog ? ['-e', 'CATALOG_OWNER=typescript'] : []), `mc-pilot-api:${suffix}`])
+    run('docker', ['run', '-d', '--name', container, '--network', 'host', '-e', `PILOT_DATABASE_URL=${readerUrl.href}`, '-e', 'FASTAPI_ORIGIN=http://127.0.0.1:8000', '-e', 'AUTH_TIMEOUT_MS=250', '-e', `BACKEND_CORS_ORIGINS=${environment.BACKEND_CORS_ORIGINS}`, ...(authUsers ? ['-e', 'AUTH_USERS_OWNER=typescript', '-e', `APP_SECRET_KEY=${environment.APP_SECRET_KEY}`] : []), ...(nodes ? ['-e', 'NODES_OWNER=typescript', '-e', `NODES_DATABASE_URL=${nodesUrl.href}`] : []), ...(lifecycle ? ['-e', 'LIFECYCLE_OWNER=typescript'] : []), ...(catalog || commands || sharedGame ? ['-e', 'CATALOG_OWNER=typescript'] : []), ...(commands || sharedGame ? ['-e','COMMANDS_OWNER=typescript'] : []), ...(sharedGame ? ['-e','SHARED_GAME_OWNER=typescript'] : []), `mc-pilot-api:${suffix}`])
   } else {
     background(process.execPath, ['backend-ts/dist/main.js'], environment, 'fastify')
   }
@@ -139,7 +143,7 @@ try {
     const competing = spawnSync(python, ['-c', 'import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'], { cwd: join(root, 'backend'), env: { ...environment, AUTH_USERS_OWNER: 'python' }, encoding: 'utf8', timeout: 5000 })
     if (competing.status !== 1 || !competing.stderr.includes('Auth/users writer already running')) throw new Error('Python writer did not reject TS ownership lock')
     if (nodes) {
-      const nodeWriter = spawnSync(python, ['-c', 'import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'], { cwd: join(root, 'backend'), env: { ...environment, AUTH_USERS_OWNER: 'typescript', NODES_OWNER: 'python', LIFECYCLE_OWNER: 'python' }, encoding: 'utf8', timeout: 5000 })
+      const nodeWriter = spawnSync(python, ['-c', 'import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'], { cwd: join(root, 'backend'), env: { ...environment, AUTH_USERS_OWNER: 'typescript', NODES_OWNER: 'python', LIFECYCLE_OWNER: 'python', COMMANDS_OWNER:'python', SHARED_GAME_OWNER:'python' }, encoding: 'utf8', timeout: 5000 })
       if (nodeWriter.status !== 1 || !nodeWriter.stderr.includes('Node writer already running')) throw new Error('Python node writer did not reject TS ownership lock')
     }
     if (lifecycle) {
@@ -148,7 +152,15 @@ try {
     }
   }
   const testEnv = { ...environment, PILOT_TEST_LOG_DIR: logPath }
-  const contracts = spawnSync(process.execPath, ['--test', catalog ? 'backend-ts/tests/catalog-contract.test.mjs' : lifecycle ? 'backend-ts/tests/lifecycle-contract.test.mjs' : nodes ? 'backend-ts/tests/nodes-contract.test.mjs' : authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
+  if(sharedGame) {
+    const executor=spawnSync(python,['-c','import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'],{cwd:join(root,'backend'),env:{...environment,SHARED_GAME_OWNER:'python',LIFECYCLE_OWNER:'typescript',COMMANDS_OWNER:'typescript'},encoding:'utf8',timeout:5000})
+    if(executor.status!==1 || !executor.stderr.includes('Shared game executor already running')) throw new Error('Python shared game executor did not reject TS ownership')
+  }
+  if(commands) {
+    const executor=spawnSync(python,['-c','import asyncio; from app.main import app; asyncio.run(app.router.lifespan_context(app).__aenter__())'],{cwd:join(root,'backend'),env:{...environment,COMMANDS_OWNER:'python',LIFECYCLE_OWNER:'typescript'},encoding:'utf8',timeout:5000})
+    if(executor.status!==1 || !executor.stderr.includes('Game command executor already running')) throw new Error('Python game executor did not reject TS ownership')
+  }
+  const contracts = spawnSync(process.execPath, ['--test', sharedGame ? 'backend-ts/tests/shared-contract.test.mjs' : commands ? 'backend-ts/tests/commands-contract.test.mjs' : catalog ? 'backend-ts/tests/catalog-contract.test.mjs' : lifecycle ? 'backend-ts/tests/lifecycle-contract.test.mjs' : nodes ? 'backend-ts/tests/nodes-contract.test.mjs' : authUsers ? 'backend-ts/tests/auth-contract.test.mjs' : 'backend-ts/tests/contract.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
   if (contracts.status !== 0) throw new Error('Real PostgreSQL/FastAPI/Fastify contract failed')
   if (nginx) {
     if (authUsers) {
@@ -156,7 +168,7 @@ try {
       // proxy/browser acceptance against the actual ownership mode afterwards.
       pythonService.kill('SIGTERM')
       await new Promise(resolve => pythonService.once('exit', resolve))
-      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0' }, 'fastapi-unmigrated')
+      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0', SHARED_GAME_CONTRACT_BASELINE:'0' }, 'fastapi-unmigrated')
       await wait('http://127.0.0.1:8000/api/v1/health')
       for (const path of ['/api/v1/auth/me', '/api/v1/users']) {
         if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated auth/users routes')
@@ -166,6 +178,8 @@ try {
       if (nodes) for (const path of ['/api/v1/nodes', '/api/v1/servers/1', '/api/v1/servers/1/status']) if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated node/detail route')
       if (catalog) for (const path of ['/api/v1/servers/1/tools/options', '/api/v1/catalog/26.3/icons/missing.png']) if ((await fetch(`http://127.0.0.1:8000${path}`)).status !== 404) throw new Error('Python retained migrated catalog route')
       if (lifecycle) for (const action of ['start', 'stop', 'restart', 'save']) if ((await fetch(`http://127.0.0.1:8000/api/v1/servers/1/${action}`, { method: 'POST' })).status !== 404) throw new Error('Python retained migrated lifecycle route')
+      if(commands) for(const path of ['tools/give','tools/effect','tools/teleport','tools/fill','players/Steve/kick','players/Steve/ban','players/Steve/pardon','players/Steve/message']) if((await fetch('http://127.0.0.1:8000/api/v1/servers/1/'+path,{method:'POST'})).status!==405) throw new Error('Python retained finite POST execution route')
+      if(sharedGame) for(const path of ['players','gamerules','whitelist']) if((await fetch('http://127.0.0.1:8000/api/v1/servers/1/'+path)).status!==405) throw new Error('Python retained shared game executor')
     }
     // Only test setup mutates fixture rows. The service remains SELECT-only.
     const reset = new pg.Client({ connectionString: ownerUrl.href }); await reset.connect()
@@ -173,19 +187,19 @@ try {
     run(python, ['backend-ts/scripts/fixture_api.py', '--browser-seed'], { env: environment })
     run('docker', ['build', '-f', 'frontend/Dockerfile', '-t', `mc-pilot-ui:${suffix}`, '.'])
     const container = `mc-pilot-nginx-${suffix}`; containers.push(container)
-    const startNginx = (enabled, lifecycleEnabled = lifecycle) => {
+    const startNginx = (enabled, lifecycleEnabled = lifecycle, sharedEnabled = sharedGame) => {
       run('docker', ['run', '-d', '--name', container, '--network', 'host', '--add-host', 'backend:127.0.0.1', '--add-host', 'backend-ts:127.0.0.1',
-        ...(enabled ? ['-v', `${join(root, 'frontend', catalog ? 'catalog-preview' : lifecycleEnabled ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
+        ...(enabled ? ['-v', `${join(root, 'frontend', sharedEnabled ? 'shared-game-preview' : sharedGame ? 'commands-preview' : commands ? 'commands-preview' : catalog ? 'catalog-preview' : lifecycleEnabled ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot')}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
       run('docker', ['exec', container, 'nginx', '-t'])
     }
     const browser = () => {
       const result = spawnSync(process.execPath, ['frontend-react/node_modules/@playwright/test/cli.js', 'test', '--config', 'frontend-react/playwright.config.ts'], {
-        cwd: root, env: { ...environment, E2E_BASE_URL: 'http://127.0.0.1:8080' }, stdio: 'inherit',
+        cwd: root, env: { ...environment, ...(sharedGame ? {SHARED_GAME_CONTRACT:'1'} : {}), E2E_BASE_URL: 'http://127.0.0.1:8080' }, stdio: 'inherit',
       })
       if (result.status !== 0) throw new Error('Existing React/Vue browser contract failed')
     }
     startNginx(true); await wait('http://127.0.0.1:8080/api/v1/health')
-    const proxy = spawnSync(process.execPath, ['--test', catalog ? 'backend-ts/tests/catalog-proxy.test.mjs' : lifecycle ? 'backend-ts/tests/lifecycle-proxy.test.mjs' : nodes ? 'backend-ts/tests/nodes-proxy.test.mjs' : authUsers ? 'backend-ts/tests/auth-proxy.test.mjs' : 'backend-ts/tests/proxy.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
+    const proxy = spawnSync(process.execPath, ['--test', sharedGame ? 'backend-ts/tests/shared-proxy.test.mjs' : commands ? 'backend-ts/tests/commands-proxy.test.mjs' : catalog ? 'backend-ts/tests/catalog-proxy.test.mjs' : lifecycle ? 'backend-ts/tests/lifecycle-proxy.test.mjs' : nodes ? 'backend-ts/tests/nodes-proxy.test.mjs' : authUsers ? 'backend-ts/tests/auth-proxy.test.mjs' : 'backend-ts/tests/proxy.test.mjs'], { cwd: root, env: testEnv, stdio: 'inherit' })
     if (proxy.status !== 0) throw new Error('Exact Nginx routing contract failed')
     browser()
     run('docker', ['rm', '-f', container])
@@ -206,7 +220,7 @@ try {
         await wait('http://127.0.0.1:3000/health')
         pythonService.kill('SIGTERM')
         await new Promise(resolve => pythonService.once('exit', resolve))
-        pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', CATALOG_OWNER: 'python', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0' }, 'fastapi-lifecycle-rollback')
+        pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_CONTRACT_BASELINE: '0', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', CATALOG_OWNER: 'python', COMMANDS_OWNER:'python', SHARED_GAME_OWNER:'python', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0', SHARED_GAME_CONTRACT_BASELINE:'0' }, 'fastapi-lifecycle-rollback')
         await wait('http://127.0.0.1:8000/api/v1/health')
         startNginx(true, false); await wait('http://127.0.0.1:8080/api/v1/health')
         const auditBefore = (await readFile(environment.PANEL_TEST_AUDIT, 'utf8')).trim().split('\n').filter(Boolean).length
@@ -219,6 +233,27 @@ try {
         run('docker', ['rm', '-f', `mc-pilot-api-${suffix}`])
         console.log('Lifecycle-only rollback: Python commands, TS cache refresh, original Cookie and Vue controls passed')
       }
+      if (sharedGame) {
+        run('docker', ['run','-d','--name','mc-pilot-api-'+suffix,'--network','host',
+          '-e','PILOT_DATABASE_URL='+readerUrl.href,'-e','NODES_DATABASE_URL='+nodesUrl.href,
+          '-e','APP_SECRET_KEY='+environment.APP_SECRET_KEY,'-e','BACKEND_CORS_ORIGINS='+environment.BACKEND_CORS_ORIGINS,
+          '-e','AUTH_USERS_OWNER=typescript','-e','NODES_OWNER=typescript','-e','CATALOG_OWNER=typescript',
+          '-e','COMMANDS_OWNER=typescript','-e','SHARED_GAME_OWNER=python','mc-pilot-api:'+suffix])
+        await wait('http://127.0.0.1:3000/health')
+        pythonService.kill('SIGTERM')
+        await new Promise(resolve => pythonService.once('exit',resolve))
+        pythonService=background(python,['backend-ts/scripts/fixture_api.py'],{...environment,AUTH_CONTRACT_BASELINE:'0',NODES_CONTRACT_BASELINE:'0',CATALOG_CONTRACT_BASELINE:'0',SHARED_GAME_OWNER:'python',SHARED_GAME_CONTRACT_BASELINE:'0'},'fastapi-shared-rollback')
+        await wait('http://127.0.0.1:8000/api/v1/health')
+        startNginx(true,false,false);await wait('http://127.0.0.1:8080/api/v1/health')
+        for(const [path,implementation] of [['players','fastapi-fixture'],['gamerules','fastapi-fixture'],['whitelist','fastapi-fixture'],['tools/options','fastify-pilot']]) {
+          const restored=await fetch('http://127.0.0.1:8080/api/v1/servers/1/'+path,{headers:{Cookie:rollbackCookie}})
+          if(restored.status!==200||restored.headers.get('x-api-implementation')!==implementation) throw new Error('Shared-only rollback failed: '+path)
+        }
+        browser()
+        run('docker',['rm','-f',container])
+        run('docker',['rm','-f','mc-pilot-api-'+suffix])
+        console.log('Shared-only rollback: Python windows, TS upstream modules and original Cookie passed')
+      }
       const resetAdmin = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-admin'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
       if (resetAdmin.status !== 0) throw new Error('TypeScript administrator reset failed after stopping writer')
       const rejectViewer = spawnSync(process.execPath, ['backend-ts/dist/cli.js', 'reset-admin-password', 'preview-viewer'], { cwd: root, env: environment, input: 'maintenance-fixture-password\nmaintenance-fixture-password\n', encoding: 'utf8', timeout: 10000 })
@@ -226,7 +261,7 @@ try {
       const old = pythonService
       old.kill('SIGTERM')
       await new Promise(resolve => old.once('exit', resolve))
-      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0', NODES_OWNER: 'python', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', CATALOG_OWNER: 'python', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0' }, 'fastapi-rollback')
+      pythonService = background(python, ['backend-ts/scripts/fixture_api.py'], { ...environment, AUTH_USERS_OWNER: 'python', AUTH_CONTRACT_BASELINE: '0', NODES_OWNER: 'python', NODES_CONTRACT_BASELINE: '0', LIFECYCLE_OWNER: 'python', CATALOG_OWNER: 'python', COMMANDS_OWNER:'python', SHARED_GAME_OWNER:'python', LIFECYCLE_CONTRACT_BASELINE: '0', CATALOG_CONTRACT_BASELINE: '0', COMMANDS_CONTRACT_BASELINE:'0', SHARED_GAME_CONTRACT_BASELINE:'0' }, 'fastapi-rollback')
       await wait('http://127.0.0.1:8000/api/v1/health')
     }
     startNginx(false); await wait('http://127.0.0.1:8080/api/v1/health')
@@ -248,6 +283,8 @@ try {
     }
     browser()
     console.log('Nginx exact routing + React/Vue with pilot enabled and rolled back: passed')
+    if(commands && rollbackCookie){const restored=await fetch('http://127.0.0.1:8080/api/v1/servers/1/players/Steve/kick',{method:'POST',headers:{Cookie:rollbackCookie}});if(restored.status!==200||restored.headers.get('x-api-implementation')!=='fastapi-fixture') throw new Error('Finite command rollback did not restore Python with original Cookie')}
+    if(sharedGame && rollbackCookie) for(const path of ['players','gamerules','whitelist']) {const restored=await fetch('http://127.0.0.1:8080/api/v1/servers/1/'+path,{headers:{Cookie:rollbackCookie}});if(restored.status!==200||restored.headers.get('x-api-implementation')!=='fastapi-fixture') throw new Error('Shared game rollback did not restore Python with original Cookie')}
   }
   console.log(`Contract complete; isolated database/role removed on exit; logs: ${logPath}`)
 } catch (error) {

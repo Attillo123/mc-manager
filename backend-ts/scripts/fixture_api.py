@@ -55,6 +55,24 @@ if os.environ.get('CATALOG_CONTRACT_BASELINE') == '1':
     app.include_router(catalog_router, prefix='/api/v1')
     app.include_router(options_router, prefix='/api/v1')
 
+if os.environ.get('COMMANDS_CONTRACT_BASELINE') == '1':
+    # Remove non-executing production method placeholders only for sequential
+    # old/new replay; the real ownership-mode restart retains them.
+    app.router.routes[:] = [route for route in app.router.routes if type(getattr(route, 'endpoint', None)).__name__ != 'CommandMethodOnly']
+    from app.api.players import commands_router as player_commands_router
+    from app.api.tools import commands_router as tool_commands_router
+    app.include_router(player_commands_router,prefix='/api/v1')
+    app.include_router(tool_commands_router,prefix='/api/v1')
+
+if os.environ.get('SHARED_GAME_CONTRACT_BASELINE') == '1':
+    app.router.routes[:] = [route for route in app.router.routes if getattr(route, 'name', '') != 'shared_method_only']
+    from app.api.gamerules import router as shared_rules
+    from app.api.players import router as shared_players
+    from app.api.tools import router as shared_tools
+    from app.api.whitelist import router as shared_whitelist
+    for shared_router in (shared_players, shared_tools, shared_rules, shared_whitelist):
+        app.include_router(shared_router, prefix='/api/v1')
+
 audit = Path(os.environ["PILOT_TEST_AUDIT"])
 control = Path(os.environ["PILOT_TEST_CONTROL"])
 

@@ -21,7 +21,7 @@ function publicNode(row: NodeRow): NodePublic {
   }
   return { id: row.id, name: row.name, base_url: row.base_url, is_enabled: row.is_enabled, has_api_key: !!row.api_key_encrypted, last_tested_at: date, last_test_status: row.last_test_status }
 }
-export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel: typeof fetch = fetch, lifecycle = false) {
+export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel: typeof fetch = fetch, lifecycle = false, commands=false, sharedGame=false) {
   const pool = new pg.Pool({ connectionString, max: 4, connectionTimeoutMillis: 3000, options: '-c timezone=UTC -c statement_timeout=5000', application_name: 'mc-manager-nodes-module' })
   pool.on('error', () => {})
   let writer: pg.PoolClient | undefined
@@ -95,6 +95,14 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         throw new Error('Lifecycle executor already running')
       }
       writer.on('error', () => { process.exitCode = 1; process.kill(process.pid, 'SIGTERM') })
+      if(sharedGame && !(await writer.query<{locked:boolean}>('SELECT pg_try_advisory_lock(736301,7) AS locked')).rows[0].locked) {
+        if(lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)')
+        await writer.query('SELECT pg_advisory_unlock(736301,4)');writer.release();writer=undefined;throw new Error('Shared game executor already running')
+      }
+      if(commands && !(await writer.query<{locked:boolean}>('SELECT pg_try_advisory_lock(736301,6) AS locked')).rows[0].locked) {
+        if(lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)')
+        await writer.query('SELECT pg_advisory_unlock(736301,4)');writer.release();writer=undefined;throw new Error('Game command executor already running')
+      }
     },
     async listNodes() { return (await pool.query<NodeRow>(`SELECT ${nodeColumns} FROM public.mcsm_nodes ORDER BY id`)).rows.map(publicNode) },
     async createNode(values: NodeValues) {
@@ -146,11 +154,44 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         return remote.map(row => saved.get(JSON.stringify([row.daemon_id, row.instance_id]))!)
       })
     },
+    async command(id:number,spec:import('./commands.js').CommandSpec) {
+      if(!commands) throw new Error('Game command ownership required')
+      return transaction(async client=>{
+        const {server,row}=await serverContext(client,id)
+        try {
+          const remote=await panel(row).detail(server.remote_daemon_id,server.remote_instance_id)
+          if(remote.status!=='3') throw new HttpFailure(409,{code:'SERVER_NOT_RUNNING',message:'服务器未处于运行状态，请启动并等待 Minecraft 就绪。'})
+          if(spec.category) {
+            const data=await (await import('./catalog.js')).versionCatalog().load(remote.reported_version)
+            if(!data.available) throw new HttpFailure(422,{code:'VERSION_DATA_UNAVAILABLE',message:data.message||'版本数据不可用'})
+            const entry=data[spec.category]?.find(value=>value.id===spec.resource)
+            if(!entry) throw new HttpFailure(422,{code:'RESOURCE_NOT_SUPPORTED',message:spec.resource+' 不在目标版本 '+data.version+' 的 '+spec.category+' 数据中'})
+            if(spec.level!==undefined && spec.level>entry.max_level!) throw new HttpFailure(422,{code:'INVALID_COMMAND_ARGUMENT',message:'目标版本该效果等级不能超过 '+entry.max_level})
+          }
+          await panel(row).gameCommand(server.remote_daemon_id,server.remote_instance_id,spec.command)
+        } catch(failure) {if(failure instanceof PanelError) throw new HttpFailure(502,{code:failure.code,message:failure.message});throw failure}
+        return {success:true,command:spec.command,output:null,message:'命令已发送；Minecraft 执行结果请以服务器输出为准。'}
+      })
+    },
     async remoteDetail(id: number) {
       return transaction(async client => {
         const { server, row } = await serverContext(client, id)
         try { return await panel(row).detail(server.remote_daemon_id, server.remote_instance_id) }
         catch (failure) { if (failure instanceof PanelError) throw new HttpFailure(502, { code: failure.code, message: failure.message }); throw failure }
+      })
+    },
+    async sharedGame<T>(id: number, operation: (context: import('./shared-game.js').SharedContext) => Promise<T>): Promise<T> {
+      if (!sharedGame) throw new Error('Shared game ownership required')
+      return transaction(async client => {
+        const { server, row } = await serverContext(client, id)
+        const remote = panel(row)
+        try {
+          const detail = await remote.detail(server.remote_daemon_id, server.remote_instance_id)
+          return await operation({ identity: [row.base_url, server.remote_daemon_id, server.remote_instance_id], status: detail.status, version: detail.reported_version, cachedVersion: server.reported_version,
+            currentPlayers: detail.current_players, maxPlayers: detail.max_players,
+            transport: { outputLog: signal => remote.outputLog(server.remote_daemon_id, server.remote_instance_id, signal), send: (command,signal) => remote.gameCommand(server.remote_daemon_id, server.remote_instance_id, command,signal) },
+            readFile: target => remote.readGameFile(server.remote_daemon_id, server.remote_instance_id, target) })
+        } catch (error) { if (error instanceof PanelError) throw new HttpFailure(502, { code: error.code, message: error.message }); throw error }
       })
     },
     async detail(id: number): Promise<Detail> {
@@ -173,7 +214,7 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
         return { ...result, action, server: await refresh(client, server, row) }
       })
     },
-    async close() { await tail; if (writer) { if (lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)'); await writer.query('SELECT pg_advisory_unlock(736301,4)'); writer.release(); writer = undefined }; await pool.end() },
+    async close() { await tail; if (writer) { if(sharedGame) await writer.query('SELECT pg_advisory_unlock(736301,7)'); if(commands) await writer.query('SELECT pg_advisory_unlock(736301,6)'); if (lifecycle) await writer.query('SELECT pg_advisory_unlock(736301,5)'); await writer.query('SELECT pg_advisory_unlock(736301,4)'); writer.release(); writer = undefined }; await pool.end() },
   }
 }
 export type NodesStore = ReturnType<typeof nodesDatabase>

@@ -16,13 +16,13 @@ function integer(value: unknown): number | null {
 }
 export class PanelClient {
   constructor(private base: string, private key: string, private fetchPanel: typeof fetch = fetch, private timeoutMs = 15000) {}
-  private async request(path: string, params: Record<string, string | number> = {}): Promise<unknown> {
+  private async request(path: string, params: Record<string, string | number> = {}, options: { signal?: AbortSignal; target?: '/server.properties' | '/whitelist.json' } = {}): Promise<unknown> {
     const url = new URL(`${this.base.replace(/\/+$/, '')}${path}`)
     url.searchParams.set('apikey', this.key)
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value))
     let response: Response
     try {
-      response = await this.fetchPanel(url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(this.timeoutMs), headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json; charset=utf-8' } })
+      response = await this.fetchPanel(url, { method: options.target ? 'PUT' : 'GET', ...(options.target ? { body: JSON.stringify({ target: options.target }) } : {}), redirect: 'manual', signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs), headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json; charset=utf-8' } })
     } catch (failure) {
       if (failure instanceof Error && ['TimeoutError', 'AbortError'].includes(failure.name)) throw new PanelError('REMOTE_TIMEOUT', '连接 MCSManager 超时')
       throw new PanelError('REMOTE_UNREACHABLE', '无法连接 MCSManager')
@@ -48,6 +48,21 @@ export class PanelClient {
     const data = await this.request(paths[action], { daemonId: daemon, uuid: instance, ...(action === 'save' ? { command: 'save-all' } : {}) })
     if (action === 'save' && data !== true && !(object(data) && Object.keys(data).length === 1 && data.instanceUuid === instance)) throw new PanelError('REMOTE_COMMAND_REJECTED', 'MCSManager 未确认命令发送成功')
     return { success: true, message: { start: '启动请求已发送', stop: '停止请求已发送', restart: '重启请求已发送', save: '命令已发送' }[action] }
+  }
+  async gameCommand(daemon:string,instance:string,command:string,signal?:AbortSignal) {
+    const data=await this.request('/api/protected_instance/command',{daemonId:daemon,uuid:instance,command},{signal})
+    if(data!==true && !(object(data)&&Object.keys(data).length===1&&data.instanceUuid===instance)) throw new PanelError('REMOTE_COMMAND_REJECTED','MCSManager 未确认命令发送成功')
+  }
+  async outputLog(daemon: string, instance: string, signal?: AbortSignal): Promise<string> {
+    const data = await this.request('/api/protected_instance/outputlog', { daemonId: daemon, uuid: instance, size: '64KB' }, { signal })
+    if (typeof data !== 'string') throw new PanelError('REMOTE_INVALID_RESPONSE', '实例输出日志响应格式不正确')
+    return data
+  }
+  async readGameFile(daemon: string, instance: string, target: '/server.properties' | '/whitelist.json', signal?: AbortSignal): Promise<string> {
+    if (!['/server.properties', '/whitelist.json'].includes(target)) throw new Error('Unsupported game file')
+    const data = await this.request('/api/files/', { daemonId: daemon, uuid: instance }, { target, signal })
+    if (typeof data !== 'string') throw new PanelError('REMOTE_INVALID_RESPONSE', '文件内容响应格式不正确')
+    return data
   }
   async daemons() {
     const data = await this.request('/api/service/remote_services_list')

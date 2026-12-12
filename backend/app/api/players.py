@@ -18,6 +18,7 @@ from app.services.minecraft_commands import (
 from app.services.player_service import query_players
 
 router = APIRouter(prefix="/servers", tags=["players"])
+commands_router = APIRouter(prefix="/servers", tags=["players"])
 
 
 @router.get("/{server_id}/players", response_model=PlayerListResponse)
@@ -37,7 +38,7 @@ async def list_players(server_id: int, _: User = Depends(get_current_user), db: 
         raise HTTPException(status_code=502, detail={"code": exc.code, "message": str(exc)}) from exc
 
 
-@router.post("/{server_id}/players/{player}/kick", response_model=ToolResult)
+@commands_router.post("/{server_id}/players/{player}/kick", response_model=ToolResult)
 async def kick_player(
     server_id: int,
     player: str = Path(min_length=3, max_length=16),
@@ -51,7 +52,7 @@ async def kick_player(
     return await send_tool_command(server_id, command, db)
 
 
-@router.post("/{server_id}/players/{player}/ban", response_model=ToolResult)
+@commands_router.post("/{server_id}/players/{player}/ban", response_model=ToolResult)
 async def ban_player(
     server_id: int,
     player: str = Path(min_length=3, max_length=16),
@@ -65,7 +66,7 @@ async def ban_player(
     return await send_tool_command(server_id, command, db)
 
 
-@router.post("/{server_id}/players/{player}/pardon", response_model=ToolResult)
+@commands_router.post("/{server_id}/players/{player}/pardon", response_model=ToolResult)
 async def pardon_player(
     server_id: int,
     player: str = Path(min_length=3, max_length=16),
@@ -79,7 +80,7 @@ async def pardon_player(
     return await send_tool_command(server_id, command, db)
 
 
-@router.post("/{server_id}/players/{player}/message", response_model=ToolResult)
+@commands_router.post("/{server_id}/players/{player}/message", response_model=ToolResult)
 async def message_player(
     payload: MessageRequest,
     server_id: int,
