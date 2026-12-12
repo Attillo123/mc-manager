@@ -120,6 +120,7 @@ test('3E backup state machine owns the existing table and ZIP task exactly once'
   assert.equal(unknown.body.status, 'unknown')
   assert.equal((await owner.query('SELECT active_server_id FROM backup_jobs WHERE id=$1', [id('30')])).rows[0].active_server_id, servers[1])
   await mode({ backup_remote_busy: false })
+  assert.equal((await request(ts, `/servers/${servers[1]}/backup/${id('30')}`, 'GET', viewerCookie)).body.status, 'unknown')
   assert.equal((await owner.query('SELECT active_server_id FROM backup_jobs WHERE id=$1', [id('30')])).rows[0].active_server_id, null)
   assert.equal((await request(ts, `/servers/${servers[1]}/backup/${id('30')}`, 'GET', viewerCookie)).body.status, 'unknown', 'no active Panel task never proves a completed archive')
   assert.equal((await request(ts, `/servers/${servers[1]}/start`, 'POST', adminCookie)).status, 200)
