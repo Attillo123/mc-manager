@@ -1,6 +1,13 @@
 import { test, expect } from '@playwright/test'
+import { writeFile } from 'node:fs/promises'
+
+async function setPanelState(state: Record<string, boolean | string>) {
+  await writeFile(process.env.PILOT_TEST_CONTROL!, JSON.stringify(state))
+}
+
 test('Vue consumes shared roster, whitelist configuration and exact world rules', async ({ page }) => {
   test.skip(process.env.SHARED_GAME_CONTRACT !== '1', 'Only isolated Panel may receive queries')
+  await setPanelState({ shared_queries: true, reported_version: '26.3' })
   await page.goto('/gamerules?server=1')
   await page.getByLabel('用户名',{exact:true}).fill('preview-admin')
   await page.getByLabel('密码',{exact:true}).fill('preview-only-password')
@@ -27,6 +34,7 @@ test('Vue consumes shared roster, whitelist configuration and exact world rules'
 
 test('React consumes shared backup capability, creates one idempotent task and reads its result', async ({ page }) => {
   test.skip(process.env.BACKUPS_CONTRACT !== '1', 'Only isolated Panel may receive backup tasks')
+  await setPanelState({ backup_stopped: true, lifecycle_state: true })
   await page.goto('/react/backups?server=1')
   await page.getByLabel('用户名', { exact: true }).fill('preview-admin')
   await page.getByLabel('密码', { exact: true }).fill('preview-only-password')
@@ -40,6 +48,7 @@ test('React consumes shared backup capability, creates one idempotent task and r
 
 test('Vue reads the React-created backup job from the shared task API', async ({ page }) => {
   test.skip(process.env.BACKUPS_CONTRACT !== '1', 'Only isolated Panel may receive backup tasks')
+  await setPanelState({ backup_stopped: true, lifecycle_state: true })
   await page.goto('/backups?server=1')
   await page.getByLabel('用户名', { exact: true }).fill('preview-admin')
   await page.getByLabel('密码', { exact: true }).fill('preview-only-password')
