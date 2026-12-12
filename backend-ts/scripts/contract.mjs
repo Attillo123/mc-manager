@@ -283,6 +283,8 @@ try {
         console.log('Lifecycle-only rollback: Python commands, TS cache refresh, original Cookie and Vue controls passed')
       }
       if (sharedGame) {
+        pythonService.kill('SIGTERM')
+        await new Promise(resolve => pythonService.once('exit',resolve))
         const sharedRollbackRole = new pg.Client({ connectionString: ownerUrl.href }); await sharedRollbackRole.connect()
         try {
           await sharedRollbackRole.query(`GRANT INSERT ON public.backup_jobs TO ${nodeRole}`)
@@ -295,9 +297,7 @@ try {
           '-e','AUTH_USERS_OWNER=typescript','-e','NODES_OWNER=typescript','-e','CATALOG_OWNER=typescript',
           '-e','COMMANDS_OWNER=typescript','-e','SHARED_GAME_OWNER=python','mc-pilot-api:'+suffix])
         await wait('http://127.0.0.1:3000/health')
-        pythonService.kill('SIGTERM')
-        await new Promise(resolve => pythonService.once('exit',resolve))
-        pythonService=background(python,['backend-ts/scripts/fixture_api.py'],{...environment,AUTH_CONTRACT_BASELINE:'0',NODES_CONTRACT_BASELINE:'0',CATALOG_CONTRACT_BASELINE:'0',SHARED_GAME_OWNER:'python',SHARED_GAME_CONTRACT_BASELINE:'0'},'fastapi-shared-rollback')
+        pythonService=background(python,['backend-ts/scripts/fixture_api.py'],{...environment,AUTH_CONTRACT_BASELINE:'0',NODES_CONTRACT_BASELINE:'0',CATALOG_CONTRACT_BASELINE:'0',BACKUPS_CONTRACT_BASELINE:'0',BACKUPS_OWNER:'typescript',SHARED_GAME_OWNER:'python',SHARED_GAME_CONTRACT_BASELINE:'0'},'fastapi-shared-rollback')
         await wait('http://127.0.0.1:8000/api/v1/health')
         startNginx(true,false,false,false,'backups-shared-rollback-preview');await wait('http://127.0.0.1:8080/api/v1/health')
         for(const [path,implementation] of [['players','fastapi-fixture'],['gamerules','fastapi-fixture'],['whitelist','fastapi-fixture'],['tools/options','fastify-pilot']]) {
