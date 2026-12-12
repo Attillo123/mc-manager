@@ -83,6 +83,7 @@ describe('API and formatting', () => {
   it('accepts only implemented redirects and keeps zero distinct from unavailable', () => {
     for (const value of ['//evil.test', 'https://evil.test', '/react/login', '/servers', '/react/servers/../login', '/react/servers%2f1', '/react/servers\\evil']) expect(safeRedirect(value)).toBe('/react/servers')
     expect(safeRedirect('/react/servers/12')).toBe('/react/servers/12')
+    expect(safeRedirect('/react/backups?server=1')).toBe('/react/backups?server=1')
     expect(players(0, 20)).toBe('0 / 20'); expect(players(null, 20)).toBe('不可用'); expect(players(-1, -1)).toBe('不可用')
     expect(bytes(0)).toBe('0 KB'); expect(bytes(null)).toBe('不可用')
   })

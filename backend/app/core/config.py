@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     catalog_owner: Literal['python', 'typescript'] = 'python'
     commands_owner: Literal['python','typescript'] = 'python'
     shared_game_owner: Literal['python','typescript'] = 'python'
+    backups_owner: Literal['python','typescript'] = 'python'
     nodes_service_origin: str = 'http://backend-ts:3000'
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True)
@@ -46,6 +47,8 @@ class Settings(BaseSettings):
             raise ValueError('TypeScript commands require TypeScript nodes ownership')
         if self.lifecycle_owner == 'typescript' and self.nodes_owner != 'typescript':
             raise ValueError('TypeScript lifecycle requires TypeScript nodes ownership')
+        if self.backups_owner == 'typescript' and self.nodes_owner != 'typescript':
+            raise ValueError('TypeScript backups require TypeScript nodes ownership')
         if self.nodes_owner == 'typescript':
             from urllib.parse import urlsplit
             origin = urlsplit(self.nodes_service_origin)

@@ -3,6 +3,8 @@ export type User = components['schemas']['UserPublic']
 export type Server = components['schemas']['ServerPublic']
 export type Detail = components['schemas']['ServerDetail']
 export type LoginPayload = components['schemas']['LoginRequest']
+export type BackupJob = components['schemas']['BackupPublic']
+export type BackupCapability = components['schemas']['BackupCapability']
 
 export class ApiError extends Error {
   constructor(
@@ -14,15 +16,16 @@ export class ApiError extends Error {
   ) { super(message) }
 }
 
-export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
   const timeout = new AbortController()
-  const timer = setTimeout(() => timeout.abort(), 15_000)
+  const { timeoutMs = 15_000, ...requestOptions } = options
+  const timer = setTimeout(() => timeout.abort(), timeoutMs)
   const abort = () => timeout.abort()
   options.signal?.addEventListener('abort', abort, { once: true })
   if (options.signal?.aborted) timeout.abort()
   try {
     const response = await fetch(`/api/v1${path}`, {
-      ...options, credentials: 'include', cache: 'no-store', signal: timeout.signal,
+      ...requestOptions, credentials: 'include', cache: 'no-store', signal: timeout.signal,
       headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
     })
     if (response.status === 204) return undefined as T
@@ -47,3 +50,7 @@ export const login = (payload: LoginPayload) => request<components['schemas']['L
 export const logout = () => request<void>('/auth/logout', { method: 'POST' })
 export const listServers = (signal?: AbortSignal) => request<Server[]>('/servers', { signal })
 export const getServer = (id: string, refresh = false, signal?: AbortSignal) => request<Detail>(`/servers/${id}${refresh ? '/status' : ''}`, { signal })
+export const getBackupCapability = (id: number, signal?: AbortSignal) => request<BackupCapability>(`/servers/${id}/backup/capability`, { signal, timeoutMs: 60_000 })
+export const getBackups = (id: number, signal?: AbortSignal) => request<BackupJob[]>(`/servers/${id}/backups`, { signal })
+export const getBackup = (id: number, jobId: string, signal?: AbortSignal) => request<BackupJob>(`/servers/${id}/backup/${encodeURIComponent(jobId)}`, { signal, timeoutMs: 25_000 })
+export const createBackup = (id: number, requestId: string, directories: string[], signal?: AbortSignal) => request<BackupJob>(`/servers/${id}/backup`, { method: 'POST', body: JSON.stringify({ request_id: requestId, directories }), signal, timeoutMs: 60_000 })

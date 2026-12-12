@@ -26,6 +26,8 @@ async def capability(server_id: int, _: User = Depends(get_current_user), db: As
 
 
 async def reconcile(job: BackupJob, client, server, db, *, commit=True):
+    if db.bind.dialect.name == 'postgresql':
+        await db.execute(text('SELECT pg_advisory_xact_lock(736303,:server_id)'), {'server_id': job.server_id})
     expired = datetime.now(UTC) > job.deadline_at.replace(tzinfo=UTC)
     if job.status in ("queued", "running") and expired:
         job.status = "unknown"

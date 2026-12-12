@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -185,6 +186,8 @@ class FakeRemote:
         self.stale = False
         self.output = None
         self.log_limit = None
+        self.compress_started = asyncio.Event()
+        self.compress_gate = None
 
     async def get_instance_detail(self, *_):
         if self.detail_error:
@@ -217,6 +220,9 @@ class FakeRemote:
 
     async def compress_backup(self, daemon, instance, archive, directories):
         self.compress_calls.append((daemon, instance, archive, directories))
+        self.compress_started.set()
+        if self.compress_gate is not None:
+            await self.compress_gate.wait()
         if self.compress_error:
             raise self.compress_error
 
@@ -481,6 +487,34 @@ async def test_backup_rejects_running_missing_and_invalid_targets(harness):
     payload["directories"] = ["world", "world"]
     assert (await h.client.post("/api/v1/servers/1/backup", json=payload)).status_code == 422
     assert not h.queue
+
+
+@pytest.mark.asyncio
+async def test_backup_shutdown_cancels_worker_as_unknown_and_keeps_instance_lock(harness):
+    h = harness
+    h.remote.detail.status = "0"
+    payload = backup_payload()
+    assert (await h.client.post("/api/v1/servers/1/backup", json=payload)).status_code == 202
+    h.remote.compress_gate = asyncio.Event()
+    task = asyncio.create_task(backup_service.run_backup(*h.queue.pop()))
+    backup_service._tasks.add(task)
+    task.add_done_callback(backup_service._tasks.discard)
+    await asyncio.wait_for(h.remote.compress_started.wait(), timeout=1)
+
+    await backup_service.close_backup_tasks()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert len(h.remote.compress_calls) == 1
+    async with h.factory() as db:
+        job = await db.get(BackupJob, payload["request_id"])
+        assert job.status == "unknown"
+        assert job.active_server_id == 1
+    recovered = await h.client.get(f"/api/v1/servers/1/backup/{payload['request_id']}")
+    assert recovered.json()["status"] == "unknown"
+    async with h.factory() as db:
+        job = await db.get(BackupJob, payload["request_id"])
+        assert job.active_server_id is None
 
 
 @pytest.mark.asyncio

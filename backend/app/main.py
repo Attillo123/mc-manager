@@ -37,6 +37,7 @@ async def lifespan(_: FastAPI):
     lifecycle_lock = None
     commands_lock = None
     shared_game_lock = None
+    backup_lock = None
     if settings.auth_users_owner == 'python' and engine.dialect.name == 'postgresql':
         writer_lock = await engine.connect()
         if not await writer_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 3)')):
@@ -62,6 +63,26 @@ async def lifespan(_: FastAPI):
         if not await shared_game_lock.scalar(text('SELECT pg_try_advisory_lock(736301,7)')):
             await shared_game_lock.close()
             raise RuntimeError('Shared game executor already running')
+    if settings.backups_owner == 'python' and engine.dialect.name == 'postgresql':
+        backup_lock = await engine.connect()
+        if not await backup_lock.scalar(text('SELECT pg_try_advisory_lock(736301, 8)')):
+            await backup_lock.close()
+            if shared_game_lock is not None:
+                await shared_game_lock.execute(text('SELECT pg_advisory_unlock(736301,7)'))
+                await shared_game_lock.close()
+            if commands_lock is not None:
+                await commands_lock.execute(text('SELECT pg_advisory_unlock(736301,6)'))
+                await commands_lock.close()
+            if lifecycle_lock is not None:
+                await lifecycle_lock.execute(text('SELECT pg_advisory_unlock(736301, 5)'))
+                await lifecycle_lock.close()
+            if nodes_lock is not None:
+                await nodes_lock.execute(text('SELECT pg_advisory_unlock(736301, 4)'))
+                await nodes_lock.close()
+            if writer_lock is not None:
+                await writer_lock.execute(text('SELECT pg_advisory_unlock(736301, 3)'))
+                await writer_lock.close()
+            raise RuntimeError('Backup task owner already running')
     if settings.auth_users_owner == 'python' and settings.initial_admin_username and settings.initial_admin_password:
         async with SessionFactory() as db:
             existing = await db.scalar(select(User).where(User.username == settings.initial_admin_username))
@@ -71,6 +92,10 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        await close_backup_tasks()
+        if backup_lock is not None:
+            await backup_lock.execute(text('SELECT pg_advisory_unlock(736301, 8)'))
+            await backup_lock.close()
         if shared_game_lock is not None:
             await shared_game_lock.execute(text('SELECT pg_advisory_unlock(736301,7)'))
             await shared_game_lock.close()
@@ -86,7 +111,6 @@ async def lifespan(_: FastAPI):
         if writer_lock is not None:
             await writer_lock.execute(text('SELECT pg_advisory_unlock(736301, 3)'))
             await writer_lock.close()
-        await close_backup_tasks()
         await close_database()
 
 
@@ -148,7 +172,22 @@ else:
             methods=shared_allow.split(","),
             name="shared_method_only",
         ))
-app.include_router(backups_router, prefix="/api/v1")
+if settings.backups_owner == 'python':
+    app.include_router(backups_router, prefix="/api/v1")
+else:
+    async def backups_method_only(_: Request, allow: str):
+        raise HTTPException(405, detail="Method Not Allowed", headers={"Allow": allow})
+
+    for backup_path, backup_allow in (
+        ("backup/capability", "GET"), ("backups", "GET"),
+        ("backup/{job_id}", "GET"), ("backup", "POST"),
+    ):
+        app.router.routes.append(Route(
+            f"/api/v1/servers/{{server_id}}/{backup_path}",
+            partial(backups_method_only, allow=backup_allow),
+            methods=backup_allow.split(","),
+            name="backups_method_only",
+        ))
 if settings.catalog_owner == 'python':
     app.include_router(catalog_router, prefix="/api/v1")
 if settings.auth_users_owner == 'python':

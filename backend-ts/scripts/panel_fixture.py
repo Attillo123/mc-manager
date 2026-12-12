@@ -72,7 +72,7 @@ async def panel(request: Request, path: str):
         instance = request.query_params.get('uuid')
         if instance == 'offline':
             return JSONResponse({'status': 403}, status_code=403)
-        status = instance_states.get((request.query_params.get('daemonId'), instance), 0 if instance == 'stopped' else 3) if state.get('lifecycle_state') else 0 if instance == 'stopped' else 3
+        status = 0 if state.get('backup_stopped') else instance_states.get((request.query_params.get('daemonId'), instance), 0 if instance == 'stopped' else 3) if state.get('lifecycle_state') else 0 if instance == 'stopped' else 3
         data = {'instanceUuid': instance, 'config': {'nickname': 'Fixture survival' if instance == 'live' else 'Remote fixture', 'type': 'minecraft/java'}, 'status': state.get('reported_status', status), 'info': {'version': state.get('reported_version'), 'currentPlayers': 0, 'maxPlayers': 20}, 'processInfo': {'cpu': 0}, 'space': 0}
     elif route in {'/api/protected_instance/open', '/api/protected_instance/stop', '/api/protected_instance/restart', '/api/protected_instance/command'}:
         data = True
@@ -104,15 +104,23 @@ async def panel(request: Request, path: str):
         if state.get('partial_window'):
             data = '\ufffd' + data[3:]
     elif route == '/api/files/status':
-        data = {'instanceFileTask': 1 if state.get('file_busy') else 0}
+        data = {'instanceFileTask': 1 if state.get('file_busy') or state.get('backup_remote_busy') else 0}
     elif route == '/api/files/list':
-        data = {'items': [{'name': 'world', 'type': 0}], 'total': 1}
+        data = {'items': [{'name': 'world', 'type': 0}, {'name': 'world_nether', 'type': 0}], 'total': 2}
     elif route == '/api/files/':
         payload = await request.json()
         data = '[{"name":"Steve"}]' if payload.get('target') == '/whitelist.json' else 'level-name=world\nonline-mode=true\nwhite-list=false\n'
     elif route == '/api/files/compress':
-        await asyncio.sleep(0.8 if state.get('compress_delay') else 0.2)
-        data = True
+        backup_mode = state.get('backup_mode')
+        await asyncio.sleep(5 if backup_mode == 'delay' else 0.8 if state.get('compress_delay') else 0.2)
+        if backup_mode == 'timeout':
+            return JSONResponse({'fixture-sensitive': 'remote compression result unknown'}, status_code=504)
+        if backup_mode == 'failed':
+            return {'status': 500, 'data': 'fixture-sensitive'}
+        if backup_mode == 'unconfirmed':
+            data = False
+        else:
+            data = True
     else:
         return JSONResponse({'status': 404}, status_code=404)
     if mode == 'timeout' and route.startswith('/api/protected_instance/'):

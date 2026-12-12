@@ -141,7 +141,7 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 
 ## TypeScript 用户认证 3A 可选预览
 
-阶段 3D 见草稿 [PR #12](https://github.com/Attillo123/mc-manager/pull/12) 与 [共享协调进度](docs/阶段3D-共享协调进度.md)。共享组领域、HTTP、所有权和精确预览已实现，本机 37 项 TS 测试通过；Linux 完整合同尚待通过，不作为阶段验收或生产部署证据。默认仍 Python，备份留 3E。
+阶段 3D 已通过 [PR #12/#13](https://github.com/Attillo123/mc-manager/pull/13) 的旧基线合入与后续 SHA Linux Verify，提交和证据见[共享协调进度](docs/阶段3D-共享协调进度.md)。3E 当前在独立 `feat/ts-backups-3e` 分支实现，默认仍 Python，Linux 集成验收未完成，未迁真实数据或生产归档。
 
 默认部署仍为 FastAPI。3A 的 auth/users 同批接管、独立角色、管理员工具、启动互斥与回退步骤见 [3A 交接运行手册](docs/阶段3A-交接运行手册.md)，现有 API 与 PostgreSQL schema 见 [用户认证基线](docs/阶段3A-用户认证基线.md)。代码 `c209f1b` 的 Linux Verify [48828620359](https://github.com/Attillo123/mc-manager/actions/runs/48828620359) 已通过真实 PostgreSQL/Nginx、React/Vue 和写方回退合同。不组合阶段二列表 override；3A 使用 `compose.auth-users-preview.yaml`，仅在独立测试数据库验证，生产和真实节点未部署。
 
@@ -156,4 +156,8 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 阶段 3C 的图鉴与工具选项独立切片见 [PR #10](https://github.com/Attillo123/mc-manager/pull/10) 和 [图鉴交接](docs/阶段3C-图鉴与工具选项交接.md)，基于 #9/390f998，使用 `compose.catalog-preview.yaml` 叠加 3A/3B；只接管精确版本 options 与批准 PNG，默认仍 FastAPI。玩家、结构化工具动作和共享日志查询继续 Python，不能将此切片视为剩余 3C 完成；真实服务验收进度见手册。
 
 [PR #9](https://github.com/Attillo123/mc-manager/pull/9) 在 #8/398817e 之上接管现有 start/stop/restart/save 四个 POST 动作，保留旧 Vue 确认入口及 React 返回链接。隔离环境在 3A/3B 配置之后叠加 `compose.lifecycle-preview.yaml`，使四动作和详情缓存由同一 TS 执行方处理；默认仍为 FastAPI。备份创建和生命周期共用实例锁，start/restart 保留活动/未知备份的 `BACKUP_BUSY`，没有新任务表或通用远程命令。代码 fa8b1d7 的 Linux Verify [48842139758](https://github.com/Attillo123/mc-manager/actions/runs/48842139758) 全部通过，真实 PostgreSQL、Panel 替身、Nginx 和三种模式各 7 个 React/Vue 浏览器用例已验收；仅生命周期/完整回退步骤见 [3C 生命周期交接](docs/阶段3C-生命周期交接.md)。玩家、工具、图鉴与共享日志查询继续归 Python，生产与真实 JVM 未验收。
+
+## TypeScript 备份任务 3E 可选预览
+
+3E 使用 `compose.backups-preview.yaml` 叠加已经验证的 3A/3B/3C/3D 模块；唯一新增配置 `BACKUPS_OWNER=typescript` 默认仍为 Python。状态机继续存于 Alembic 已建 `backup_jobs`，并发/恢复、远端回执、安全及回退步骤见[3E 接管手册](docs/阶段3E-备份接管手册.md)。代码 SHA `67f5868eeecd12314596eb217aac508e6b262e4e` 的 Push Verify [48963928714](https://github.com/Attillo123/mc-manager/actions/runs/48963928714) 与 PR Verify [48963933931](https://github.com/Attillo123/mc-manager/actions/runs/48963933931) 全部通过，PR #14 已 ready for review 且未合并。生产数据、真实 Panel/Minecraft、EULA 和生产归档未触碰。
 
