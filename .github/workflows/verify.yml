@@ -185,6 +185,9 @@ jobs:
           assert.equal(servers.status, 200)
           assert.deepEqual(await servers.json(), [])
           NODE
+      - name: Show safe TypeScript role provisioning diagnostics
+        if: failure()
+        run: docker compose -p ts-default -f compose.yaml -f compose.react-preview.yaml logs --no-color --tail=50 provision-ts-roles || true
       - name: Remove isolated deployment
         if: always()
         run: docker compose -p ts-default --profile fastapi-rollback -f compose.yaml -f compose.react-preview.yaml -f compose.fastapi-rollback.yaml down -v --remove-orphans
