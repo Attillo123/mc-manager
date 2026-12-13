@@ -23,9 +23,9 @@ const internal: ErrorBody = {
 }
 function isRecord(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === 'object' && !Array.isArray(value) }
 
-export function createApp(settings: Config, store: { list(): Promise<Server[]>; userStore?: UserStore; nodes?: NodesStore }, fetchAuth: typeof fetch = fetch) {
+export function createApp(settings: Config, store: { list(): Promise<Server[]>; health?(): Promise<void>; userStore?: UserStore; nodes?: NodesStore }, fetchAuth: typeof fetch = fetch) {
   const app = Fastify({
-    exposeHeadRoutes: false, logController: new LogController({ disableRequestLogging: true }),
+    trustProxy: true, exposeHeadRoutes: false, logController: new LogController({ disableRequestLogging: true }),
     genReqId: () => randomUUID().replaceAll('-', ''), requestIdHeader: false,
     logger: { level: 'error', redact: ['req.headers.cookie', 'req.headers.authorization'] },
   })
@@ -102,6 +102,11 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
     return error(reply, 500, internal)
   })
   app.get('/health', async () => ({ status: 'ok' }))
+  app.get('/api/v1/health', async () => {
+    if (!store.health) throw new Error('Database health check is unavailable')
+    await store.health()
+    return { status: 'ok', database: 'ok' }
+  })
   if (settings.auth) {
     if (!store.userStore) throw new Error('Auth/users store required')
     registerUsers(app, store.userStore, settings.auth)

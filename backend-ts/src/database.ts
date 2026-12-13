@@ -31,6 +31,7 @@ export function database(connectionString: string, authUsers = false) {
     },
   }
   return {
+    async health(): Promise<void> { await pool.query('SELECT 1') },
     async acquireWriter() {
       writer = await pool.connect()
       const result = await writer.query<{ locked: boolean }>('SELECT pg_try_advisory_lock(736301, 3) AS locked')

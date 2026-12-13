@@ -2,7 +2,7 @@
 
 本文是 mc-manager 后续技术迁移的执行入口，记录已确认的长期方向：管理前端采用 **React + TypeScript + Vite**，业务 API 分阶段迁往 **TypeScript + Fastify**，复用 PostgreSQL，ORM 拟采用 Drizzle。Minecraft 运行层的 Go / Node.js 选择独立调查。先交付本文，再按阶段实施；实现可以从本文分支接续，**不用等待文档 PR 合并或增加一轮选型审批**。
 
-本文最初提交只交付设计；后续实现按下表和各阶段验收记录更新。阶段一 1A 已新增 React 预览，详见 [React 1A 验收记录](./React-1A验收.md)；Fastify、Drizzle 和原生运行层仍为待实现设计。没有执行数据库迁移、生产切流或部署。
+本文最初提交只交付设计；后续实现按下表和各阶段验收记录更新。React 页面及 Fastify 业务模块已经实现。Drizzle 未引入，Minecraft 原生运行层语言仍待实测。没有执行生产数据切换、真实节点部署或归档操作。
 
 ## 1. 基线、证据与当前进度
 
@@ -26,9 +26,9 @@
 | 本迁移阶段 | 本文交付时状态 | 下一项可执行工作 |
 | --- | --- | --- |
 | 文档准备 | 完成设计与代码证据核对，检查结果见文档 PR | 从文档提交创建实现短分支 |
-| 阶段一 React 前端 | 1A 登录、列表、详情/状态和备份，加上 PR #15 的仪表盘及管理页面迁移，均在 `/react/` 提供。当前 PR 将 `/`、`/login` 设为 React 默认入口，旧 Vue 路由保留。见 [1A 验收记录](./React-1A验收.md)、[React 页面迁移记录](./React-1B-仪表盘验收.md) 和 [默认入口验收](./React-默认入口验收.md) | PR 合并后由用户本机体验；FastAPI 后端保持默认，TypeScript API 和运行层不随本次切换 |
-| 阶段二 Fastify 试点 | PR #5、#6 已合入；`main` 的 `113751eabbfc2fcc08a9eb441fc0498b032f5837` 在 Linux Verify [48819514573](https://github.com/Attillo123/mc-manager/actions/runs/48819514573) 全部通过，含隔离 PostgreSQL、真实 FastAPI/Fastify、Nginx 精确选路、React/Vue 与回退合同；本机 Docker Linux 引擎不可用 | 阶段三 3A 在独立分支实施；生产切流与真实 Minecraft 部署未执行 |
-| 阶段三业务 API | 3A/3B 的 PR #7/#8、3C PR #9/#10/#11 已验收；3D PR #12/#13 已合入 `feat/ts-commands-3c`，详见 [共享协调记录](./阶段3D-共享协调进度.md) | 3A–3D 代码已在堆叠功能基线；本分支 3E 接管现有 backup_jobs 任务与恢复，独立短 PR，仍由 Alembic 管 DDL |
+| 阶段一 React 前端 | React 页面在 `/react/`；PR #16 已将 `/` 和 `/login` 切到 React，Vue 路由保留 | 默认入口已切换；本地 SQLite 开发继续用 FastAPI |
+| 阶段二 TypeScript API | PR #5/#6 建立 Fastify 只读试点，PR #7–#14 逐步迁移业务模块 | 本分支将 Compose `/api/` 默认上游切至 Fastify；生产实例、真实旧库升级和真实节点仍未部署验证 |
+| 阶段三业务 API | auth/users、nodes、lifecycle、catalog、commands、shared-game、backups 均已由 PR #7–#14 实现并合入 main；3D 证据见 [共享协调记录](./阶段3D-共享协调进度.md) | 默认 Compose 启用 Fastify 的全部已迁模块；Alembic 仍负责 schema，FastAPI 留作本地 SQLite 开发与 Compose 回退 |
 | 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |
 
 每个实现 PR 更新此表及对应验收记录，写清“代码已实现 / 自动化已通过 / 真实环境已验证 / 未验证项”。小切片先交付，后续阶段按依赖接续；这是执行和回归清单，无需为每个条目另设人工审批。
@@ -139,11 +139,11 @@
 
 | 次序 | 模块 | 切换前 → 切换后写入归属 | 主要兼容点 |
 | --- | --- | --- | --- |
-| 3A | 用户、登录和权限 | Python → TS，切换时 auth 与 users 同批路由 | 原 Cookie/JWT/Argon2id、实时停用与角色检查、管理员初始化与重置密码工具；随后停止阶段二鉴权转发 |
-| 3B | 节点与实例发现 / 详情状态 | 默认 Python；可选 NODES_OWNER=typescript 时节点、同步和详情缓存归 TS，Python 生命周期操作后的刷新同样委托 TS；模块锁与节点共享/独占锁防止跨模块双写/删除竞争 | PR #8、代码 d416b63、Verify 48837023014 已验收 Fernet、前缀/分页、联合键、同步重复/竞争/整批回滚、缓存与远端错误、节点删除级联及 BACKUP_BUSY；详见 5.6 |
-| 3C | 生命周期、玩家、结构化工具、版本图鉴 | 默认 Python；独立可选预览分别由 LIFECYCLE_OWNER 接管四生命周期、CATALOG_OWNER 接管 options/PNG、COMMANDS_OWNER 接管八工具/玩家动作，均保持同组单一执行方 | PR #9/#10/#11 见 5.7–5.8；备份实例锁与 BACKUP_BUSY、有限 Panel 命令、精确版本/PNG、旧 Vue 和回退已验收；玩家 GET/locate 与 3D 共享日志窗口仍统一 Python |
+| 3A | 用户、登录和权限 | PR #7 起 TypeScript 与 Python 使用独立用户角色；默认 Compose 现由 TS auth/users 写入 | 原 Cookie/JWT/Argon2id、实时停用与角色检查、管理员初始化和维护工具由 TS 提供 |
+| 3B | 节点与实例发现 / 详情状态 | 默认 Compose 现由 TS 节点角色负责，Python 的这些写路由关闭 | PR #8 的 Fernet、同步事务/缓存/远端错误、级联删除及 BACKUP_BUSY 合同通过；详见 5.6 |
+| 3C | 生命周期、玩家、结构化工具、版本图鉴 | 默认 Compose 按模块启用已迁移 TS 路由，模块所有权锁保持单写入方 | PR #9/#10/#11 的生命周期、有限 Panel 命令、精确版本/PNG 及回退合同已验收 |
 | 3D | 世界规则、白名单及玩家 GET/locate | PR #12 以旧 head 58df3fd 合入，合并后修正经 PR #13 合入 f1721f3；共享组验收完成 | 84f94f5 完整 Verify 48922153715 与 #13 post-merge Verify 均五项全绿，具体代码覆盖和时间线见[共享协调记录](./阶段3D-共享协调进度.md) |
-| 3E | 备份与任务恢复 | 已完成代码验收，PR #14 `feat/ts-backups-3e`，SHA `67f5868eeecd12314596eb217aac508e6b262e4e`；默认 `BACKUPS_OWNER=python` | Push Verify [48963928714](https://github.com/Attillo123/mc-manager/actions/runs/48963928714) 与 PR Verify [48963933931](https://github.com/Attillo123/mc-manager/actions/runs/48963933931) 各 6 个 job 全绿。临时 PostgreSQL、Panel、FastAPI/Fastify、Nginx、React/Vue、回退、未知状态与单次外部动作合同见[3E 接管手册](./阶段3E-备份接管手册.md)；生产、真实 Panel/JVM 与旧库漂移未验收 |
+| 3E | 备份与任务恢复 | PR #14 完成，默认 Compose 由 TS 备份 worker 处理，Alembic 继续管理 schema | Push Verify [48963928714](https://github.com/Attillo123/mc-manager/actions/runs/48963928714) 与 PR Verify [48963933931](https://github.com/Attillo123/mc-manager/actions/runs/48963933931) 全绿；生产、真实 Panel/JVM 与旧库漂移未验收 |
 
 跨模块共享的保护先做好再切换：例如 3C 生命周期接管后，仍必须查询 Python 负责的 `backup_jobs.active_server_id`，保持 start/restart 的 `BACKUP_BUSY`；节点删除不能与执行中任务互相破坏。转移共享写路径时扩大到同一小批路由，或暂时转发给旧负责人，不能让两个 ORM 同时更新同一实例状态。
 
@@ -248,7 +248,7 @@ Linux CI 运行 Python 419 tests、TS 21 tests、Vue 45 tests、React 6 tests、
 
 同一工作流复验前序阶段二/3A/3B/生命周期/图鉴，Python 421 tests、TS 28 tests（含数百组原 Python DTO/命令差分）、Vue 45 tests、React 6 tests及构建/API 类型通过。本机 Python 420 passed / 1 PostgreSQL skipped、阶段 4 聚焦 81、TS28/构建/Ruff/API 类型与六文件 Compose 检查通过。Linux 安装的 FastAPI 0.167.0 对 null body 为 422/model_attributes_type，本机 0.136.3 为 422/missing；以实际 Linux HTTP 基线验收，未改 Python 依赖范围，生产依赖未核对。先前启动夹具冲突及 Vue 标题定位失败已修复，不用旧失败覆盖当前提交的通过证据。
 
-玩家名单 GET 和 locate 与世界规则/白名单共享日志窗口继续 Python，预留 3D 同批协调，不能声明已移除 Python 或阶段三全部完成。默认部署仍为 FastAPI；生产、真实 Panel/JVM、旧库副本与吞吐未验收，备份接管留 3E，运行层选型未改变。
+上述日志窗口与玩家名单合同记录的是 PR #11 后、3D 接管前的实现状态。PR #12/#13 随后将共享查询一并迁移；默认 Compose 后端入口与完整范围见当前 PR 的验收记录。生产旧库、真实 Panel/JVM 与吞吐仍未验收，Minecraft 运行层选型未改变。
 
 ## 6. 阶段四：独立决定 Minecraft 运行层的 Go / Node.js
 
