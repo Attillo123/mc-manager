@@ -17,6 +17,6 @@
 - [x] React 前端测试通过。
 - [x] React TypeScript 检查和生产构建通过。
 - [x] 本地真实 FastAPI/Vue/React 浏览器回归：5 项通过、7 项按环境跳过；仪表盘登录、统计和 React/Vue 快捷链接验收通过。
-- [ ] 当前 PR 的 Linux CI 及 React/Nginx 浏览器回归待完成。
+- [x] `bf8a147` 的 Linux Push Verify 与 PR Verify 全部 job 通过，包含 React/Nginx 浏览器预览回归。[Push Verify 49072796428](https://github.com/Attillo123/mc-manager/actions/runs/49072796428) · [PR Verify 49072801168](https://github.com/Attillo123/mc-manager/actions/runs/49072801168)
 
 本页完成后停止。下一页另建独立 PR，不在本变更中迁移节点、生命周期或其他管理页面。
