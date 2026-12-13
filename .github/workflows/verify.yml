@@ -158,7 +158,7 @@ jobs:
           assert.deepEqual(await servers.json(), [])
           NODE
           docker compose -p ts-default -f compose.yaml -f compose.react-preview.yaml stop backend-ts
-          docker compose -p ts-default -f compose.yaml -f compose.react-preview.yaml -f compose.fastapi-rollback.yaml config --quiet
+          docker compose -p ts-default --profile fastapi-rollback -f compose.yaml -f compose.react-preview.yaml -f compose.fastapi-rollback.yaml config --quiet
           docker compose -p ts-default --profile fastapi-rollback -f compose.yaml -f compose.react-preview.yaml -f compose.fastapi-rollback.yaml up --build -d
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict'
