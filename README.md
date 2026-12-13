@@ -38,9 +38,9 @@ npm run dev
 
 本地访问时请保持前后端主机名一致：使用 `http://localhost:5173` 就让前端访问 `localhost:8000`，使用 `http://127.0.0.1:5173` 就让前端访问 `127.0.0.1:8000`。这是浏览器 Cookie 同站策略的要求。
 
-生产环境使用 PostgreSQL，将 `DATABASE_URL` 设置为 `postgresql+asyncpg://...`；本地默认使用 SQLite。
+本地 Python 开发默认使用 SQLite。Compose 默认部署使用 PostgreSQL 和 TypeScript/Fastify API；配置步骤见下文。
 
-忘记管理员密码时，密码不能从数据库中查看，只能在 `backend` 目录执行以下命令重置：
+本地使用 FastAPI/SQLite 开发时，忘记管理员密码可在 `backend` 目录重置：
 
 ```powershell
 python -m app.cli reset-admin-password --username admin
@@ -48,9 +48,51 @@ python -m app.cli reset-admin-password --username admin
 
 命令会隐藏输入新密码，并要求输入两次确认。
 
-## React 分页迁移预览
+Compose 默认 TypeScript 后端时，在仓库根目录依次执行下列命令。维护工具从标准输入读取并确认新密码，使用当前配置的独立数据库角色。
 
-默认入口现在由 `/` 和 `/login` 重定向到 React `/react/` 和 `/react/login`。React 当前提供登录、会话恢复、退出、仪表盘、节点设置、实例列表与详情、玩家管理、管理工具、物品与效果图鉴、世界规则、白名单和备份页面。旧 Vue 路由仍可通过 `/dashboard`、`/servers` 等原路径访问，便于回退和兼容。两套前端共用 `mc_manager_session` Cookie 和 `/api/v1`，管理 API 仍由 FastAPI 提供，面板节点仍依赖 MCSManager。详情 GET 会沿用后端的远端查询与缓存更新，页面不轮询，也不自动重试。页面迁移范围与验收状态见 [React 页面迁移记录](./docs/React-1B-仪表盘验收.md)，首批登录、列表、详情验收见 [React 1A 验收记录](./docs/React-1A验收.md)。
+```powershell
+docker compose stop backend-ts
+docker compose run --rm --no-deps backend-ts node dist/cli.js reset-admin-password admin
+docker compose up -d backend-ts frontend
+```
+
+## 默认 TypeScript/Fastify 后端
+
+Docker Compose 默认把 Nginx 的 `/api/` 流量转给 TypeScript/Fastify。独立 `backend-migrate` 一次性服务运行 Alembic；FastAPI 应用容器默认不启动，只在回退 profile 中启用。Fastify 处理现有 `/api/v1` 业务路由，并连接原 PostgreSQL 表、`mc_manager_session` Cookie 和 MCSManager Panel。
+
+Compose 仅支持 PostgreSQL。保留原有 `POSTGRES_PASSWORD`、`APP_SECRET_KEY`、`APP_ENCRYPTION_KEY` 和数据库卷，再为用户和节点角色配置独立密码。生成两个 64 位小写十六进制密码并写入根目录 `.env`：
+
+```powershell
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+设置 `TS_AUTH_PASSWORD` 和 `TS_NODES_PASSWORD`。启动时 FastAPI 先运行 Alembic，随后 `provision-ts-roles` 以 Compose 数据库管理员创建 `mc_manager_auth` 和 `mc_manager_nodes` 两个受限角色，最后 Fastify 获得独立连接。该初始化会撤销专用数据库 `public` schema 对 `PUBLIC` 的 CREATE 权限。现有管理员记录及 MCSManager 节点数据不会重建；初始化管理员只在配置的用户名尚不存在时创建。
+
+```powershell
+docker compose config --quiet
+docker compose up --build -d
+```
+
+从旧版 Compose 升级会重启 API。先把两个 TypeScript 角色密码补进 `.env`，部署前停止新写操作、等待正在执行的备份结束，并先停止旧 FastAPI 容器，避免旧服务持有写锁：
+
+```powershell
+docker compose --profile fastapi-rollback stop backend
+docker compose up --build -d
+```
+
+部署应由 HTTPS 反向代理访问，Secure Cookie 默认开启。切回 FastAPI 时先停止 TypeScript 写方，再启用回退 profile：
+
+```powershell
+docker compose stop backend-ts
+docker compose --profile fastapi-rollback -f compose.yaml -f compose.fastapi-rollback.yaml config --quiet
+docker compose --profile fastapi-rollback -f compose.yaml -f compose.fastapi-rollback.yaml up --build -d
+```
+
+Compose 默认后端只支持 PostgreSQL；本机 Python/SQLite 开发仍由 FastAPI 提供服务，React Vite 本地代理也继续连接 FastAPI。详细切换和验收边界见 [TypeScript 默认后端验收](./docs/TypeScript-默认后端验收.md)。
+
+## React 页面
+
+默认入口由 `/` 和 `/login` 重定向到 React `/react/` 和 `/react/login`。React 提供登录、会话恢复、退出、仪表盘、节点设置、实例列表与详情、玩家管理、管理工具、图鉴、世界规则、白名单和备份页面。Vue 路由保留为回退入口。React 和 Vue 共用 Fastify 或本地 FastAPI 提供的 `/api/v1` 与 `mc_manager_session` Cookie。管理 API 仍连接 MCSManager 节点。详情 GET 会沿用后端的远端查询与缓存更新，页面不轮询，也不自动重试。页面迁移范围见 [React 页面迁移记录](./docs/React-1B-仪表盘验收.md) 和 [React 1A 验收记录](./docs/React-1A验收.md)。
 
 默认入口切换规则和回退路径见 [React 默认入口验收](./docs/React-默认入口验收.md)。
 
@@ -78,12 +120,14 @@ Linux / Docker 可用时，从仓库根目录启动独立 Compose 项目，数�
 $env:POSTGRES_PASSWORD='react-preview-only'
 $env:APP_SECRET_KEY='react-preview-fixture-secret-key-at-least-32'
 $env:APP_ENCRYPTION_KEY=(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+$env:TS_AUTH_PASSWORD=(python -c "import secrets; print(secrets.token_hex(32))")
+$env:TS_NODES_PASSWORD=(python -c "import secrets; print(secrets.token_hex(32))")
 $env:PUBLIC_ORIGIN='http://127.0.0.1:18080'
 docker compose -p mc-react-1a -f compose.yaml -f compose.react-preview.yaml config --quiet
 docker compose -p mc-react-1a -f compose.yaml -f compose.react-preview.yaml up --build -d
 ```
 
-访问 `http://127.0.0.1:18080/react/servers`，Vue 为同源 `/servers`。独立空库的预览管理员为 `preview-admin` / `preview-only-password`，固定测试凭据仅用于此回环开发预览。初始列表为空；请只连接测试节点。覆盖配置使用 Compose `!override`，需要 Docker Compose 2.24.4 或更新版本。结束时运行同参数的 `down`；默认保留此项目的数据库卷。生产仍按原配置使用 HTTPS 和 Secure Cookie，此覆盖文件不用于生产。
+访问 `http://127.0.0.1:18080/react/servers`，Vue 为同源 `/servers`。该 Compose 预览使用默认 TypeScript/Fastify API 和独立 PostgreSQL。独立空库的预览管理员为 `preview-admin` / `preview-only-password`，固定测试凭据仅用于此回环开发预览。初始列表为空；请只连接测试节点。覆盖配置使用 Compose `!override`，需要 Docker Compose 2.24.4 或更新版本。结束时运行同参数的 `down`；默认保留此项目的数据库卷。生产仍按原配置使用 HTTPS 和 Secure Cookie，此覆盖文件不用于生产。
 
 OpenAPI 类型从当前 FastAPI 导出，固定生成器版本，不需要启动后端或连接数据库；先安装后端 Python 依赖，再在 React 目录执行：
 
@@ -105,9 +149,9 @@ npm run test:e2e
 
 它自动启动 `18001`（FastAPI）、`5173`（Vue）、`4174`（React preview），端口需空闲；失败截图和 trace 在 `frontend-react/test-results/`。Linux CI 还构建实际 Nginx 镜像，重复同组浏览器用例并核对历史路由、资源 404、缓存与安全头。Windows 本机没有可用 Docker 引擎时无需为此改变生产配置。
 
-## Fastify 阶段二只读列表试点
+## Fastify 阶段二只读列表试点的历史记录
 
-默认 Nginx 仍将所有 `/api/` 请求发给 FastAPI。只有显式挂载 `frontend/fastify-pilot/` 配置并提供隔离的 `backend-ts` 服务时，精确 `GET /api/v1/servers`（含 query）才改由 Fastify 处理；尾斜杠、HEAD、非 GET、编码路径、详情/status、auth、用户、备份和其他路由继续到 FastAPI。移除该配置挂载并重建/重载 Nginx 即回退。Fastify 实时转发原 Cookie 到固定的内部 FastAPI `/api/v1/auth/me`，认证失败关闭；数据库账户只允许读取 `server_instances` 的列表字段。不要将试点开到生产或复用数据库 owner 凭据。
+这一节记录阶段二只读试点当时的边界。当前默认 Compose 已由本 PR 切换为 TypeScript/Fastify，并在同批接管已迁移模块；下述 `compose.fastify-preview.yaml` 仍是早期隔离合同，不作为默认部署步骤。
 
 合同验证需要 Docker Engine、Python 3.12、Node 22 和 Playwright Chromium。它创建随机名称的临时 PostgreSQL 数据库和 SELECT-only 角色，执行现有 Alembic schema，在测试数据库中插入夹具并清理；`--nginx` 还构建真实前后端镜像，检查代理精确选路、React/Vue 页面及关闭试点后的 FastAPI 回退：
 
@@ -143,23 +187,23 @@ Panel API 连接成功说明可以管理实例；Minecraft 版本来自实例响
 
 ## TypeScript 用户认证 3A 可选预览
 
-阶段 3D 已通过 [PR #12/#13](https://github.com/Attillo123/mc-manager/pull/13) 的旧基线合入与后续 SHA Linux Verify，提交和证据见[共享协调进度](docs/阶段3D-共享协调进度.md)。3E 当前在独立 `feat/ts-backups-3e` 分支实现，默认仍 Python，Linux 集成验收未完成，未迁真实数据或生产归档。
+以下分节记录各模块原先 opt-in 验收时的配置和合同，不代表当前默认上游。3D 通过 [PR #12/#13](https://github.com/Attillo123/mc-manager/pull/13) 的 Linux Verify，记录见[共享协调进度](docs/阶段3D-共享协调进度.md)。3E 的 [PR #14](https://github.com/Attillo123/mc-manager/pull/14) 已合并；其原始隔离验收与归档边界见手册。
 
-默认部署仍为 FastAPI。3A 的 auth/users 同批接管、独立角色、管理员工具、启动互斥与回退步骤见 [3A 交接运行手册](docs/阶段3A-交接运行手册.md)，现有 API 与 PostgreSQL schema 见 [用户认证基线](docs/阶段3A-用户认证基线.md)。代码 `c209f1b` 的 Linux Verify [48828620359](https://github.com/Attillo123/mc-manager/actions/runs/48828620359) 已通过真实 PostgreSQL/Nginx、React/Vue 和写方回退合同。不组合阶段二列表 override；3A 使用 `compose.auth-users-preview.yaml`，仅在独立测试数据库验证，生产和真实节点未部署。
+3A 原始 auth/users 验收、独立角色、管理员工具和启动互斥步骤见 [3A 交接运行手册](docs/阶段3A-交接运行手册.md) 与 [用户认证基线](docs/阶段3A-用户认证基线.md)。代码 `c209f1b` 的 Linux Verify [48828620359](https://github.com/Attillo123/mc-manager/actions/runs/48828620359) 通过真实 PostgreSQL/Nginx、React/Vue 和写方回退合同。`compose.auth-users-preview.yaml` 留作历史隔离合同。
 
 ## TypeScript 节点与实例 3B 可选预览
 
-节点与实例的 3B 可选预览见 [3B 交接手册](docs/阶段3B-交接运行手册.md) 和 [路由/schema 基线](docs/阶段3B-节点与实例基线.md)。代码 d416b63 的 Linux Verify [48837023014](https://github.com/Attillo123/mc-manager/actions/runs/48837023014) 已通过真实 PostgreSQL、Panel 替身、Nginx、Vue 节点管理、React 发现和回退合同。使用 `compose.nodes-preview.yaml` 叠加 3A 隔离配置，生命周期、玩家工具和备份继续由 Python 执行；默认仍为 FastAPI，本阶段不合并或部署，生产与真实节点未验收。
+3B 节点合同见 [3B 交接手册](docs/阶段3B-交接运行手册.md) 和 [路由/schema 基线](docs/阶段3B-节点与实例基线.md)。代码 d416b63 的 Linux Verify [48837023014](https://github.com/Attillo123/mc-manager/actions/runs/48837023014) 通过真实 PostgreSQL、Panel 替身、Nginx、Vue 节点管理、React 发现和回退合同。`compose.nodes-preview.yaml` 保留为历史隔离复验配置。
 
 ## TypeScript 生命周期 3C 子片可选预览
 
-八个有限工具/玩家写动作见 [PR #11](https://github.com/Attillo123/mc-manager/pull/11) 与 [有限指令交接](docs/阶段3C-有限指令交接.md)，基于 #10/563f960。代码 5711cfa 的 Linux Verify [48863206529](https://github.com/Attillo123/mc-manager/actions/runs/48863206529)、[48863192581](https://github.com/Attillo123/mc-manager/actions/runs/48863192581) 八项全绿，真实 PostgreSQL/Panel 替身/Nginx 差分和启用/回退各 7 个 React/Vue 浏览器用例通过。隔离预览在 3A/3B/catalog 后叠加 `compose.commands-preview.yaml`，`COMMANDS_OWNER=typescript` 同批接管 give/effect/teleport/fill 和 kick/ban/pardon/message；默认继续 FastAPI，名单 GET、locate、世界规则/白名单日志查询仍共同由 Python 执行并留到 3D，不新增任意控制台命令。
+八个有限工具/玩家写动作见 [PR #11](https://github.com/Attillo123/mc-manager/pull/11) 与 [有限指令交接](docs/阶段3C-有限指令交接.md)。代码 5711cfa 的 Linux Verify [48863206529](https://github.com/Attillo123/mc-manager/actions/runs/48863206529)、[48863192581](https://github.com/Attillo123/mc-manager/actions/runs/48863192581) 通过真实 PostgreSQL/Panel 替身/Nginx 差分和启用/回退浏览器合同。历史隔离复验覆盖 give/effect/teleport/fill 和 kick/ban/pardon/message；剩余共享查询随后由 PR #12/#13 迁移。
 
-阶段 3C 的图鉴与工具选项独立切片见 [PR #10](https://github.com/Attillo123/mc-manager/pull/10) 和 [图鉴交接](docs/阶段3C-图鉴与工具选项交接.md)，基于 #9/390f998，使用 `compose.catalog-preview.yaml` 叠加 3A/3B；只接管精确版本 options 与批准 PNG，默认仍 FastAPI。玩家、结构化工具动作和共享日志查询继续 Python，不能将此切片视为剩余 3C 完成；真实服务验收进度见手册。
+阶段 3C 图鉴与工具选项见 [PR #10](https://github.com/Attillo123/mc-manager/pull/10) 和 [图鉴交接](docs/阶段3C-图鉴与工具选项交接.md)，基于 #9/390f998。原隔离合同覆盖精确版本 options 与批准 PNG；相关模块随默认 Fastify 配置启用。
 
-[PR #9](https://github.com/Attillo123/mc-manager/pull/9) 在 #8/398817e 之上接管现有 start/stop/restart/save 四个 POST 动作，保留旧 Vue 确认入口及 React 返回链接。隔离环境在 3A/3B 配置之后叠加 `compose.lifecycle-preview.yaml`，使四动作和详情缓存由同一 TS 执行方处理；默认仍为 FastAPI。备份创建和生命周期共用实例锁，start/restart 保留活动/未知备份的 `BACKUP_BUSY`，没有新任务表或通用远程命令。代码 fa8b1d7 的 Linux Verify [48842139758](https://github.com/Attillo123/mc-manager/actions/runs/48842139758) 全部通过，真实 PostgreSQL、Panel 替身、Nginx 和三种模式各 7 个 React/Vue 浏览器用例已验收；仅生命周期/完整回退步骤见 [3C 生命周期交接](docs/阶段3C-生命周期交接.md)。玩家、工具、图鉴与共享日志查询继续归 Python，生产与真实 JVM 未验收。
+[PR #9](https://github.com/Attillo123/mc-manager/pull/9) 在 #8/398817e 之上接管 start/stop/restart/save 四个 POST 动作。备份创建和生命周期共用实例锁，start/restart 保留活动/未知备份的 `BACKUP_BUSY`。代码 fa8b1d7 的 Linux Verify [48842139758](https://github.com/Attillo123/mc-manager/actions/runs/48842139758) 通过真实 PostgreSQL、Panel 替身、Nginx 和启用/回退浏览器合同；回退步骤见 [3C 生命周期交接](docs/阶段3C-生命周期交接.md)。
 
 ## TypeScript 备份任务 3E 可选预览
 
-3E 使用 `compose.backups-preview.yaml` 叠加已经验证的 3A/3B/3C/3D 模块；唯一新增配置 `BACKUPS_OWNER=typescript` 默认仍为 Python。状态机继续存于 Alembic 已建 `backup_jobs`，并发/恢复、远端回执、安全及回退步骤见[3E 接管手册](docs/阶段3E-备份接管手册.md)。代码 SHA `67f5868eeecd12314596eb217aac508e6b262e4e` 的 Push Verify [48963928714](https://github.com/Attillo123/mc-manager/actions/runs/48963928714) 与 PR Verify [48963933931](https://github.com/Attillo123/mc-manager/actions/runs/48963933931) 全部通过，PR #14 已 ready for review 且未合并。生产数据、真实 Panel/Minecraft、EULA 和生产归档未触碰。
+3E 的 `backup_jobs` 仍由 Alembic 管理，并发、恢复、远端回执、安全及回退步骤见 [3E 接管手册](docs/阶段3E-备份接管手册.md)。代码 SHA `67f5868eeecd12314596eb217aac508e6b262e4e` 的 Push Verify [48963928714](https://github.com/Attillo123/mc-manager/actions/runs/48963928714) 与 PR Verify [48963933931](https://github.com/Attillo123/mc-manager/actions/runs/48963933931) 全部通过，PR #14 已合并；生产数据、真实 Panel/Minecraft、EULA 和生产归档未触碰。
 

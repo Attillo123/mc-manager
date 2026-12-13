@@ -7,6 +7,20 @@ const settings = config({ PILOT_DATABASE_URL: 'postgresql://reader:fixture@127.0
 const user = { id: 1, username: 'fixture', role: 'viewer', is_active: true }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
+test('serves the existing authenticated-app health contract', async () => {
+  let healthChecks = 0
+  const app = createApp(settings, {
+    async list() { return [] },
+    async health() { healthChecks++ },
+  })
+  try {
+    const reply = await app.inject('/api/v1/health')
+    assert.equal(reply.statusCode, 200)
+    assert.deepEqual(reply.json(), { status: 'ok', database: 'ok' })
+    assert.equal(healthChecks, 1)
+  } finally { await app.close() }
+})
+
 test('forwards only Cookie to the configured auth URL and ignores client identity/request IDs', async () => {
   let queries = 0
   const auth: typeof fetch = async (url, options) => {

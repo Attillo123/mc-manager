@@ -73,13 +73,15 @@ jobs:
           POSTGRES_PASSWORD: ci-preview-only
           APP_SECRET_KEY: ci-preview-fixture-secret-key-at-least-32
           APP_ENCRYPTION_KEY: ci-preview-only
+          TS_AUTH_PASSWORD: 1111111111111111111111111111111111111111111111111111111111111111
+          TS_NODES_PASSWORD: 2222222222222222222222222222222222222222222222222222222222222222
           PUBLIC_ORIGIN: http://127.0.0.1:4174
         run: |
           docker compose -p react-ci -f compose.yaml -f compose.react-preview.yaml config --quiet
           docker build -f frontend/Dockerfile -t mc-react-preview .
           E2E_API_PORT=8000 python frontend-react/scripts/e2e_backend.py > /tmp/react-api.log 2>&1 &
           echo $! > /tmp/react-api.pid
-          docker run -d --name react-nginx --network host --add-host backend:127.0.0.1 mc-react-preview
+          docker run -d --name react-nginx --network host --add-host backend:127.0.0.1 -e API_UPSTREAM=backend:8000 mc-react-preview
           docker exec react-nginx nginx -t
           for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/v1/health && break; sleep 1; done
           E2E_BASE_URL=http://127.0.0.1:8080 npm --prefix frontend-react run test:e2e
@@ -94,6 +96,98 @@ jobs:
         with:
           name: react-preview-failure
           path: frontend-react/test-results
+  typescript-default-deployment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      POSTGRES_PASSWORD: ci_default_db_password
+      APP_SECRET_KEY: ci-default-api-secret-key-at-least-32
+      APP_ENCRYPTION_KEY: Os4geATYFjQzoPut-mWuGARBdTfnlVxosaP7ytIsRto=
+      TS_AUTH_PASSWORD: 1111111111111111111111111111111111111111111111111111111111111111
+      TS_NODES_PASSWORD: 2222222222222222222222222222222222222222222222222222222222222222
+      PUBLIC_ORIGIN: http://127.0.0.1:18080
+      HTTP_PORT: '18080'
+      APP_ENV: development
+      SESSION_COOKIE_SECURE: 'false'
+      INITIAL_ADMIN_USERNAME: preview-admin
+      INITIAL_ADMIN_PASSWORD: preview-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate the default TypeScript deployment
+        run: |
+          docker compose -p ts-default -f compose.yaml -f compose.react-preview.yaml config --quiet
+          docker compose -p ts-default -f compose.yaml -f compose.react-preview.yaml up --build -d
+          running_services="$(docker compose -p ts-default -f compose.yaml -f compose.react-preview.yaml ps --status running --services)"
+          printf '%s\n' "$running_services" | grep -qx backend-ts
+          if printf '%s\n' "$running_services" | grep -qx backend; then
+            echo "FastAPI must stay stopped in the default TypeScript deployment"
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          const origin = 'http://127.0.0.1:18080'
+          async function ready() {
+            const response = await fetch(`${origin}/api/v1/health`)
+            assert.equal(response.status, 200)
+            assert.equal(response.headers.get('x-api-implementation'), 'fastify-pilot')
+            assert.deepEqual(await response.json(), { status: 'ok', database: 'ok' })
+          }
+          for (let attempt = 0; ; attempt++) {
+            try { await ready(); break } catch (failure) {
+              if (attempt === 60) throw failure
+              await new Promise(resolve => setTimeout(resolve, 1000))
+            }
+          }
+          const defaultEntry = await fetch(origin, { redirect: 'manual' })
+          assert.equal(defaultEntry.status, 302)
+          assert.equal(new URL(defaultEntry.headers.get('location')).pathname, '/react/')
+          const reactApp = await fetch(`${origin}/react/`)
+          assert.equal(reactApp.status, 200)
+          assert.match(await reactApp.text(), /<div id="root"><\/div>/)
+          const login = await fetch(`${origin}/api/v1/auth/login`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: 'preview-admin', password: 'preview-only-password' }),
+          })
+          assert.equal(login.status, 200)
+          const cookie = login.headers.get('set-cookie').split(';', 1)[0]
+          const servers = await fetch(`${origin}/api/v1/servers`, { headers: { Cookie: cookie } })
+          assert.equal(servers.status, 200)
+          assert.deepEqual(await servers.json(), [])
+          NODE
+          docker compose -p ts-default -f compose.yaml -f compose.react-preview.yaml stop backend-ts
+          docker compose -p ts-default -f compose.yaml -f compose.react-preview.yaml -f compose.fastapi-rollback.yaml config --quiet
+          docker compose -p ts-default --profile fastapi-rollback -f compose.yaml -f compose.react-preview.yaml -f compose.fastapi-rollback.yaml up --build -d
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          const origin = 'http://127.0.0.1:18080'
+          for (let attempt = 0; ; attempt++) {
+            try {
+              const response = await fetch(`${origin}/api/v1/health`)
+              assert.equal(response.status, 200)
+              assert.notEqual(response.headers.get('x-api-implementation'), 'fastify-pilot')
+              assert.deepEqual(await response.json(), { status: 'ok', database: 'ok' })
+              break
+            } catch (failure) {
+              if (attempt === 60) throw failure
+              await new Promise(resolve => setTimeout(resolve, 1000))
+            }
+          }
+          const login = await fetch(`${origin}/api/v1/auth/login`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: 'preview-admin', password: 'preview-only-password' }),
+          })
+          assert.equal(login.status, 200)
+          const cookie = login.headers.get('set-cookie').split(';', 1)[0]
+          const servers = await fetch(`${origin}/api/v1/servers`, { headers: { Cookie: cookie } })
+          assert.equal(servers.status, 200)
+          assert.deepEqual(await servers.json(), [])
+          NODE
+      - name: Remove isolated deployment
+        if: always()
+        run: docker compose -p ts-default --profile fastapi-rollback -f compose.yaml -f compose.react-preview.yaml -f compose.fastapi-rollback.yaml down -v --remove-orphans
   fastify-readonly-pilot:
     # Exercises the opt-in route with real PostgreSQL, FastAPI, Fastify and Nginx.
     runs-on: ubuntu-24.04

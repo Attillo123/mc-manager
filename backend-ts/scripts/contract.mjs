@@ -205,6 +205,7 @@ try {
     const container = `mc-pilot-nginx-${suffix}`; containers.push(container)
     const startNginx = (enabled, lifecycleEnabled = lifecycle, sharedEnabled = sharedGame, backupsEnabled = backups, routeDirectory) => {
       run('docker', ['run', '-d', '--name', container, '--network', 'host', '--add-host', 'backend:127.0.0.1', '--add-host', 'backend-ts:127.0.0.1',
+        '-e', 'API_UPSTREAM=backend:8000',
         ...(enabled ? ['-v', `${join(root, 'frontend', routeDirectory ?? (backupsEnabled ? 'backups-preview' : sharedEnabled ? 'shared-game-preview' : sharedGame ? 'commands-preview' : commands ? 'commands-preview' : catalog ? 'catalog-preview' : lifecycleEnabled ? 'lifecycle-preview' : nodes ? 'nodes-preview' : authUsers ? 'auth-users-preview' : 'fastify-pilot'))}:/etc/nginx/pilot:ro`] : []), `mc-pilot-ui:${suffix}`])
       run('docker', ['exec', container, 'nginx', '-t'])
     }

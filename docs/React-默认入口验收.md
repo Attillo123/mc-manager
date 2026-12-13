@@ -2,7 +2,7 @@
 
 本次只改变前端默认入口。`/` 重定向到 `/react/`，`/login` 重定向到 `/react/login` 并保留原查询参数。Vue 页面仍可通过 `/dashboard`、`/servers` 等原历史路由打开；`/login?legacy=vue` 保留旧 Vue 登录页，用于手动回退和旧页面会话流程。
 
-React 和 Vue 继续共用 `/api/v1`、`mc_manager_session` Cookie 及 FastAPI。没有切换 Fastify、数据库或 MCSManager 连接方式。Nginx 仅处理两个入口路径，未改变业务 API 代理。
+React 和 Vue 继续共用 `/api/v1` 与 `mc_manager_session` Cookie。默认 Docker Compose API 后端现由 TypeScript/Fastify 提供；本地 SQLite/Vite 开发仍由 FastAPI 提供 API。数据库及 MCSManager 连接方式不变。
 
 ## 验收
 
