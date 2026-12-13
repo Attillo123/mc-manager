@@ -29,21 +29,32 @@ async function ensureRole(client: QueryClient, name: string, passwordLiteral: st
   }
 }
 
-export async function provisionRoles(client: QueryClient, databaseName: string, authPassword: string, nodesPassword: string) {
+export async function provisionRoles(
+  client: QueryClient,
+  databaseName: string,
+  authPassword: string,
+  nodesPassword: string,
+  setPhase: (phase: string) => void = () => {},
+) {
+  setPhase('validate database and role credentials')
   if (!/^[a-z][a-z0-9_]{0,62}$/.test(databaseName)) throw new Error('Invalid database name')
   const authPasswordLiteral = rolePassword(authPassword)
   const nodesPasswordLiteral = rolePassword(nodesPassword)
+  setPhase('verify database administrator connection')
   const identity = await client.query<{ current_database: string; superuser: boolean }>(`SELECT current_database(), r.rolsuper AS superuser
     FROM pg_roles r WHERE r.rolname=current_user`)
   if (identity.rows.length !== 1 || identity.rows[0].current_database !== databaseName || !identity.rows[0].superuser) {
     throw new Error('A database administrator connection to the application database is required')
   }
 
+  setPhase('create or update the auth role')
   await ensureRole(client, authRole, authPasswordLiteral)
+  setPhase('create or update the nodes role')
   await ensureRole(client, nodesRole, nodesPasswordLiteral)
 
   // The application database is dedicated to mc-manager. Revoke legacy
   // PostgreSQL defaults before granting the two restricted runtime roles.
+  setPhase('restrict public schema and runtime role defaults')
   await client.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC')
   for (const role of [authRole, nodesRole]) {
     await client.query(`REVOKE ALL PRIVILEGES ON DATABASE ${databaseName} FROM ${role}`)
@@ -53,10 +64,12 @@ export async function provisionRoles(client: QueryClient, databaseName: string, 
     await client.query(`GRANT USAGE ON SCHEMA public TO ${role}`)
   }
 
+  setPhase('grant auth role access')
   await client.query(`GRANT SELECT,INSERT,UPDATE ON public.users TO ${authRole}`)
   await client.query(`GRANT USAGE ON SEQUENCE public.users_id_seq TO ${authRole}`)
   await client.query(`GRANT SELECT(id,node_id,remote_daemon_id,remote_instance_id,name,instance_type,reported_version,last_status) ON public.server_instances TO ${authRole}`)
 
+  setPhase('grant nodes and backup role access')
   await client.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON public.mcsm_nodes TO ${nodesRole}`)
   await client.query(`GRANT SELECT,INSERT,UPDATE ON public.server_instances TO ${nodesRole}`)
   await client.query(`GRANT USAGE ON SEQUENCE public.mcsm_nodes_id_seq,public.server_instances_id_seq TO ${nodesRole}`)
@@ -67,25 +80,30 @@ export async function provisionRoles(client: QueryClient, databaseName: string, 
 }
 
 async function main() {
-  const adminUrl = process.env.DATABASE_ADMIN_URL
-  const authPassword = process.env.TS_AUTH_PASSWORD
-  const nodesPassword = process.env.TS_NODES_PASSWORD
-  if (!adminUrl || !authPassword || !nodesPassword) throw new Error('Database role provisioning configuration is required')
-  const connection = new URL(adminUrl)
-  if (!['postgres:', 'postgresql:'].includes(connection.protocol)) throw new Error('A PostgreSQL administrator URL is required')
-  const databaseName = decodeURIComponent(connection.pathname.slice(1))
-  const client = new pg.Client({ connectionString: adminUrl, connectionTimeoutMillis: 3000, application_name: 'mc-manager-role-provisioner' })
+  let phase = 'read provisioning configuration'
+  let client: pg.Client | undefined
   try {
+    const adminUrl = process.env.DATABASE_ADMIN_URL
+    const authPassword = process.env.TS_AUTH_PASSWORD
+    const nodesPassword = process.env.TS_NODES_PASSWORD
+    if (!adminUrl || !authPassword || !nodesPassword) throw new Error('Database role provisioning configuration is required')
+    const connection = new URL(adminUrl)
+    if (!['postgres:', 'postgresql:'].includes(connection.protocol)) throw new Error('A PostgreSQL administrator URL is required')
+    const databaseName = decodeURIComponent(connection.pathname.slice(1))
+    client = new pg.Client({ connectionString: adminUrl, connectionTimeoutMillis: 3000, application_name: 'mc-manager-role-provisioner' })
+    phase = 'connect to the application database'
     await client.connect()
-    await provisionRoles(client, databaseName, authPassword, nodesPassword)
+    await provisionRoles(client, databaseName, authPassword, nodesPassword, value => { phase = value })
+  } catch (failure) {
+    const code = typeof failure === 'object' && failure !== null && 'code' in failure && typeof failure.code === 'string' && /^[A-Z0-9_]{1,16}$/.test(failure.code)
+      ? `, error code ${failure.code}` : ''
+    process.stderr.write(`Unable to provision TypeScript database roles during ${phase}${code}; verify the dedicated PostgreSQL database and secret configuration.\n`)
+    process.exitCode = 1
   } finally {
-    await client.end().catch(() => {})
+    await client?.end().catch(() => {})
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) {
-  main().catch(() => {
-    process.stderr.write('Unable to provision TypeScript database roles; verify the dedicated PostgreSQL database and secret configuration.\n')
-    process.exitCode = 1
-  })
+  void main()
 }
