@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, checkHealth, listNodes, listServers, type NodeSummary, type Server } from './api/client'
-import { vuePath } from './paths'
 
 type DashboardPageProps = { onExpired: () => void }
 
@@ -65,10 +64,10 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
   }, [attempt, onExpired])
 
   const nodesHref = '/nodes'
-  const playersHref = firstServerId ? vuePath('/players', String(firstServerId)) : nodesHref
+  const playersHref = firstServerId ? `/players?server=${firstServerId}` : nodesHref
   const backupsHref = firstServerId ? `/backups?server=${firstServerId}` : nodesHref
-  const catalogHref = firstServerId ? vuePath('/catalog', String(firstServerId)) : '/catalog'
-  const toolsHref = firstServerId ? vuePath('/tools', String(firstServerId)) : '/tools'
+  const catalogHref = firstServerId ? `/react/catalog?server=${firstServerId}` : '/react/catalog'
+  const toolsHref = firstServerId ? `/react/tools?server=${firstServerId}` : '/react/tools'
 
   return <>
     <section className="dashboard-hero">
@@ -77,7 +76,7 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
         <h2>{loading ? '正在读取管理概况' : data.servers?.length ? `${runningServers} 个服务器正在运行` : data.servers ? '开始管理你的 Minecraft 服务器' : '暂时无法读取服务器概况'}</h2>
         <p className="muted">{data.servers?.length ? `已同步 ${data.servers.length} 个实例，玩家、世界规则和备份都可以在这里管理。` : '连接 MCSManager 节点并同步实例，即可集中管理你的服务器。'}</p>
       </div>
-      <a className="primary-button button-link" href={nodesHref}>{data.nodes?.length ? '管理 MCSManager 节点' : data.nodes ? '添加 MCSManager 节点' : '管理 MCSManager 节点'}</a>
+      <Link className="primary-button button-link" to={nodesHref}>{data.nodes?.length ? '管理 MCSManager 节点' : data.nodes ? '添加 MCSManager 节点' : '管理 MCSManager 节点'}</Link>
     </section>
 
     <div className="overview-grid">
@@ -112,8 +111,8 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
         <p className="muted">查看实例状态，或进入具体实例的管理页面。</p>
         <div className="quick-links">
           <Link className="quick-link" to="/servers"><span>浏览服务器实例</span><span aria-hidden="true">→</span></Link>
-          <a className="quick-link" href={playersHref}><span>{firstServerId ? '管理在线玩家' : '同步第一个服务器'}</span><span aria-hidden="true">→</span></a>
-          {firstServerId ? <Link className="quick-link" to={backupsHref}><span>世界文件备份</span><span aria-hidden="true">→</span></Link> : <a className="quick-link" href={nodesHref}><span>世界文件备份</span><span aria-hidden="true">→</span></a>}
+          <Link className="quick-link" to={playersHref}><span>{firstServerId ? '管理在线玩家' : '同步第一个服务器'}</span><span aria-hidden="true">→</span></Link>
+          <Link className="quick-link" to={backupsHref}><span>世界文件备份</span><span aria-hidden="true">→</span></Link>
         </div>
       </section>
       <section className="overview-panel">
