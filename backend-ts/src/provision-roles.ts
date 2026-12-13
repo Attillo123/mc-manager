@@ -97,7 +97,13 @@ async function main() {
   } catch (failure) {
     const code = typeof failure === 'object' && failure !== null && 'code' in failure && typeof failure.code === 'string' && /^[A-Z0-9_]{1,16}$/.test(failure.code)
       ? `, error code ${failure.code}` : ''
-    process.stderr.write(`Unable to provision TypeScript database roles during ${phase}${code}; verify the dedicated PostgreSQL database and secret configuration.\n`)
+    const safeMessages = new Set([
+      'Invalid database name',
+      'Role passwords must be 64 lowercase hexadecimal characters',
+      'A database administrator connection to the application database is required',
+    ])
+    const reason = failure instanceof Error && safeMessages.has(failure.message) ? `: ${failure.message}` : ''
+    process.stderr.write(`Unable to provision TypeScript database roles during ${phase}${code}${reason}; verify the dedicated PostgreSQL database and secret configuration.\n`)
     process.exitCode = 1
   } finally {
     await client?.end().catch(() => {})
