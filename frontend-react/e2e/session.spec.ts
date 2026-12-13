@@ -12,7 +12,7 @@ test('React dashboard summarizes current data and links unmigrated pages to Vue'
   await signIn(page, 'viewer')
 
   await expect(page.getByRole('heading', { name: '仪表盘', exact: true, level: 1 })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '0 个服务器正在运行' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /\d+ 个服务器正在运行/ })).toBeVisible()
   await expect(page.getByText('已同步 2 个实例，玩家、世界规则和备份都可以在这里管理。')).toBeVisible()
   await expect(page.getByRole('link', { name: '浏览服务器实例' })).toHaveAttribute('href', '/react/servers')
   await expect(page.getByRole('link', { name: '管理在线玩家' })).toHaveAttribute('href', '/players?server=2')

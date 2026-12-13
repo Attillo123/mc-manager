@@ -16,7 +16,7 @@
 - [x] 未迁页面链接返回 Vue，相关实例查询参数保留。
 - [x] React 前端测试通过。
 - [x] React TypeScript 检查和生产构建通过。
-- [x] 本地真实 FastAPI/Vue/React 浏览器回归通过；仪表盘登录、统计和 React/Vue 快捷链接验收通过。
+- [x] 本地真实 FastAPI/Vue/React 浏览器回归：5 项通过、7 项按环境跳过；仪表盘登录、统计和 React/Vue 快捷链接验收通过。
 - [ ] 当前 PR 的 Linux CI 及 React/Nginx 浏览器回归待完成。
 
 本页完成后停止。下一页另建独立 PR，不在本变更中迁移节点、生命周期或其他管理页面。
