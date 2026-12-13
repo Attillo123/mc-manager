@@ -84,6 +84,15 @@ test('expired Cookie redirects a directly opened detail; unsafe redirects stay i
 
 test('Nginx serves both histories, static assets and security/cache headers', async ({ page }) => {
   test.skip(!process.env.E2E_BASE_URL, 'Production Nginx contract is exercised in Linux CI')
+  const defaultEntry = await page.request.get('/', { maxRedirects: 0 })
+  expect(defaultEntry.status()).toBe(302)
+  expect(defaultEntry.headers()['location']).toBe('/react/')
+  const loginEntry = await page.request.get('/login?redirect=%2Fservers', { maxRedirects: 0 })
+  expect(loginEntry.status()).toBe(302)
+  expect(loginEntry.headers()['location']).toBe('/react/login?redirect=%2Fservers')
+  const vueLogin = await page.request.get('/login?legacy=vue', { maxRedirects: 0 })
+  expect(vueLogin.status()).toBe(200)
+  expect(await vueLogin.text()).toContain('/assets/')
   const redirect = await page.request.get('/react', { maxRedirects: 0 })
   expect(redirect.status()).toBe(308)
   expect(redirect.headers().location).toBe('/react/')
