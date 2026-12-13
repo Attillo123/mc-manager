@@ -48,9 +48,9 @@ python -m app.cli reset-admin-password --username admin
 
 命令会隐藏输入新密码，并要求输入两次确认。
 
-## React 阶段 1A 预览
+## React 分页迁移预览
 
-默认根入口继续为 Vue。React 位于 `/react/`，已提供登录、会话恢复、退出、实例列表、详情与手动状态刷新；管理操作和其他页面通过普通链接返回 Vue，共用 `mc_manager_session` Cookie 和 FastAPI `/api/v1`。详情 GET 会沿用后端的远端查询与缓存更新，页面不轮询，也不自动重试。完整验收证据与限制见 [React 1A 验收记录](./docs/React-1A验收.md)。
+默认根入口继续为 Vue。React 位于 `/react/`，已提供登录、会话恢复、退出、仪表盘、实例列表、详情与手动状态刷新；管理操作和其他未迁页面通过普通链接返回 Vue，共用 `mc_manager_session` Cookie 和 `/api/v1`。详情 GET 会沿用后端的远端查询与缓存更新，页面不轮询，也不自动重试。仪表盘逐页迁移记录见 [React 1B 仪表盘验收](./docs/React-1B-仪表盘验收.md)，首批登录、列表、详情验收见 [React 1A 验收记录](./docs/React-1A验收.md)。
 
 使用 Node 22、npm 锁文件和已启动的开发 FastAPI（`127.0.0.1:8000`）。先在独立终端启动 Vue，供预览中的未迁页面使用：
 
@@ -65,7 +65,7 @@ npm --prefix frontend run dev -- --host 127.0.0.1
 ```powershell
 npm --prefix frontend-react ci
 npm --prefix frontend-react run dev
-# http://127.0.0.1:5174/react/servers
+# http://127.0.0.1:5174/react/dashboard
 ```
 
 从 React 返回 Vue 时，页面仍使用 `5174` 同源入口，例如 `http://127.0.0.1:5174/servers`；Vite 将 Vue 页面/资源代理到 `5173`，将 `/api` 原样代理到 `8000`。在这个预览模式下请统一从 `5174` 进入两套页面。也可以先执行 `npm --prefix frontend-react run build`，再执行 `npm --prefix frontend-react run preview`，使用 `http://127.0.0.1:4174/react/servers`；preview 同样具有 API/Vue 代理。后端地址不同时可设置 `API_PROXY_TARGET`。请统一使用 `127.0.0.1`，开发 HTTP 使用 development 配置。

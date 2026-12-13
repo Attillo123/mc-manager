@@ -81,6 +81,7 @@ describe('API and formatting', () => {
     expect(new ApiError(403, 'HTTP_403', 'denied', null, null).status).toBe(403)
   })
   it('accepts only implemented redirects and keeps zero distinct from unavailable', () => {
+    expect(safeRedirect('/react/dashboard')).toBe('/react/dashboard')
     for (const value of ['//evil.test', 'https://evil.test', '/react/login', '/servers', '/react/servers/../login', '/react/servers%2f1', '/react/servers\\evil']) expect(safeRedirect(value)).toBe('/react/servers')
     expect(safeRedirect('/react/servers/12')).toBe('/react/servers/12')
     expect(safeRedirect('/react/backups?server=1')).toBe('/react/backups?server=1')

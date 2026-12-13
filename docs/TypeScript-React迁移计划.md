@@ -26,7 +26,7 @@
 | 本迁移阶段 | 本文交付时状态 | 下一项可执行工作 |
 | --- | --- | --- |
 | 文档准备 | 完成设计与代码证据核对，检查结果见文档 PR | 从文档提交创建实现短分支 |
-| 阶段一 React 前端 | 1A 代码已实现：`frontend-react/` 登录、列表、详情/状态；默认入口仍为 Vue，验证边界见 [验收记录](./React-1A验收.md) | 1A 审查与 CI 后可接续只读 Fastify 试点；1B 管理页面尚未迁移 |
+| 阶段一 React 前端 | 1A 登录、列表、详情/状态和 3E 备份页已实现；1B 仪表盘在当前独立 PR 迁入 `/react/dashboard`。默认根入口仍为 Vue。见 [1A 验收记录](./React-1A验收.md) 和 [1B 仪表盘记录](./React-1B-仪表盘验收.md) | 本 PR 仅验收仪表盘；实例生命周期、节点、玩家/工具、图鉴、世界规则和白名单仍由 Vue 提供，逐页独立 PR 迁移 |
 | 阶段二 Fastify 试点 | PR #5、#6 已合入；`main` 的 `113751eabbfc2fcc08a9eb441fc0498b032f5837` 在 Linux Verify [48819514573](https://github.com/Attillo123/mc-manager/actions/runs/48819514573) 全部通过，含隔离 PostgreSQL、真实 FastAPI/Fastify、Nginx 精确选路、React/Vue 与回退合同；本机 Docker Linux 引擎不可用 | 阶段三 3A 在独立分支实施；生产切流与真实 Minecraft 部署未执行 |
 | 阶段三业务 API | 3A/3B 的 PR #7/#8、3C PR #9/#10/#11 已验收；3D PR #12/#13 已合入 `feat/ts-commands-3c`，详见 [共享协调记录](./阶段3D-共享协调进度.md) | 3A–3D 代码已在堆叠功能基线；本分支 3E 接管现有 backup_jobs 任务与恢复，独立短 PR，仍由 Alembic 管 DDL |
 | 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |

@@ -5,6 +5,7 @@ export type Detail = components['schemas']['ServerDetail']
 export type LoginPayload = components['schemas']['LoginRequest']
 export type BackupJob = components['schemas']['BackupPublic']
 export type BackupCapability = components['schemas']['BackupCapability']
+export type NodeSummary = components['schemas']['NodePublic']
 
 export class ApiError extends Error {
   constructor(
@@ -49,6 +50,8 @@ export const me = (signal?: AbortSignal) => request<User>('/auth/me', { signal }
 export const login = (payload: LoginPayload) => request<components['schemas']['LoginResponse']>('/auth/login', { method: 'POST', body: JSON.stringify(payload) })
 export const logout = () => request<void>('/auth/logout', { method: 'POST' })
 export const listServers = (signal?: AbortSignal) => request<Server[]>('/servers', { signal })
+export const listNodes = (signal?: AbortSignal) => request<NodeSummary[]>('/nodes', { signal })
+export const checkHealth = (signal?: AbortSignal) => request<{ status: string; database: string }>('/health', { signal })
 export const getServer = (id: string, refresh = false, signal?: AbortSignal) => request<Detail>(`/servers/${id}${refresh ? '/status' : ''}`, { signal })
 export const getBackupCapability = (id: number, signal?: AbortSignal) => request<BackupCapability>(`/servers/${id}/backup/capability`, { signal, timeoutMs: 60_000 })
 export const getBackups = (id: number, signal?: AbortSignal) => request<BackupJob[]>(`/servers/${id}/backups`, { signal })

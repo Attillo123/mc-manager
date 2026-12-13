@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, createBackup, getBackup, getBackupCapability, getBackups, getServer, listServers, login, logout, me, type BackupCapability, type BackupJob, type Detail, type Server, type User } from './api/client'
+import { DashboardPage } from './DashboardPage'
 import { bytes, players, safeRedirect, statusText, vuePath } from './paths'
 
 function ErrorNotice({ error, retry }: { error: unknown; retry?: () => void }) {
@@ -38,10 +39,11 @@ export function App() {
   if (error) return <main className="session-loading"><ErrorNotice error={error} retry={() => setAttempt(value => value + 1)} /><a href="/login">返回 Vue 登录</a></main>
   return <Routes>
     <Route path="/login" element={user ? <Navigate replace to={safeRedirect(new URLSearchParams(location.search).get('redirect')).replace('/react', '')} /> : <Login onLogin={setUser} />} />
+    <Route path="/dashboard" element={user ? <Shell user={user} onLogout={expire} title="仪表盘"><DashboardPage onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/servers" element={user ? <Shell user={user} onLogout={expire}><ServerList onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/servers/:id" element={user ? <Shell user={user} onLogout={expire}><ServerDetail onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/backups" element={user ? <Shell user={user} onLogout={expire}><Backups onExpired={expire} role={user.role} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
-    <Route path="/" element={<Navigate replace to="/servers" />} />
+    <Route path="/" element={<Navigate replace to="/dashboard" />} />
     <Route path="*" element={<main className="session-loading"><h1>页面不存在</h1><Link to="/servers">React 实例列表</Link> · <a href="/dashboard">返回 Vue</a></main>} />
   </Routes>
 }
@@ -65,7 +67,7 @@ const groups = [
   { label: '服务器管理', items: [['玩家', '/players', '♙'], ['管理工具', '/tools', '⚒'], ['世界规则', '/gamerules', '≡'], ['白名单', '/whitelist', '◇'], ['备份', '/backups', '▣']] },
   { label: '资源与设置', items: [['物品图鉴 / Buff', '/catalog', '▧'], ['节点设置', '/nodes', '⌘']] },
 ]
-function Shell({ user, onLogout, children }: { user: User; onLogout: () => void; children: ReactNode }) {
+function Shell({ user, onLogout, children, title = '服务器' }: { user: User; onLogout: () => void; children: ReactNode; title?: string }) {
   const location = useLocation()
   const id = /^\/servers\/([1-9]\d*)$/.exec(location.pathname)?.[1]
   const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState<unknown>(null)
@@ -73,7 +75,8 @@ function Shell({ user, onLogout, children }: { user: User; onLogout: () => void;
     if (busy) return; setBusy(true); setError(null)
     try { await logout(); onLogout() } catch (failure) { setError(failure) } finally { setBusy(false) }
   }
-  return <div className="app-shell">{open && <button className="sidebar-backdrop" aria-label="关闭导航" onClick={() => setOpen(false)} />}<aside className={`sidebar${open ? ' open' : ''}`}><a className="brand" href="/dashboard"><Brand /></a><nav className="navigation" aria-label="主导航">{groups.map(group => <div className="navigation-group" key={group.label}><p className="navigation-label">{group.label}</p>{group.items.map(([label, path, symbol]) => path === '/servers' ? <Link key={path} className="navigation-link active" to="/servers"><span className="navigation-symbol">{symbol}</span>{label}</Link> : <a key={path} className="navigation-link" href={vuePath(path, group.label === '服务器管理' || path === '/catalog' ? id : undefined)}><span className="navigation-symbol" aria-hidden="true">{symbol}</span>{label}</a>)}</div>)}</nav>{error != null && <div className="logout-error"><ErrorNotice error={error} /></div>}<div className="sidebar-footer"><div className="user-avatar">{user.username.slice(0, 1).toUpperCase()}</div><div className="user-summary"><strong>{user.username}</strong><span>{user.role === 'viewer' ? '只读账号' : '管理员'}</span></div><button className="icon-button" aria-label="退出登录" disabled={busy} onClick={exit}>↪</button></div></aside><main className="main-content"><header className="topbar"><div className="topbar-title"><button className="icon-button menu-toggle" aria-label="打开导航" aria-expanded={open} onClick={() => setOpen(true)}>☰</button><div><p className="topbar-context">MC MANAGER / 控制台</p><h1>服务器{id ? '详情' : ''}</h1></div></div><span className="system-indicator">React 预览</span></header><section className="page-content">{children}</section></main></div>
+  const activeServers = location.pathname === '/servers' || /^\/servers\/[1-9]\d*$/.test(location.pathname)
+  return <div className="app-shell">{open && <button className="sidebar-backdrop" aria-label="关闭导航" onClick={() => setOpen(false)} />}<aside className={`sidebar${open ? ' open' : ''}`}><Link className="brand" to="/dashboard"><Brand /></Link><nav className="navigation" aria-label="主导航">{groups.map(group => <div className="navigation-group" key={group.label}><p className="navigation-label">{group.label}</p>{group.items.map(([label, path, symbol]) => path === '/dashboard' ? <Link key={path} className={`navigation-link${location.pathname === '/dashboard' ? ' active' : ''}`} to="/dashboard"><span className="navigation-symbol" aria-hidden="true">{symbol}</span>{label}</Link> : path === '/servers' ? <Link key={path} className={`navigation-link${activeServers ? ' active' : ''}`} to="/servers"><span className="navigation-symbol">{symbol}</span>{label}</Link> : <a key={path} className="navigation-link" href={vuePath(path, group.label === '服务器管理' || path === '/catalog' ? id : undefined)}><span className="navigation-symbol" aria-hidden="true">{symbol}</span>{label}</a>)}</div>)}</nav>{error != null && <div className="logout-error"><ErrorNotice error={error} /></div>}<div className="sidebar-footer"><div className="user-avatar">{user.username.slice(0, 1).toUpperCase()}</div><div className="user-summary"><strong>{user.username}</strong><span>{user.role === 'viewer' ? '只读账号' : '管理员'}</span></div><button className="icon-button" aria-label="退出登录" disabled={busy} onClick={exit}>↪</button></div></aside><main className="main-content"><header className="topbar"><div className="topbar-title"><button className="icon-button menu-toggle" aria-label="打开导航" aria-expanded={open} onClick={() => setOpen(true)}>☰</button><div><p className="topbar-context">MC MANAGER / 控制台</p><h1>{id ? '服务器详情' : title}</h1></div></div><span className="system-indicator">React 预览</span></header><section className="page-content">{children}</section></main></div>
 }
 function ServerList({ onExpired }: { onExpired: () => void }) {
   const [data, setData] = useState<Server[] | null>(null); const [error, setError] = useState<unknown>(null); const [attempt, setAttempt] = useState(0)

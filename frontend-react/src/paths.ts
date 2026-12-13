@@ -2,7 +2,7 @@
 // encoded separators, backslashes, or unmigrated paths are forwarded to a router.
 export function safeRedirect(value: string | null): string {
   if (!value || [...value].some(character => character === '\\' || character === '%' || character.charCodeAt(0) <= 0x20)) return '/react/servers'
-  return /^\/react\/(?:servers(?:\/[1-9]\d*)?|backups)(?:\?[^#]*)?$/.test(value) ? value : '/react/servers'
+  return /^\/react\/(?:dashboard|servers(?:\/[1-9]\d*)?|backups)(?:\?[^#]*)?$/.test(value) ? value : '/react/servers'
 }
 export const vuePath = (path: string, id?: string) => `${path}${id ? `?server=${encodeURIComponent(id)}` : ''}`
 export function statusText(status: string | null | undefined): string {
