@@ -1,0 +1,58 @@
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { performance } from 'node:perf_hooks'
+
+const fixture = process.argv[process.argv.indexOf('--fixture') + 1]
+const java = process.argv[process.argv.indexOf('--java') + 1]
+const classes = process.argv[process.argv.indexOf('--classes') + 1]
+if (!fixture || !java || !classes) throw new Error('--fixture, --java and --classes are required')
+
+const folder = mkdtempSync(join(tmpdir(), 'mc-runtime-node-'))
+const marker = join(folder, 'helper-stopped')
+const logs = []
+const started = performance.now()
+const child = spawn(java, ['-cp', classes, 'FixtureServer', marker], {
+  stdio: ['ignore', 'pipe', 'pipe'],
+  detached: process.platform === 'linux',
+})
+let readyAt
+let helperPid
+const read = chunk => {
+  for (const line of chunk.toString().split(/\r?\n/)) {
+    if (!line) continue
+    if (line === 'READY') readyAt ??= performance.now()
+    if (line.startsWith('HELPER_PID=')) helperPid = Number(line.slice(11))
+    if (logs.length < 1000) logs.push(line)
+  }
+}
+child.stdout.on('data', read)
+child.stderr.on('data', read)
+await new Promise((resolve, reject) => {
+  child.once('error', reject)
+  const timer = setInterval(() => {
+    if (readyAt) { clearInterval(timer); resolve() }
+  }, 5)
+})
+await new Promise(resolve => setTimeout(resolve, 500))
+const stopStarted = performance.now()
+if (process.platform === 'linux') process.kill(-child.pid, 'SIGTERM')
+else child.kill('SIGTERM')
+const exit = await new Promise(resolve => child.once('exit', (code, signal) => resolve({ code, signal })))
+if (process.platform !== 'linux' && Number.isInteger(helperPid)) {
+  try { process.kill(helperPid, 'SIGTERM') } catch { }
+}
+await new Promise(resolve => setTimeout(resolve, 100))
+const result = {
+  implementation: 'node',
+  ready_ms: Math.round(readyAt - started),
+  stop_ms: Math.round(performance.now() - stopStarted),
+  log_lines: logs.length,
+  helper_stopped: existsSync(marker),
+  helper_pid_seen: Number.isInteger(helperPid),
+  exit,
+  platform: process.platform,
+}
+console.log(JSON.stringify(result))
+rmSync(folder, { recursive: true, force: true })
