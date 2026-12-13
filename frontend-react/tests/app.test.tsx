@@ -25,7 +25,7 @@ describe('session and page contracts', () => {
     expect(await screen.findByText('Cached server')).toBeTruthy()
     expect(screen.getByText('0 / 20')).toBeTruthy()
     expect(screen.getByText('未识别', { selector: 'dd' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: '返回 Vue 详情 / 管理操作' }).getAttribute('href')).toBe('/servers/1')
+    expect(screen.getByRole('link', { name: '玩家管理' }).getAttribute('href')).toBe('/players?server=1')
     expect(fetcher.mock.calls.filter(([url]) => url === '/api/v1/servers/1')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: '刷新状态' }))
     await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/status'))).toHaveLength(1))
@@ -81,6 +81,9 @@ describe('API and formatting', () => {
     expect(new ApiError(403, 'HTTP_403', 'denied', null, null).status).toBe(403)
   })
   it('accepts only implemented redirects and keeps zero distinct from unavailable', () => {
+    expect(safeRedirect('/react/dashboard')).toBe('/react/dashboard')
+    expect(safeRedirect('/react/nodes')).toBe('/react/nodes')
+    expect(safeRedirect('/react/tools?server=2')).toBe('/react/tools?server=2')
     for (const value of ['//evil.test', 'https://evil.test', '/react/login', '/servers', '/react/servers/../login', '/react/servers%2f1', '/react/servers\\evil']) expect(safeRedirect(value)).toBe('/react/servers')
     expect(safeRedirect('/react/servers/12')).toBe('/react/servers/12')
     expect(safeRedirect('/react/backups?server=1')).toBe('/react/backups?server=1')

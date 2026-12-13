@@ -5,6 +5,19 @@ export type Detail = components['schemas']['ServerDetail']
 export type LoginPayload = components['schemas']['LoginRequest']
 export type BackupJob = components['schemas']['BackupPublic']
 export type BackupCapability = components['schemas']['BackupCapability']
+export type NodeSummary = components['schemas']['NodePublic']
+export type NodeCreate = components['schemas']['NodeCreate']
+export type NodeUpdate = components['schemas']['NodeUpdate']
+export type PlayerList = components['schemas']['PlayerListResponse']
+export type ResourceEntry = components['schemas']['ResourceEntry']
+export type ToolOptions = components['schemas']['ToolOptions']
+export type ToolName = 'give' | 'effect' | 'teleport' | 'fill' | 'locate'
+export type PlayerAction = 'kick' | 'ban' | 'pardon' | 'message'
+export type ToolResult = components['schemas']['ToolResult']
+export type RuleDefinition = components['schemas']['RuleDefinition']
+export type RuleCatalog = components['schemas']['RuleCatalog']
+export type RuleCurrent = components['schemas']['RuleCurrent']
+export type WhitelistSnapshot = components['schemas']['WhitelistSnapshot']
 
 export class ApiError extends Error {
   constructor(
@@ -49,7 +62,27 @@ export const me = (signal?: AbortSignal) => request<User>('/auth/me', { signal }
 export const login = (payload: LoginPayload) => request<components['schemas']['LoginResponse']>('/auth/login', { method: 'POST', body: JSON.stringify(payload) })
 export const logout = () => request<void>('/auth/logout', { method: 'POST' })
 export const listServers = (signal?: AbortSignal) => request<Server[]>('/servers', { signal })
+export const listNodes = (signal?: AbortSignal) => request<NodeSummary[]>('/nodes', { signal })
+export const createNode = (payload: NodeCreate) => request<NodeSummary>('/nodes', { method: 'POST', body: JSON.stringify(payload) })
+export const updateNode = (id: number, payload: NodeUpdate) => request<NodeSummary>(`/nodes/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
+export const deleteNode = (id: number) => request<void>(`/nodes/${id}`, { method: 'DELETE' })
+export const testNode = (id: number) => request<components['schemas']['NodeConnectionResult']>(`/nodes/${id}/test`, { method: 'POST' })
+export const syncNode = (id: number) => request<Server[]>(`/nodes/${id}/sync`, { method: 'POST' })
+export const checkHealth = (signal?: AbortSignal) => request<{ status: string; database: string }>('/health', { signal })
 export const getServer = (id: string, refresh = false, signal?: AbortSignal) => request<Detail>(`/servers/${id}${refresh ? '/status' : ''}`, { signal })
+export const runServerAction = (id: string, action: 'start' | 'stop' | 'restart' | 'save') => request<{ success: boolean; action: string; message: string; server: Detail }>(`/servers/${id}/${action}`, { method: 'POST' })
+export const getPlayers = (id: number, signal?: AbortSignal) => request<PlayerList>(`/servers/${id}/players`, { signal, timeoutMs: 30_000 })
+export const runPlayerAction = (id: number, player: string, action: PlayerAction, message?: string) => request<ToolResult>(`/servers/${id}/players/${encodeURIComponent(player)}/${action}`, { method: 'POST', ...(action === 'message' ? { body: JSON.stringify({ message }) } : {}), timeoutMs: 35_000 })
+export const getToolOptions = (id: number, signal?: AbortSignal) => request<ToolOptions>(`/servers/${id}/tools/options`, { signal, timeoutMs: 20_000 })
+export const runTool = (id: number, tool: ToolName, payload: Record<string, unknown>) => request<ToolResult>(`/servers/${id}/tools/${tool}`, { method: 'POST', body: JSON.stringify(payload), timeoutMs: 60_000 })
+export const resourceIconUrl = (version: string, icon: string) => `/api/v1/catalog/${encodeURIComponent(version)}/icons/${icon.split('/').map(encodeURIComponent).join('/')}`
+export const getRules = (id: number) => request<RuleCatalog>(`/servers/${id}/gamerules`, { timeoutMs: 25_000 })
+export const getRule = (id: number, name: string) => request<RuleCurrent>(`/servers/${id}/gamerules/${encodeURIComponent(name)}`, { timeoutMs: 40_000 })
+export const setRule = (id: number, name: string, value: boolean | number) => request<ToolResult>(`/servers/${id}/gamerules/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify({ value }), timeoutMs: 25_000 })
+export const getWhitelist = (id: number) => request<WhitelistSnapshot>(`/servers/${id}/whitelist`, { timeoutMs: 60_000 })
+export const changeWhitelist = (id: number, action: 'on' | 'off' | 'reload' | 'add' | 'remove', player = '') => action === 'remove'
+  ? request<ToolResult>(`/servers/${id}/whitelist/players/${encodeURIComponent(player)}`, { method: 'DELETE', timeoutMs: 25_000 })
+  : request<ToolResult>(`/servers/${id}/whitelist/${action === 'add' ? 'players' : action}`, { method: 'POST', ...(action === 'add' ? { body: JSON.stringify({ player }) } : {}), timeoutMs: 25_000 })
 export const getBackupCapability = (id: number, signal?: AbortSignal) => request<BackupCapability>(`/servers/${id}/backup/capability`, { signal, timeoutMs: 60_000 })
 export const getBackups = (id: number, signal?: AbortSignal) => request<BackupJob[]>(`/servers/${id}/backups`, { signal })
 export const getBackup = (id: number, jobId: string, signal?: AbortSignal) => request<BackupJob>(`/servers/${id}/backup/${encodeURIComponent(jobId)}`, { signal, timeoutMs: 25_000 })

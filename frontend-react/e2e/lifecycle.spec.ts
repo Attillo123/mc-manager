@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test('Vue original lifecycle controls confirm four finite actions in enabled and rolled back modes', async ({ page, context }) => {
+test('Vue and React lifecycle pages expose the original controls in the enabled and rolled back modes', async ({ page, context }) => {
   test.skip(process.env.LIFECYCLE_CONTRACT !== '1', 'Only the isolated lifecycle PostgreSQL/Panel fixture can execute commands')
   await page.goto('/servers/1')
   await expect(page).toHaveURL(/\/login/)
@@ -28,6 +28,7 @@ test('Vue original lifecycle controls confirm four finite actions in enabled and
   const react = await context.newPage()
   await react.goto('/react/servers/1')
   await expect(react.getByRole('heading', { name: 'Fixture survival', exact: true })).toBeVisible()
-  await react.getByRole('link', { name: '返回 Vue 详情 / 管理操作' }).click()
-  await expect(react).toHaveURL(/\/servers\/1$/)
+  for (const button of ['启动', '停止', '重启', '保存世界']) {
+    await expect(react.getByRole('button', { name: button, exact: true })).toBeVisible()
+  }
 })

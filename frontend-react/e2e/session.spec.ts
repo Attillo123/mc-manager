@@ -6,6 +6,20 @@ async function signIn(page: import('@playwright/test').Page, role: 'admin' | 'vi
   await page.getByLabel('密码', { exact: true }).fill('preview-only-password')
   await page.getByRole('button', { name: '登录', exact: true }).click()
 }
+test('React dashboard summarizes current data and links migrated pages to React', async ({ page }) => {
+  await page.goto('/react/dashboard')
+  await expect(page).toHaveURL(/\/react\/login\?redirect=.*dashboard/)
+  await signIn(page, 'viewer')
+
+  await expect(page.getByRole('heading', { name: '仪表盘', exact: true, level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /\d+ 个服务器正在运行/ })).toBeVisible()
+  await expect(page.getByText('已同步 2 个实例，玩家、世界规则和备份都可以在这里管理。')).toBeVisible()
+  await expect(page.getByRole('link', { name: '浏览服务器实例' })).toHaveAttribute('href', '/react/servers')
+  await expect(page.getByRole('link', { name: '管理在线玩家' })).toHaveAttribute('href', '/react/players?server=2')
+  await expect(page.getByRole('link', { name: '世界文件备份' })).toHaveAttribute('href', '/react/backups?server=2')
+  await expect(page.getByRole('link', { name: '管理 MCSManager 节点' })).toHaveAttribute('href', '/react/nodes')
+})
+
 for (const role of ['admin', 'viewer'] as const) {
   test(`${role}: real Cookie login, deep link, refresh, Vue sharing and logout`, async ({ page, context }) => {
     const detailCalls: string[] = []
@@ -32,9 +46,7 @@ for (const role of ['admin', 'viewer'] as const) {
     await expect(page.getByRole('link', { name: 'Cached offline', exact: true })).toBeVisible()
     await page.getByRole('link', { name: 'Cached offline', exact: true }).click()
     await expect(page.getByRole('alert')).toContainText('REMOTE_AUTH_FAILED')
-    await page.getByRole('link', { name: '返回 Vue 详情 / 管理操作' }).click()
-    await expect(page).toHaveURL(/\/servers\/2$/)
-    await expect(page.getByRole('heading', { name: 'Cached offline' })).toBeVisible()
+    await expect(page.getByRole('link', { name: '玩家管理' })).toHaveAttribute('href', '/react/players?server=2')
     await page.goto('/react/servers')
     const vue = await context.newPage()
     await vue.goto('/servers')
@@ -102,7 +114,7 @@ test('Nginx serves both histories, static assets and security/cache headers', as
   expect((await anonymous.json()).request_id).toBe(anonymous.headers()['x-request-id'])
 })
 
-test('mobile navigation opens, closes and preserves the Vue server selection', async ({ page }) => {
+test('mobile navigation opens, closes and preserves the React server selection', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/react/servers/1')
   await signIn(page, 'viewer')
@@ -110,8 +122,8 @@ test('mobile navigation opens, closes and preserves the Vue server selection', a
   const menu = page.getByRole('button', { name: '打开导航' })
   await menu.click()
   await expect(menu).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByRole('link', { name: '玩家', exact: true })).toHaveAttribute('href', '/players?server=1')
-  await expect(page.getByRole('link', { name: '物品图鉴 / Buff', exact: true })).toHaveAttribute('href', '/catalog?server=1')
+  await expect(page.getByRole('link', { name: '玩家', exact: true })).toHaveAttribute('href', '/react/players?server=1')
+  await expect(page.getByRole('link', { name: '物品图鉴 / Buff', exact: true })).toHaveAttribute('href', '/react/catalog?server=1')
   await page.getByRole('button', { name: '关闭导航' }).click({ position: { x: 350, y: 100 } })
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
