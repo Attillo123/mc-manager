@@ -1,6 +1,6 @@
 # 单 Linux 主机原生 Java 运行时
 
-本切片基于 PR #1，保留 Python/FastAPI、SQLAlchemy/Alembic、Vue 和现有 MCSManager 路径。新增 `/api/v1/runtime/instances` 与 `mcctl native ...`；这里的字符串 ID 与旧 `/servers` 的数字 ID 是两个独立命名空间。原生链路不需要创建 MCSManager 节点，不读写旧实例表。
+本切片基于 PR #1 和 Fastify 原生接入切片。原生链路使用 `/api/v1/runtime/instances` 与 `mcctl native ...`；这里的字符串 ID 与旧 `/servers` 的数字 ID 是两个独立命名空间。原生链路不需要创建 MCSManager 节点，不读写旧实例表。
 
 ## 实际依赖和实例准备
 
@@ -16,15 +16,15 @@
 # 先由运维准备目录、JAR、eula.txt 和 server.properties。
 export MC_RUNTIME_DATA=/srv/mc-runtime
 export MC_RUNTIME_JAVA=/usr/bin/java
-# MC_RUNTIME_TOKEN 与后端 RUNTIME_TOKEN 必须一致。
+# MC_RUNTIME_TOKEN 与 Fastify NATIVE_RUNTIME_TOKEN 必须一致。
 mc-runtime
 ```
 
-后端仍使用 `RUNTIME_URL` 和 `RUNTIME_TOKEN`；CLI 仍使用 `MC_MANAGER_URL`、`MC_MANAGER_USERNAME`、`MC_MANAGER_PASSWORD`。生产 CLI 走 HTTPS 登录，凭据与 Cookie 不写磁盘。健康能力列表只在原生配置成功时增加 instances/lifecycle/console/logs/players/backup/restore；不配置原生目录时仍只有 health。
+Fastify 默认 Compose 从 `RUNTIME_URL` 和 `MC_RUNTIME_TOKEN` 设置内部 `NATIVE_RUNTIME_URL` 与 `NATIVE_RUNTIME_TOKEN`。不配置运行时地址时，原生 API 路由保持关闭；配置后通过已登录的 Fastify 会话鉴权，并由 Fastify 在服务端使用 bearer token 调用 Go。`mcctl` 仍使用 `MC_MANAGER_URL`、`MC_MANAGER_USERNAME`、`MC_MANAGER_PASSWORD`。生产 CLI 走 HTTPS 登录，凭据与 Cookie 不写磁盘。Fastify 暂未提供 React 原生实例管理页；当前可通过 API 或 `mcctl native` 管理。
 
 ## 可选 Compose 部署
 
-原有 `compose.yaml` 和健康镜像保持可用。新增原生覆盖文件，仅在明确选用时加入 Java 和持久目录：
+原有 `compose.yaml` 和健康镜像保持可用。新增原生覆盖文件，仅在明确选用时加入 Java、持久目录和 Fastify API 接入：
 
 ```sh
 # 根 .env 设置：
@@ -34,10 +34,10 @@ mc-runtime
 # MC_GAME_BIND=0.0.0.0    # 需要对外开放游戏时显式设置；默认 127.0.0.1
 # MC_GAME_PORT=25565
 # 在宿主机预先创建 /srv/mc-runtime/instances/survival，文件归 UID/GID 65532。
-docker compose -f compose.yaml -f compose.fastapi-rollback.yaml -f compose.native.yaml --profile fastapi-rollback --profile runtime up -d --build
+docker compose -f compose.yaml -f compose.native.yaml --profile runtime up -d --build
 ```
 
-当前原生实例管理 API 由 FastAPI 提供。Compose 默认后端是 Fastify，因此上面的命令明确选择 FastAPI 回退 profile；Fastify 原生 adapter 尚未合并前，单独启动 `runtime` profile 不会把原生 API 接到默认后端。
+该覆盖会让默认 Fastify 后端调用 Go 运行时。只在 Linux 部署；首次启动前须准备 Go 服务数据根、实例目录、JAR、Java、EULA 文件，并在 `.env` 设置强随机 `MC_RUNTIME_TOKEN`、`RUNTIME_URL=http://runtime:8090` 和绝对 `MC_RUNTIME_DATA_PATH`。基础 Compose 不设置 `RUNTIME_URL`，因此不启用原生 API。
 
 `native` 镜像目标为 Temurin Java 21 JRE；默认镜像目标 `health` 不包含 Java。原生覆盖中 Java 位于 `/opt/java/openjdk/bin/java`，数据绑定到 `/data`，根文件系统只读，仅数据与临时目录可写。`init: true` 负责容器中的孤儿回收，停止宽限 45 秒。只映射一个游戏端口 25565；实例 `server.properties` 应监听该容器端口。其他实例需要运维配置不同游戏端口并增加相应映射；HTTP 运行时端口仍不对外发布。不要在活跃实例上执行 Compose 强制重建来实现游戏重启。
 
@@ -102,10 +102,10 @@ CLI 延用 schema_version=1、ok/data/error JSON 与 0/1/2/3/4 退出码；`logs
 
 ## 验证范围
 
-Linux CI 用 Java 21 编译的确定性 FixtureServer 覆盖实际 JVM 生命周期、stdin、日志、原生玩家反馈、停服备份/恢复、进程组清理、同目录互斥和崩溃回滚，并用真实 CLI → FastAPI → Go 验证持久登记及父进程异常死亡。FixtureServer 只用于协议测试，不等于 Minecraft 实机验收。
+Linux CI 用 Java 21 编译的确定性 FixtureServer 覆盖实际 JVM 生命周期、stdin、日志、原生玩家反馈、停服备份/恢复、进程组清理、同目录互斥和崩溃回滚；Fastify 集成合同使用真实 Go daemon、PostgreSQL fixture 用户、TypeScript/Fastify 和 `mcctl`，验证登记跨 daemon 重启持久化及管理闭环。FixtureServer 只用于协议测试，不等于 Minecraft 实机验收。集成脚本要求 `NATIVE_TEST_ADMIN_URL` 与 `NATIVE_TEST_DATABASE_URL` 指向一次性 PostgreSQL 测试数据库；CI 为每次作业创建独立数据库服务。
 
 `python runtime/tests/native_smoke.py --jar /path/to/server.jar` 可在已取得服务端且明确同意 EULA 后执行真实游戏测试，须显式设置 `MINECRAFT_EULA_ACCEPTED=true`。测试只绑定 Linux 本机随机游戏端口，使用临时世界，验证启动就绪、say、零在线玩家查询、保存停止、世界快照恢复及再次启动，不覆盖真实玩家加入、模组、跨主机、性能或全部 Minecraft 版本。实际运行结果和准确版本记录在 PR 验证报告中；MCP/ACP 未实现。
 
-CI 的真实游戏步骤默认跳过，仅允许在 `workflow_dispatch` 单次运行中显式选择布尔输入 `minecraft_eula_accepted=true`，表示有权同意 [Minecraft EULA](https://www.minecraft.net/en-us/eula) 并仅用于本次临时 1.21.1 测试。workflow 名称为 `Verify`，文件 `.github/workflows/verify.yml`，本 PR ref 为 `feature/native-java-runtime`；push、pull_request 以及输入为 false 的手动运行均不执行真实游戏步骤，不读取或修改仓库级同意变量。该步骤才会下载官方服务端、核对元数据尺寸与 SHA-1 并执行测试。下载脚本本身不接受 EULA、不提交 JAR 到仓库。若未授权，应保留跳过并明确记录 fixture 与实机结果的区别。
+CI 的真实 Minecraft 步骤默认跳过，仅允许在 `workflow_dispatch` 单次运行中显式选择布尔输入 `minecraft_eula_accepted=true`，表示有权同意 [Minecraft EULA](https://www.minecraft.net/en-us/eula) 并仅用于本次临时 1.21.1 测试。push、pull_request 以及输入为 false 的手动运行均只使用确定性 fixture，不下载官方服务端，也不读取或修改仓库级同意变量。选择该输入后才会下载官方服务端、核对元数据尺寸与 SHA-1 并执行测试；下载脚本本身不接受 EULA，也不提交 JAR 到仓库。
 
 目前没有用户授权接受该条款，官方 Minecraft 实机检查仍待一次性授权。已有 Linux JVM fixture 结果只证明进程与协议闭环，不能声称已验收真实 Minecraft 1.21.1 或 26.3。合成 fixture 的 EULA 门禁测试文件不用于任何 Minecraft JAR。

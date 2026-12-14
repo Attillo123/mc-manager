@@ -1,0 +1,119 @@
+﻿import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { NativeJavaAdapter, RuntimeError, type RuntimeInstance } from './native-runtime.js'
+import type { AuthSettings, UserStore } from './users.js'
+import { currentUser, HttpFailure } from './users.js'
+import { jsonFloatFields } from './input.js'
+
+type Issue = { type: string; loc: (string | number)[]; msg: string }
+const instanceId = /^[a-z0-9][a-z0-9-]{0,47}$/
+const jarName = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.jar$/
+const backupId = /^[a-f0-9]{32}$/
+
+function object(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === 'object' && !Array.isArray(value) }
+function runtimeFailure(failure: unknown): never {
+  if (failure instanceof RuntimeError) {
+    const status = failure.info.code === 'NOT_FOUND' ? 404
+      : ['BUSY', 'CONFLICT'].includes(failure.info.code) ? 409
+        : failure.info.code === 'INVALID_REQUEST' ? 422
+          : failure.info.code === 'UNSUPPORTED' ? 501
+            : failure.info.code === 'TIMEOUT' || failure.info.code === 'RESULT_UNKNOWN' ? 502
+              : failure.info.code === 'UNAUTHORIZED' ? 503 : 503
+    throw new HttpFailure(status, { code: failure.info.code, message: failure.info.message })
+  }
+  throw failure
+}
+
+function body(request: FastifyRequest): Record<string, unknown> {
+  if (!object(request.body)) throw new HttpFailure(422, [{ type: request.body === undefined ? 'missing' : 'model_attributes_type', loc: ['body'], msg: request.body === undefined ? 'Field required' : 'Input should be a valid dictionary or object to extract fields from' } satisfies Issue])
+  return request.body
+}
+
+function fields(request: FastifyRequest, allowed: readonly string[], required: readonly string[]): Record<string, unknown> {
+  const value = body(request)
+  const issues: Issue[] = []
+  for (const key of Object.keys(value)) if (!allowed.includes(key)) issues.push({ type: 'extra_forbidden', loc: ['body', key], msg: 'Extra inputs are not permitted' })
+  for (const key of required) if (!(key in value)) issues.push({ type: 'missing', loc: ['body', key], msg: 'Field required' })
+  if (issues.length) throw new HttpFailure(422, issues)
+  return value
+}
+
+function confirm(request: FastifyRequest, extra: readonly string[] = []): Record<string, unknown> {
+  const value = fields(request, ['confirm', ...extra], ['confirm'])
+  if (value.confirm !== true) throw new HttpFailure(422, [{ type: 'value_error', loc: ['body', 'confirm'], msg: 'Explicit confirmation is required' } satisfies Issue])
+  return value
+}
+
+function id(request: FastifyRequest): string {
+  const value = (request.params as Record<string, string>).instance_id
+  if (!instanceId.test(value)) throw new HttpFailure(422, [{ type: 'string_pattern_mismatch', loc: ['path', 'instance_id'], msg: 'Invalid native instance ID' } satisfies Issue])
+  return value
+}
+
+function wire(instance: RuntimeInstance) {
+  return { id: instance.ref.id, name: instance.ref.name, jar: instance.jar, memory_mb: instance.memoryMb, state: instance.state, ready: instance.ready, ...(instance.pid === null ? {} : { pid: instance.pid }), exit_code: instance.exitCode, recovery_required: instance.recoveryRequired }
+}
+
+function wireResult(value: unknown) {
+  if (object(value) && object(value.data) && object(value.data.ref) && typeof value.data.ref.id === 'string') return { ...value, data: wire(value.data as unknown as RuntimeInstance) }
+  return value
+}
+
+export function registerNativeRoutes(app: FastifyInstance, users: UserStore, auth: AuthSettings, runtime: { url: string; token: string }, fetchRuntime: typeof fetch = fetch) {
+  const adapter = new NativeJavaAdapter(runtime.url, runtime.token, fetchRuntime)
+  const viewer = async (request: FastifyRequest) => { await currentUser(request, users, auth.secret) }
+  const admin = async (request: FastifyRequest) => {
+    if ((await currentUser(request, users, auth.secret)).role !== 'admin') throw new HttpFailure(403, '闇€瑕佺鐞嗗憳鏉冮檺')
+  }
+  const run = async <T>(operation: () => Promise<T>): Promise<T> => {
+    try { return await operation() } catch (failure) { return runtimeFailure(failure) }
+  }
+
+  app.get('/api/v1/runtime/health', { preHandler: viewer }, () => run(() => adapter.health()))
+  app.get('/api/v1/runtime/instances', { preHandler: viewer }, () => run(async () => (await adapter.listInstances()).map(wire)))
+  app.post('/api/v1/runtime/instances', { preHandler: admin }, async (request, reply) => {
+    const value = confirm(request, ['id', 'name', 'jar', 'memory_mb'])
+    const issues: Issue[] = []
+    if (typeof value.id !== 'string' || !instanceId.test(value.id)) issues.push({ type: 'string_pattern_mismatch', loc: ['body', 'id'], msg: 'Invalid native instance ID' })
+    if (typeof value.name !== 'string' || value.name.length < 1 || value.name.length > 100) issues.push({ type: 'string_too_short', loc: ['body', 'name'], msg: 'Name must be between 1 and 100 characters' })
+    if (typeof value.jar !== 'string' || !jarName.test(value.jar)) issues.push({ type: 'string_pattern_mismatch', loc: ['body', 'jar'], msg: 'Invalid server JAR filename' })
+    const floatFields = (value as Record<symbol, Set<string>>)[jsonFloatFields]
+    if (typeof value.memory_mb !== 'number' || floatFields?.has('memory_mb') || !Number.isInteger(value.memory_mb) || value.memory_mb < 256 || value.memory_mb > 16384) issues.push({ type: 'int_type', loc: ['body', 'memory_mb'], msg: 'Memory must be an integer between 256 and 16384 MiB' })
+    if (issues.length) throw new HttpFailure(422, issues)
+    const created = await run(() => adapter.registerInstance({ id: value.id as string, name: value.name as string, jar: value.jar as string, memoryMb: value.memory_mb as number }))
+    // mcctl treats every POST response as a command receipt and requires the
+    // legacy Go envelope's success flag with HTTP 200.
+    return reply.send({ success: true, data: wire(created) })
+  })
+  app.get('/api/v1/runtime/instances/:instance_id', { preHandler: viewer }, request => run(async () => wire(await adapter.getInstance(id(request)))))
+  app.get('/api/v1/runtime/instances/:instance_id/logs', { preHandler: viewer }, request => {
+    const after = (request.query as Record<string, unknown>).after ?? '0'
+    const epoch = (request.query as Record<string, unknown>).epoch ?? ''
+    if (typeof after !== 'string' || !/^\d+$/.test(after) || !Number.isSafeInteger(Number(after))) throw new HttpFailure(422, [{ type: 'int_parsing', loc: ['query', 'after'], msg: 'Invalid log cursor' } satisfies Issue])
+    if (typeof epoch !== 'string' || epoch.length > 32 || (epoch && !/^[a-f0-9]+$/.test(epoch))) throw new HttpFailure(422, [{ type: 'string_pattern_mismatch', loc: ['query', 'epoch'], msg: 'Invalid log epoch' } satisfies Issue])
+    return run(() => adapter.logs(id(request), { epoch: epoch || null, cursor: Number(after), limit: 1000 }))
+  })
+  app.get('/api/v1/runtime/instances/:instance_id/players', { preHandler: viewer }, request => run(() => adapter.players(id(request))))
+  app.get('/api/v1/runtime/instances/:instance_id/backups', { preHandler: viewer }, request => run(() => adapter.backups(id(request))))
+  for (const action of ['start', 'stop'] as const) {
+    app.post(`/api/v1/runtime/instances/:instance_id/${action}`, { preHandler: admin }, request => {
+      confirm(request)
+      return run(async () => { const result = await adapter.execute({ requestId: request.id, instanceId: id(request), action, confirmation: true }); return { success: true, data: wireResult(result.data ?? null) } })
+    })
+  }
+  app.post('/api/v1/runtime/instances/:instance_id/command', { preHandler: admin }, request => {
+    const value = confirm(request, ['command'])
+    if (typeof value.command !== 'string' || value.command.length < 1 || value.command.length > 512 || value.command.trim() !== value.command || /[\u0000-\u001f\u007f]/.test(value.command) || value.command.startsWith('/') || value.command.split(/\s+/)[0]?.toLowerCase() === 'stop') {
+      throw new HttpFailure(422, [{ type: 'value_error', loc: ['body', 'command'], msg: 'One printable game command is required; use lifecycle stop for stopping the instance' } satisfies Issue])
+    }
+    return run(async () => { const result = await adapter.execute({ requestId: request.id, instanceId: id(request), action: 'command', command: value.command as string, confirmation: true }); return { success: true, data: wireResult(result.data ?? null) } })
+  })
+  app.post('/api/v1/runtime/instances/:instance_id/backups', { preHandler: admin }, request => {
+    confirm(request)
+    return run(async () => { const result = await adapter.execute({ requestId: request.id, instanceId: id(request), action: 'backup', confirmation: true }); return { success: true, data: wireResult(result.data ?? null) } })
+  })
+  app.post('/api/v1/runtime/instances/:instance_id/restore', { preHandler: admin }, request => {
+    const value = confirm(request, ['backup_id'])
+    if (typeof value.backup_id !== 'string' || !backupId.test(value.backup_id)) throw new HttpFailure(422, [{ type: 'string_pattern_mismatch', loc: ['body', 'backup_id'], msg: 'Invalid backup ID' } satisfies Issue])
+    return run(async () => { const result = await adapter.execute({ requestId: request.id, instanceId: id(request), action: 'restore', backupId: value.backup_id as string, confirmation: true }); return { success: true, data: wireResult(result.data ?? null) } })
+  })
+}

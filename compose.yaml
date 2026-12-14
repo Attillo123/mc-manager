@@ -83,6 +83,8 @@ services:
       PILOT_DATABASE_URL: postgresql://mc_manager_auth:${TS_AUTH_PASSWORD}@database:5432/mc_manager
       NODES_DATABASE_URL: postgresql://mc_manager_nodes:${TS_NODES_PASSWORD}@database:5432/mc_manager
       FASTAPI_ORIGIN: http://backend:8000
+      NATIVE_RUNTIME_URL: ${RUNTIME_URL:-}
+      NATIVE_RUNTIME_TOKEN: ${MC_RUNTIME_TOKEN:-}
       AUTH_USERS_OWNER: typescript
       NODES_OWNER: typescript
       LIFECYCLE_OWNER: typescript
