@@ -1,0 +1,10 @@
+services:
+  backend:
+    environment:
+      SHARED_GAME_OWNER: typescript
+  backend-ts:
+    environment:
+      SHARED_GAME_OWNER: typescript
+  frontend:
+    volumes:
+      - ./frontend/shared-game-preview:/etc/nginx/pilot:ro

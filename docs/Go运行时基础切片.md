@@ -18,16 +18,18 @@ go run ./cmd/mc-runtime
 
 后端设置 `RUNTIME_URL=http://127.0.0.1:8090`、`RUNTIME_TOKEN=<同一个密钥>`，然后按 README 启动。已登录的 admin/viewer 都能访问 `GET /api/v1/runtime/health`；未配置时返回 503 `RUNTIME_DISABLED`，服务不可达、鉴权失败、重定向或响应不兼容时返回脱敏的 502 `RUNTIME_UNAVAILABLE`。探测超时 5 秒，不影响原有 `/api/v1/health`。
 
-Compose 默认不启动 Go 服务。在根目录 `.env` 设置 `RUNTIME_URL=http://runtime:8090` 和 `MC_RUNTIME_TOKEN=<随机密钥>` 后执行：
+Compose 默认使用 TypeScript/Fastify。当前 `/api/v1/runtime` 和 `/api/v1/runtime/instances` 代理由 FastAPI 提供；Fastify 接入尚未合并。要使用 Compose 原生运行时 API，在根目录 `.env` 设置 `RUNTIME_URL=http://runtime:8090`、`MC_RUNTIME_TOKEN=<随机密钥>` 和 `MC_RUNTIME_DATA_PATH=<绝对数据目录>` 后，组合 FastAPI 回退与原生镜像配置：
 
 ```sh
-docker compose --profile runtime up -d --build
-docker compose --profile runtime ps
+docker compose -f compose.yaml -f compose.fastapi-rollback.yaml -f compose.native.yaml --profile fastapi-rollback --profile runtime up -d --build
+docker compose -f compose.yaml -f compose.fastapi-rollback.yaml -f compose.native.yaml --profile fastapi-rollback --profile runtime ps
 ```
+
+这会在该部署中使用 FastAPI 作为 `/api/` 上游；Fastify 原生运行时接入合并前，直接启用 `runtime` profile 不会让默认 Fastify API 自动获得 Go 管理路由。恢复默认 TypeScript 部署时，停用该组合并按 README 启动默认 Compose。
 
 Go 镜像以非 root 用户、只读文件系统运行，无宿主机端口、实例目录、Docker socket 或 Java 依赖。镜像内含两个二进制和 CA 证书。`/healthz` 通过只证明 Go HTTP 服务存活，后端鉴权探测用于检查共享密钥和协议是否匹配。服务间 HTTP 仅适用于可信的单机 Compose 网络；跨主机连接需要可信 HTTPS 入口。
 
-禁用时清空 `RUNTIME_URL`，重建 backend，然后 `docker compose --profile runtime stop runtime`。没有数据库模型或 Alembic 变更，不迁移、重命名或删除 MCSManager 数据，旧节点、API 和前端继续使用原路径。不要将 MCSManager Panel URL 填入 `RUNTIME_URL`。
+禁用时停用上述覆盖组合并按 README 启动默认 Compose。没有数据库模型或 Alembic 变更，不迁移、重命名或删除 MCSManager 数据，旧节点、API 和前端继续使用原路径。不要将 MCSManager Panel URL 填入 `RUNTIME_URL`。
 
 ## CLI 协议
 

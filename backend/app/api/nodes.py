@@ -1,12 +1,13 @@
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_user, require_admin
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.core.database import get_db
+from app.models.backup_job import BackupJob
 from app.models.mcsm_node import McsmNode
 from app.models.server_instance import ServerInstance
 from app.models.user import User
@@ -74,7 +75,11 @@ async def update_node(node_id: int, payload: NodeUpdate, _: User = Depends(requi
 
 @router.delete("/{node_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_node(node_id: int, _: User = Depends(require_admin), db: AsyncSession = Depends(get_db)) -> None:
+    if db.bind.dialect.name == 'postgresql':
+        await db.execute(text('SELECT pg_advisory_xact_lock(736302,:node_id)'), {'node_id': node_id})
     node = await get_node(node_id, db)
+    if await db.scalar(select(BackupJob.id).join(ServerInstance, ServerInstance.id == BackupJob.active_server_id).where(ServerInstance.node_id == node_id).limit(1)):
+        raise HTTPException(409, detail={'code': 'BACKUP_BUSY', 'message': '节点存在执行中或结果待确认的备份，请先在备份页刷新并核对任务。'})
     await db.delete(node)
     await db.commit()
 

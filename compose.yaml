@@ -14,6 +14,7 @@ services:
       retries: 10
     restart: unless-stopped
   backend:
+    profiles: ["fastapi-rollback"]
     build: ./backend
     environment:
       APP_ENV: production
@@ -25,6 +26,13 @@ services:
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
       RUNTIME_URL: ${RUNTIME_URL:-}
       RUNTIME_TOKEN: ${MC_RUNTIME_TOKEN:-}
+      AUTH_USERS_OWNER: typescript
+      NODES_OWNER: typescript
+      LIFECYCLE_OWNER: typescript
+      CATALOG_OWNER: typescript
+      COMMANDS_OWNER: typescript
+      SHARED_GAME_OWNER: typescript
+      BACKUPS_OWNER: typescript
     depends_on:
       database:
         condition: service_healthy
@@ -34,12 +42,74 @@ services:
       timeout: 6s
       retries: 5
     restart: unless-stopped
+  backend-migrate:
+    build: ./backend
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?set APP_SECRET_KEY}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?set APP_ENCRYPTION_KEY}
+      DATABASE_URL: postgresql+asyncpg://mc_manager:${POSTGRES_PASSWORD}@database:5432/mc_manager
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: "no"
+  provision-ts-roles:
+    build:
+      context: .
+      dockerfile: backend-ts/Dockerfile
+    command: ["node", "dist/provision-roles.js"]
+    environment:
+      DATABASE_ADMIN_URL: postgresql://mc_manager:${POSTGRES_PASSWORD}@database:5432/mc_manager
+      TS_AUTH_PASSWORD: ${TS_AUTH_PASSWORD:?set a 64-character hexadecimal password}
+      TS_NODES_PASSWORD: ${TS_NODES_PASSWORD:?set a 64-character hexadecimal password}
+    depends_on:
+      backend-migrate:
+        condition: service_completed_successfully
+    restart: "no"
+  backend-ts:
+    build:
+      context: .
+      dockerfile: backend-ts/Dockerfile
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?set APP_SECRET_KEY}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?set APP_ENCRYPTION_KEY}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-480}
+      BACKEND_CORS_ORIGINS: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      PILOT_DATABASE_URL: postgresql://mc_manager_auth:${TS_AUTH_PASSWORD}@database:5432/mc_manager
+      NODES_DATABASE_URL: postgresql://mc_manager_nodes:${TS_NODES_PASSWORD}@database:5432/mc_manager
+      FASTAPI_ORIGIN: http://backend:8000
+      AUTH_USERS_OWNER: typescript
+      NODES_OWNER: typescript
+      LIFECYCLE_OWNER: typescript
+      CATALOG_OWNER: typescript
+      COMMANDS_OWNER: typescript
+      SHARED_GAME_OWNER: typescript
+      BACKUPS_OWNER: typescript
+    expose: ["3000"]
+    depends_on:
+      provision-ts-roles:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+    restart: unless-stopped
   frontend:
-    build: ./frontend
+    environment:
+      API_UPSTREAM: ${API_UPSTREAM:-backend-ts:3000}
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
     ports:
       - "127.0.0.1:${HTTP_PORT:-8080}:8080"
     depends_on:
-      backend:
+      backend-ts:
         condition: service_healthy
     restart: unless-stopped
   runtime:

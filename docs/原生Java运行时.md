@@ -34,8 +34,10 @@ mc-runtime
 # MC_GAME_BIND=0.0.0.0    # 需要对外开放游戏时显式设置；默认 127.0.0.1
 # MC_GAME_PORT=25565
 # 在宿主机预先创建 /srv/mc-runtime/instances/survival，文件归 UID/GID 65532。
-docker compose -f compose.yaml -f compose.native.yaml --profile runtime up -d --build
+docker compose -f compose.yaml -f compose.fastapi-rollback.yaml -f compose.native.yaml --profile fastapi-rollback --profile runtime up -d --build
 ```
+
+当前原生实例管理 API 由 FastAPI 提供。Compose 默认后端是 Fastify，因此上面的命令明确选择 FastAPI 回退 profile；Fastify 原生 adapter 尚未合并前，单独启动 `runtime` profile 不会把原生 API 接到默认后端。
 
 `native` 镜像目标为 Temurin Java 21 JRE；默认镜像目标 `health` 不包含 Java。原生覆盖中 Java 位于 `/opt/java/openjdk/bin/java`，数据绑定到 `/data`，根文件系统只读，仅数据与临时目录可写。`init: true` 负责容器中的孤儿回收，停止宽限 45 秒。只映射一个游戏端口 25565；实例 `server.properties` 应监听该容器端口。其他实例需要运维配置不同游戏端口并增加相应映射；HTTP 运行时端口仍不对外发布。不要在活跃实例上执行 Compose 强制重建来实现游戏重启。
 

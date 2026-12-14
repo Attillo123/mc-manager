@@ -250,5 +250,29 @@ async def test_postgres_migration_and_constraints():
             assert {"users", "mcsm_nodes", "server_instances", "backup_jobs"} <= tables
             assert await connection.scalar(text("SELECT version_num FROM alembic_version")) == "0003_backup_jobs"
             assert list(await connection.scalars(text("SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid JOIN pg_namespace n ON n.oid=t.typnamespace WHERE t.typname='user_role' AND n.nspname='public' ORDER BY e.enumsortorder"))) == ["admin", "viewer"]
+            rows = (await connection.execute(text("""
+                SELECT column_name, data_type, udt_name, character_maximum_length, is_nullable, column_default
+                FROM information_schema.columns WHERE table_schema='public' AND table_name='users'
+                ORDER BY ordinal_position
+            """))).mappings().all()
+            assert [(r["column_name"], r["data_type"], r["udt_name"], r["character_maximum_length"], r["is_nullable"]) for r in rows] == [
+                ("id", "integer", "int4", None, "NO"),
+                ("username", "character varying", "varchar", 64, "NO"),
+                ("password_hash", "character varying", "varchar", 255, "NO"),
+                ("role", "USER-DEFINED", "user_role", None, "NO"),
+                ("is_active", "boolean", "bool", None, "NO"),
+                ("created_at", "timestamp with time zone", "timestamptz", None, "YES"),
+                ("updated_at", "timestamp with time zone", "timestamptz", None, "YES"),
+            ]
+            assert rows[0]["column_default"] == "nextval('users_id_seq'::regclass)"
+            assert rows[3]["column_default"] is None
+            assert rows[4]["column_default"] == "true"
+            assert rows[5]["column_default"] == rows[6]["column_default"] == "now()"
+            constraints = (await connection.execute(text("""
+                SELECT contype::text, pg_get_constraintdef(oid) AS definition FROM pg_constraint
+                WHERE conrelid='public.users'::regclass AND contype IN ('p','u') ORDER BY contype
+            """))).all()
+            assert constraints == [("p", "PRIMARY KEY (id)"), ("u", "UNIQUE (username)")]
+            assert await connection.scalar(text("SELECT pg_get_serial_sequence('public.users', 'id')")) == "public.users_id_seq"
     finally:
         await engine.dispose()

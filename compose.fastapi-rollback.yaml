@@ -1,0 +1,23 @@
+# Use with compose.yaml after stopping backend-ts. This routes APIs to FastAPI
+# and restores Python ownership while keeping the database and frontend volume.
+services:
+  backend:
+    profiles: ["fastapi-rollback"]
+    environment:
+      AUTH_USERS_OWNER: python
+      NODES_OWNER: python
+      LIFECYCLE_OWNER: python
+      CATALOG_OWNER: python
+      COMMANDS_OWNER: python
+      SHARED_GAME_OWNER: python
+      BACKUPS_OWNER: python
+  provision-ts-roles:
+    profiles: ["typescript-disabled"]
+  backend-ts:
+    profiles: ["typescript-disabled"]
+  frontend:
+    environment:
+      API_UPSTREAM: backend:8000
+    depends_on: !override
+      backend:
+        condition: service_healthy

@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -185,6 +186,8 @@ class FakeRemote:
         self.stale = False
         self.output = None
         self.log_limit = None
+        self.compress_started = asyncio.Event()
+        self.compress_gate = None
 
     async def get_instance_detail(self, *_):
         if self.detail_error:
@@ -217,6 +220,9 @@ class FakeRemote:
 
     async def compress_backup(self, daemon, instance, archive, directories):
         self.compress_calls.append((daemon, instance, archive, directories))
+        self.compress_started.set()
+        if self.compress_gate is not None:
+            await self.compress_gate.wait()
         if self.compress_error:
             raise self.compress_error
 
@@ -484,6 +490,34 @@ async def test_backup_rejects_running_missing_and_invalid_targets(harness):
 
 
 @pytest.mark.asyncio
+async def test_backup_shutdown_cancels_worker_as_unknown_and_keeps_instance_lock(harness):
+    h = harness
+    h.remote.detail.status = "0"
+    payload = backup_payload()
+    assert (await h.client.post("/api/v1/servers/1/backup", json=payload)).status_code == 202
+    h.remote.compress_gate = asyncio.Event()
+    task = asyncio.create_task(backup_service.run_backup(*h.queue.pop()))
+    backup_service._tasks.add(task)
+    task.add_done_callback(backup_service._tasks.discard)
+    await asyncio.wait_for(h.remote.compress_started.wait(), timeout=1)
+
+    await backup_service.close_backup_tasks()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert len(h.remote.compress_calls) == 1
+    async with h.factory() as db:
+        job = await db.get(BackupJob, payload["request_id"])
+        assert job.status == "unknown"
+        assert job.active_server_id == 1
+    recovered = await h.client.get(f"/api/v1/servers/1/backup/{payload['request_id']}")
+    assert recovered.json()["status"] == "unknown"
+    async with h.factory() as db:
+        job = await db.get(BackupJob, payload["request_id"])
+        assert job.active_server_id is None
+
+
+@pytest.mark.asyncio
 async def test_backup_rechecks_before_compression(harness):
     h = harness
     h.remote.detail.status = "0"
@@ -540,6 +574,29 @@ async def test_orphaned_jobs_become_unknown_and_history_survives_remote_outage(h
     assert (await h.client.get("/api/v1/servers/1/backups")).status_code == 200
     async with h.factory() as db:
         assert await db.scalar(select(BackupJob.id).where(BackupJob.active_server_id == 1))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("busy", [True, False])
+async def test_rejected_backup_creation_keeps_reconciled_recovery(harness, busy):
+    h = harness
+    h.remote.detail.status = "0"
+    payload = backup_payload()
+    assert (await h.client.post("/api/v1/servers/1/backup", json=payload)).status_code == 202
+    async with h.factory() as db:
+        job = await db.get(BackupJob, payload["request_id"])
+        job.deadline_at = datetime.now(UTC) - timedelta(minutes=1)
+        await db.commit()
+    h.remote.task_count = 1 if busy else 0
+    h.remote.detail.status = "3"
+    response = await h.client.post("/api/v1/servers/1/backup", json=backup_payload())
+    assert response.status_code == 409
+    assert response.json()["code"] == ("BACKUP_BUSY" if busy else "BACKUP_UNAVAILABLE")
+    async with h.factory() as db:
+        job = await db.get(BackupJob, payload["request_id"])
+        assert job.status == "unknown"
+        assert job.active_server_id == (1 if busy else None)
+    assert len(h.queue) == 1 and not h.remote.compress_calls
 
 
 @pytest.mark.asyncio

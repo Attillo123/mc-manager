@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     initial_admin_password: str | None = None
     runtime_url: str | None = None
     runtime_token: str | None = Field(default=None, repr=False)
+    auth_users_owner: Literal['python', 'typescript'] = 'python'
+    nodes_owner: Literal['python', 'typescript'] = 'python'
+    lifecycle_owner: Literal['python', 'typescript'] = 'python'
+    catalog_owner: Literal['python', 'typescript'] = 'python'
+    commands_owner: Literal['python','typescript'] = 'python'
+    shared_game_owner: Literal['python','typescript'] = 'python'
+    backups_owner: Literal['python','typescript'] = 'python'
+    nodes_service_origin: str = 'http://backend-ts:3000'
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True)
 
@@ -43,6 +51,18 @@ class Settings(BaseSettings):
             token = self.runtime_token or ""
             if len(token) < 32 or token.strip() != token or "\r" in token or "\n" in token:
                 raise ValueError("RUNTIME_TOKEN must contain at least 32 characters without surrounding whitespace")
+        if self.shared_game_owner == 'typescript' and self.nodes_owner != 'typescript':
+            raise ValueError('TypeScript shared game requires TypeScript nodes ownership')
+        if self.commands_owner == 'typescript' and self.nodes_owner != 'typescript':
+            raise ValueError('TypeScript commands require TypeScript nodes ownership')
+        if self.lifecycle_owner == 'typescript' and self.nodes_owner != 'typescript':
+            raise ValueError('TypeScript lifecycle requires TypeScript nodes ownership')
+        if self.backups_owner == 'typescript' and self.nodes_owner != 'typescript':
+            raise ValueError('TypeScript backups require TypeScript nodes ownership')
+        if self.nodes_owner == 'typescript':
+            origin = urlsplit(self.nodes_service_origin)
+            if origin.scheme not in {'http', 'https'} or not origin.netloc or origin.username or origin.password or origin.path not in {'', '/'} or origin.query or origin.fragment:
+                raise ValueError('NODES_SERVICE_ORIGIN must be a trusted server-configured origin')
         if self.app_encryption_key:
             Fernet(self.app_encryption_key.encode("ascii"))
         if self.app_env == "production":

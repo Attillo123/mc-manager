@@ -31,6 +31,7 @@ from app.services.version_data_service import (
 )
 
 router = APIRouter(prefix="/servers", tags=["tools"])
+commands_router = APIRouter(prefix="/servers", tags=["tools"])
 
 
 async def send_tool_command(server_id: int, command: str, db: AsyncSession, category: str | None = None, resource_id: str | None = None, level: int | None = None) -> ToolResult:
@@ -62,7 +63,10 @@ def command_error(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=422, detail={"code": "INVALID_COMMAND_ARGUMENT", "message": str(exc)})
 
 
-@router.get("/{server_id}/tools/options", response_model=ToolOptions)
+options_router = APIRouter(prefix="/servers", tags=["tools"])
+
+
+@options_router.get("/{server_id}/tools/options", response_model=ToolOptions)
 async def tool_options(server_id: int, _: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> ToolOptions:
     server, node = await get_server_with_node(server_id, db)
     try:
@@ -72,7 +76,7 @@ async def tool_options(server_id: int, _: User = Depends(get_current_user), db: 
     return load_version_data(detail.reported_version)
 
 
-@router.post("/{server_id}/tools/give", response_model=ToolResult)
+@commands_router.post("/{server_id}/tools/give", response_model=ToolResult)
 async def give_item(
     payload: GiveRequest, server_id: int, _: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
 ) -> ToolResult:
@@ -83,7 +87,7 @@ async def give_item(
     return await send_tool_command(server_id, command, db, "items", payload.item_id)
 
 
-@router.post("/{server_id}/tools/effect", response_model=ToolResult)
+@commands_router.post("/{server_id}/tools/effect", response_model=ToolResult)
 async def give_effect(
     payload: EffectRequest, server_id: int, _: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
 ) -> ToolResult:
@@ -94,7 +98,7 @@ async def give_effect(
     return await send_tool_command(server_id, command, db, "effects", payload.effect_id, payload.level)
 
 
-@router.post("/{server_id}/tools/teleport", response_model=ToolResult)
+@commands_router.post("/{server_id}/tools/teleport", response_model=ToolResult)
 async def teleport_player(
     payload: TeleportRequest, server_id: int, _: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
 ) -> ToolResult:
@@ -105,7 +109,7 @@ async def teleport_player(
     return await send_tool_command(server_id, command, db)
 
 
-@router.post("/{server_id}/tools/fill", response_model=ToolResult)
+@commands_router.post("/{server_id}/tools/fill", response_model=ToolResult)
 async def fill_area(
     payload: FillRequest, server_id: int, _: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
 ) -> ToolResult:

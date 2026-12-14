@@ -1,0 +1,11 @@
+# Isolated lifecycle slice, layered after the 3A and 3B preview files.
+services:
+  backend:
+    environment:
+      LIFECYCLE_OWNER: typescript
+  backend-ts:
+    environment:
+      LIFECYCLE_OWNER: typescript
+  frontend:
+    volumes:
+      - ./frontend/lifecycle-preview:/etc/nginx/pilot:ro

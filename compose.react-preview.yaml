@@ -1,0 +1,31 @@
+# Isolated HTTP development preview, never use its fixed fixture credentials in production.
+services:
+  database:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-react-preview-only}
+  backend:
+    environment:
+      APP_ENV: development
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-react-preview-fixture-secret-key-32}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      DATABASE_URL: postgresql+asyncpg://mc_manager:${POSTGRES_PASSWORD:-react-preview-only}@database:5432/mc_manager
+      BACKEND_CORS_ORIGINS: http://127.0.0.1:${HTTP_PORT:-18080}
+      INITIAL_ADMIN_USERNAME: preview-admin
+      INITIAL_ADMIN_PASSWORD: preview-only-password
+  backend-migrate:
+    environment:
+      APP_ENV: development
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-react-preview-fixture-secret-key-32}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      DATABASE_URL: postgresql+asyncpg://mc_manager:${POSTGRES_PASSWORD:-react-preview-only}@database:5432/mc_manager
+  backend-ts:
+    environment:
+      APP_ENV: development
+      SESSION_COOKIE_SECURE: false
+      INITIAL_ADMIN_USERNAME: preview-admin
+      INITIAL_ADMIN_PASSWORD: preview-only-password
+  frontend:
+    environment:
+      API_UPSTREAM: backend-ts:3000
+    ports: !override
+      - "127.0.0.1:${HTTP_PORT:-18080}:8080"

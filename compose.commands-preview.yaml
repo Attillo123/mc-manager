@@ -1,0 +1,10 @@
+services:
+  backend:
+    environment:
+      COMMANDS_OWNER: typescript
+  backend-ts:
+    environment:
+      COMMANDS_OWNER: typescript
+  frontend:
+    volumes:
+      - ./frontend/commands-preview:/etc/nginx/pilot:ro

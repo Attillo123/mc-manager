@@ -1,0 +1,11 @@
+# Isolated 3E preview. Combine with the verified 3A/3B/3C/3D preview files.
+services:
+  backend:
+    environment:
+      BACKUPS_OWNER: typescript
+  backend-ts:
+    environment:
+      BACKUPS_OWNER: typescript
+  frontend:
+    volumes:
+      - ./frontend/backups-preview:/etc/nginx/pilot:ro
