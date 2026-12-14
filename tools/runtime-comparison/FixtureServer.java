@@ -31,7 +31,7 @@ public final class FixtureServer {
         long sequence = 0;
         while (!stopping.get()) {
             System.out.println("LOG " + sequence++);
-            Thread.sleep(5);
+            Thread.sleep(1);
         }
     }
 }

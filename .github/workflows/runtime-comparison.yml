@@ -35,7 +35,9 @@ jobs:
           if (report.platform !== 'linux' || !report.same_fixture) process.exit(1)
           for (const implementation of [report.node, report.go]) {
             if (!implementation.helper_stopped || !implementation.helper_pid_seen) process.exit(1)
-            if (implementation.total_log_lines < 250 || implementation.log_lines > 1000) process.exit(1)
+            if (implementation.total_log_lines < 1000 || implementation.log_lines !== 1000) process.exit(1)
+            if (implementation.dropped_log_lines !== implementation.total_log_lines - implementation.log_lines) process.exit(1)
+            if (implementation.dropped_log_lines < 1) process.exit(1)
           }
           if (!report.node_crash.recovered || !report.go_crash.recovered) process.exit(1)
           NODE

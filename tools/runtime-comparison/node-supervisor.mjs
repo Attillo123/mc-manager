@@ -16,7 +16,9 @@ if (!fixture || !java || !classes) throw new Error('--fixture, --java and --clas
 
 const folder = mkdtempSync(join(tmpdir(), 'mc-runtime-node-'))
 const marker = join(folder, 'helper-stopped')
-const logs = []
+const maxLogLines = 1000
+const logs = new Array(maxLogLines)
+let nextLog = 0
 let totalLines = 0
 const started = performance.now()
 const child = spawn(java, ['-cp', classes, 'FixtureServer', marker], {
@@ -31,7 +33,8 @@ const read = chunk => {
     if (line === 'READY') readyAt ??= performance.now()
     if (line.startsWith('HELPER_PID=')) helperPid = Number(line.slice(11))
     totalLines += 1
-    if (logs.length < 1000) logs.push(line)
+    logs[nextLog] = line
+    nextLog = (nextLog + 1) % maxLogLines
   }
 }
 child.stdout.on('data', read)
@@ -61,6 +64,7 @@ const result = {
   stop_ms: Math.round(performance.now() - stopStarted),
   log_lines: logs.length,
   total_log_lines: totalLines,
+  dropped_log_lines: Math.max(0, totalLines - logs.length),
   helper_stopped: existsSync(marker),
   helper_pid_seen: Number.isInteger(helperPid),
   exit,

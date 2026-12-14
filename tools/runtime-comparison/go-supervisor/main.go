@@ -19,6 +19,7 @@ type result struct {
 	StopMS        int64  `json:"stop_ms"`
 	LogLines      int    `json:"log_lines"`
 	TotalLogLines int    `json:"total_log_lines"`
+	DroppedLogLines int  `json:"dropped_log_lines"`
 	HelperStopped bool   `json:"helper_stopped"`
 	HelperSeen    bool   `json:"helper_pid_seen"`
 	Platform      string `json:"platform"`
@@ -45,11 +46,15 @@ func main() {
 	started := time.Now()
 	if err = cmd.Start(); err != nil { panic(err) }
 	ready := make(chan struct{})
-	logs := 0
+	const maxLogLines = 1000
+	logs := make([]string, maxLogLines)
+	logIndex := 0
 	totalLogs := 0
 	helperSeen := false
 	helperPID := 0
+	scannerDone := make(chan struct{})
 	go func() {
+		defer close(scannerDone)
 		scanner := bufio.NewScanner(pipe)
 		for scanner.Scan() {
 			line := scanner.Text()
@@ -61,7 +66,8 @@ func main() {
 			}
 			if line == "READY" { select { case <-ready: default: close(ready) } }
 			totalLogs++
-			if logs < 1000 { logs++ }
+			logs[logIndex] = line
+			logIndex = (logIndex + 1) % maxLogLines
 		}
 	}()
 	select {
@@ -80,12 +86,13 @@ func main() {
 	stopStarted := time.Now()
 	terminateProcess(cmd)
 	_ = cmd.Wait()
+	<-scannerDone
 	if platformName() != "linux" && helperPID > 0 {
 		if helper, findErr := os.FindProcess(helperPID); findErr == nil { _ = helper.Kill() }
 	}
 	stopMS := time.Since(stopStarted).Milliseconds()
 	time.Sleep(100 * time.Millisecond)
 	_, markerErr := os.Stat(marker)
-	data, _ := json.Marshal(result{Implementation: "go", ReadyMS: readyMS, StopMS: stopMS, LogLines: logs, TotalLogLines: totalLogs, HelperStopped: markerErr == nil, HelperSeen: helperSeen, Platform: platformName()})
+	data, _ := json.Marshal(result{Implementation: "go", ReadyMS: readyMS, StopMS: stopMS, LogLines: len(logs), TotalLogLines: totalLogs, DroppedLogLines: max(0, totalLogs-len(logs)), HelperStopped: markerErr == nil, HelperSeen: helperSeen, Platform: platformName()})
 	fmt.Println(string(data))
 }
