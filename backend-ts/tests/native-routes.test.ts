@@ -33,12 +33,15 @@ test('native routes enforce live admin permission, confirmation, validation, and
   const calls: { url: string; method: string; body?: string }[] = []
   const fetcher: typeof fetch = async (input, init) => {
     calls.push({ url: String(input), method: String(init?.method || 'GET'), body: typeof init?.body === 'string' ? init.body : undefined })
-    if (String(input).endsWith('/v1/health')) return new Response(JSON.stringify({ service: 'mc-runtime', api_version: 'v1', status: 'ok', capabilities: ['instances', 'lifecycle', 'logs'] }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/v1/health')) return new Response(JSON.stringify({ service: 'mc-runtime', api_version: 'v1', status: 'ok', capabilities: ['instances', 'lifecycle', 'logs', 'players', 'backup', 'restore'] }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances')) {
       if (init?.method === 'POST') return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'stopped', ready: false, exit_code: null, recovery_required: false } }), { status: 201, headers: { 'content-type': 'application/json' } })
       return new Response('[]', { headers: { 'content-type': 'application/json' } })
     }
     if (String(input).endsWith('/v1/instances/survival/start')) return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'starting', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/v1/instances/survival/logs?after=0')) return new Response(JSON.stringify({ epoch: 'abc123', next_cursor: 4, truncated: false, lines: [{ seq: 3, text: 'line' }] }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/v1/instances/survival/players')) return new Response(JSON.stringify({ players: ['Steve'], online_count: 1, max_players: 20, refreshed: true }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/v1/instances/survival/backups')) return new Response(JSON.stringify([{ id: 'a'.repeat(32), created_at: '2026-01-01T00:00:00Z', bytes: 10, sha256: 'b'.repeat(64) }]), { headers: { 'content-type': 'application/json' } })
     return new Response('{}', { headers: { 'content-type': 'application/json' } })
   }
   const app = createApp(settings, { userStore: store, async list() { return [] } }, fetch, fetcher)
@@ -67,6 +70,9 @@ test('native routes enforce live admin permission, confirmation, validation, and
     assert.equal(started.json().data.state, 'starting')
     assert.deepEqual(Object.keys(started.json()).sort(), ['data', 'success'])
     assert.equal((await app.inject({ url: '/api/v1/runtime/health', headers })).json().service, 'mc-runtime')
+    assert.deepEqual((await app.inject({ url: '/api/v1/runtime/instances/survival/logs', headers })).json(), { epoch: 'abc123', next_cursor: 4, truncated: false, lines: [{ seq: 3, text: 'line' }] })
+    assert.deepEqual((await app.inject({ url: '/api/v1/runtime/instances/survival/players', headers })).json(), { players: ['Steve'], online_count: 1, max_players: 20, refreshed: true })
+    assert.deepEqual((await app.inject({ url: '/api/v1/runtime/instances/survival/backups', headers })).json(), [{ id: 'a'.repeat(32), created_at: '2026-01-01T00:00:00Z', bytes: 10, sha256: 'b'.repeat(64) }])
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/runtime/instances/survival/start', headers, payload: JSON.stringify({ confirm: true, shell: 'rm -rf /' }) })).statusCode, 422)
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/servers/1/start', headers, payload: {} })).statusCode, 404)
     const callsBeforeInvalidPaths = calls.length

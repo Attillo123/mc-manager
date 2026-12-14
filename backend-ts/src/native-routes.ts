@@ -58,6 +58,10 @@ function wireResult(value: unknown) {
   return value
 }
 
+function wireLogPage(value: Awaited<ReturnType<NativeJavaAdapter['logs']>>) {
+  return { epoch: value.epoch, next_cursor: value.nextCursor, truncated: value.truncated, lines: value.lines.map(line => ({ seq: line.sequence, text: line.text })) }
+}
+
 export function registerNativeRoutes(app: FastifyInstance, users: UserStore, auth: AuthSettings, runtime: { url: string; token: string }, fetchRuntime: typeof fetch = fetch) {
   const adapter = new NativeJavaAdapter(runtime.url, runtime.token, fetchRuntime)
   const viewer = async (request: FastifyRequest) => { await currentUser(request, users, auth.secret) }
@@ -90,10 +94,13 @@ export function registerNativeRoutes(app: FastifyInstance, users: UserStore, aut
     const epoch = (request.query as Record<string, unknown>).epoch ?? ''
     if (typeof after !== 'string' || !/^\d+$/.test(after) || !Number.isSafeInteger(Number(after))) throw new HttpFailure(422, [{ type: 'int_parsing', loc: ['query', 'after'], msg: 'Invalid log cursor' } satisfies Issue])
     if (typeof epoch !== 'string' || epoch.length > 32 || (epoch && !/^[a-f0-9]+$/.test(epoch))) throw new HttpFailure(422, [{ type: 'string_pattern_mismatch', loc: ['query', 'epoch'], msg: 'Invalid log epoch' } satisfies Issue])
-    return run(() => adapter.logs(id(request), { epoch: epoch || null, cursor: Number(after), limit: 1000 }))
+    return run(async () => wireLogPage(await adapter.logs(id(request), { epoch: epoch || null, cursor: Number(after), limit: 1000 })))
   })
-  app.get('/api/v1/runtime/instances/:instance_id/players', { preHandler: viewer }, request => run(() => adapter.players(id(request))))
-  app.get('/api/v1/runtime/instances/:instance_id/backups', { preHandler: viewer }, request => run(() => adapter.backups(id(request))))
+  app.get('/api/v1/runtime/instances/:instance_id/players', { preHandler: viewer }, request => run(async () => {
+    const value = await adapter.players(id(request))
+    return { players: value.players, online_count: value.onlineCount, max_players: value.maxPlayers, refreshed: value.refreshed }
+  }))
+  app.get('/api/v1/runtime/instances/:instance_id/backups', { preHandler: viewer }, request => run(async () => (await adapter.backups(id(request))).map(value => ({ id: value.id, created_at: value.createdAt, bytes: value.sizeBytes, sha256: value.sha256 }))))
   for (const action of ['start', 'stop'] as const) {
     app.post(`/api/v1/runtime/instances/:instance_id/${action}`, { preHandler: admin }, request => {
       confirm(request)
