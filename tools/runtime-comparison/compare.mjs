@@ -50,13 +50,12 @@ async function crashRecovery(command, args) {
   const metadata = await waitForFile(crashFile)
   child.kill('SIGKILL')
   await new Promise(resolve => child.once('close', resolve))
-  try {
-    if (process.platform === 'linux') process.kill(-metadata.pid, 'SIGTERM')
-    else process.kill(metadata.pid, 'SIGTERM')
-  } catch (error) {
-    if (error.code !== 'ESRCH') throw error
+  try { process.kill(metadata.pid, 'SIGTERM') } catch (error) { if (error.code !== 'ESRCH') throw error }
+  await new Promise(resolve => setTimeout(resolve, 300))
+  if (process.platform === 'linux' && !existsSync(metadata.marker)) {
+    try { process.kill(-metadata.pid, 'SIGTERM') } catch (error) { if (error.code !== 'ESRCH') throw error }
+    await new Promise(resolve => setTimeout(resolve, 300))
   }
-  await new Promise(resolve => setTimeout(resolve, 200))
   return { platform: metadata.platform, recovered: existsSync(metadata.marker), pid: metadata.pid, process_group: process.platform === 'linux' }
 }
 
