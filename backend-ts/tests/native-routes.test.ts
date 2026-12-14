@@ -39,6 +39,8 @@ test('native routes enforce live admin permission, confirmation, validation, and
       return new Response('[]', { headers: { 'content-type': 'application/json' } })
     }
     if (String(input).endsWith('/v1/instances/survival/start')) return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'starting', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/v1/instances/survival')) return new Response(JSON.stringify({ id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'stopped', ready: false, exit_code: null, recovery_required: false }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/v1/instances/survival/backups') && init?.method === 'POST') return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'stopped', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances/survival/logs?after=0')) return new Response(JSON.stringify({ epoch: 'abc123', next_cursor: 4, truncated: false, lines: [{ seq: 3, text: 'line' }] }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances/survival/players')) return new Response(JSON.stringify({ players: ['Steve'], online_count: 1, max_players: 20, refreshed: true }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances/survival/backups')) return new Response(JSON.stringify([{ id: 'a'.repeat(32), created_at: '2026-01-01T00:00:00Z', bytes: 10, sha256: 'b'.repeat(64) }]), { headers: { 'content-type': 'application/json' } })
@@ -74,7 +76,7 @@ test('native routes enforce live admin permission, confirmation, validation, and
     assert.deepEqual((await app.inject({ url: '/api/v1/runtime/instances/survival/players', headers })).json(), { players: ['Steve'], online_count: 1, max_players: 20, refreshed: true })
     assert.deepEqual((await app.inject({ url: '/api/v1/runtime/instances/survival/backups', headers })).json(), [{ id: 'a'.repeat(32), created_at: '2026-01-01T00:00:00Z', bytes: 10, sha256: 'b'.repeat(64) }])
     const backupReceipt = await app.inject({ method: 'POST', url: '/api/v1/runtime/instances/survival/backups', headers, payload: JSON.stringify({ confirm: true }) })
-    assert.equal(backupReceipt.statusCode, 200)
+    assert.equal(backupReceipt.statusCode, 200, backupReceipt.body)
     assert.equal(backupReceipt.json().success, true)
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/runtime/instances/survival/start', headers, payload: JSON.stringify({ confirm: true, shell: 'rm -rf /' }) })).statusCode, 422)
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/servers/1/start', headers, payload: {} })).statusCode, 404)
