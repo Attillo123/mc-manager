@@ -29,7 +29,7 @@
 | 阶段一 React 前端 | React 页面在 `/react/`；PR #16 已将 `/` 和 `/login` 切到 React，Vue 路由保留 | 默认入口已切换；本地 SQLite 开发继续用 FastAPI |
 | 阶段二 TypeScript API | PR #5/#6 建立 Fastify 只读试点，PR #7–#14 逐步迁移业务模块 | 本分支将 Compose `/api/` 默认上游切至 Fastify；生产实例、真实旧库升级和真实节点仍未部署验证 |
 | 阶段三业务 API | auth/users、nodes、lifecycle、catalog、commands、shared-game、backups 均已由 PR #7–#14 实现并合入 main；3D 证据见 [共享协调记录](./阶段3D-共享协调进度.md) | 默认 Compose 启用 Fastify 的全部已迁模块；Alembic 仍负责 schema，FastAPI 留作本地 SQLite 开发与 Compose 回退 |
-| 阶段四运行层决策 | 待实测，语言未决定 | 独立记录 Go / Node.js 对照实验，不作为前三阶段前置条件 |
+| 阶段四运行层决策 | 已完成 Go/Node.js Fixture 对照实验，运行时适配器接口已定义，生产语言与接入仍未决定 | 依据 [运行时适配器接口](./运行时适配器接口.md) 先接入统一能力模型，再决定原生运行层实现 |
 
 每个实现 PR 更新此表及对应验收记录，写清“代码已实现 / 自动化已通过 / 真实环境已验证 / 未验证项”。小切片先交付，后续阶段按依赖接续；这是执行和回归清单，无需为每个条目另设人工审批。
 
