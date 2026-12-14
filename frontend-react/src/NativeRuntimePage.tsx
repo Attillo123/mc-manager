@@ -1,0 +1,150 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ApiError, getNativeBackups, getNativeInstance, getNativeLogs, getNativePlayers, getNativeRuntimeHealth, listNativeInstances, registerNativeInstance, runNativeAction, type NativeBackup, type NativeInstance, type NativeLogPage, type NativePlayers, type NativeRuntimeHealth, type User } from './api/client'
+
+const stateLabels: Record<string, string> = { unknown: '未知', stopped: '已停止', starting: '启动中', running: '运行中', stopping: '停止中', failed: '失败', 'recovery-required': '需要恢复' }
+const unavailableText = '原生运行时当前不可用。请运维人员配置并启用 NATIVE_RUNTIME_URL 与 NATIVE_RUNTIME_TOKEN；此页面不会转发到旧 MCSManager 实例。'
+const errorText = (failure: unknown) => failure instanceof ApiError ? `${failure.status === 403 ? '权限不足：' : ''}${failure.message}${failure.requestId ? `（请求编号：${failure.requestId}）` : ''}` : '请求失败，请查看连接状态后再操作。'
+
+export function NativeRuntimePage({ user, onExpired }: { user: User; onExpired?: () => void }) {
+  const [health, setHealth] = useState<NativeRuntimeHealth | null>(null)
+  const [instances, setInstances] = useState<NativeInstance[] | null>(null)
+  const [selectedId, setSelectedId] = useState('')
+  const [detail, setDetail] = useState<NativeInstance | null>(null)
+  const [logs, setLogs] = useState<NativeLogPage | null>(null)
+  const [players, setPlayers] = useState<NativePlayers | null>(null)
+  const [backups, setBackups] = useState<NativeBackup[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [notice, setNotice] = useState('')
+  const selection = useRef(selectedId)
+  selection.current = selectedId
+  const detailGeneration = useRef(0)
+  const alive = useRef(true)
+  const isExpired = (failure: unknown) => {
+    if (failure instanceof ApiError && failure.status === 401) { onExpired?.(); return true }
+    return false
+  }
+
+  async function refreshList() {
+    setLoading(true); setError('')
+    try {
+      const runtime = await getNativeRuntimeHealth()
+      if (!alive.current) return
+      setHealth(runtime)
+      const values = await listNativeInstances()
+      if (!alive.current) return
+      setInstances(values)
+      if (selectedId && !values.some(instance => instance.id === selectedId)) {
+        setSelectedId(''); setDetail(null); setLogs(null); setPlayers(null); setBackups(null)
+      }
+    } catch (failure) {
+      if (!alive.current || isExpired(failure)) return
+      setHealth(null); setInstances(null); setError(failure instanceof ApiError && failure.status === 403 ? errorText(failure) : unavailableText)
+    } finally { setLoading(false) }
+  }
+
+  async function refreshDetails(id = selectedId) {
+    if (!id) return
+    const ticket = ++detailGeneration.current
+    setLoading(true)
+    const result = await Promise.allSettled([getNativeInstance(id), getNativeLogs(id), getNativePlayers(id), getNativeBackups(id)])
+    if (!alive.current || ticket !== detailGeneration.current || selection.current !== id) return
+    const [instance, logPage, playerList, backupList] = result
+    setDetail(instance.status === 'fulfilled' ? instance.value : null)
+    setLogs(logPage.status === 'fulfilled' ? logPage.value : null)
+    setPlayers(playerList.status === 'fulfilled' ? playerList.value : null)
+    setBackups(backupList.status === 'fulfilled' ? backupList.value : null)
+    for (const value of result) if (value.status === 'rejected') isExpired(value.reason)
+    const failed = result.find(value => value.status === 'rejected')
+    if (failed?.status === 'rejected') setError(errorText(failed.reason))
+    else setError('')
+    setLoading(false)
+  }
+
+  useEffect(() => { alive.current = true; void refreshList(); return () => { alive.current = false } }, [])
+  useEffect(() => {
+    setDetail(null); setLogs(null); setPlayers(null); setBackups(null); setActionError(''); setNotice('')
+    if (selectedId) void refreshDetails(selectedId)
+    return () => { detailGeneration.current++ }
+  }, [selectedId])
+
+  async function act(action: 'start' | 'stop' | 'command' | 'backups' | 'restore', extra: { command?: string; backup_id?: string } = {}) {
+    if (!selectedId || busy || loading || !detail || user.role !== 'admin') return
+    const instanceName = detail?.name || selectedId
+    const description = action === 'start' ? '启动' : action === 'stop' ? '停止' : action === 'command' ? `发送单条命令“${extra.command}”` : action === 'backups' ? '创建备份' : `恢复备份 ${extra.backup_id}`
+    if (!window.confirm(`确认在原生实例“${instanceName}”（ID ${selectedId}）执行：${description}？${action === 'restore' ? '恢复将覆盖实例目录中的全部文件，必须先停服。' : action === 'backups' ? '创建整个实例目录的停服快照，必须先停服。' : '此操作将发送给原生运行时。'}`)) return
+    setBusy(true); setActionError(''); setNotice('')
+    try {
+      const receipt = await runNativeAction(selectedId, action, extra)
+      if (!receipt.success) throw new ApiError(502, 'RESULT_UNKNOWN', '未取得可靠操作回执。', null, null)
+      setNotice(`${description}请求已提交。${action === 'command' ? '仅确认命令已发送，请查看游戏日志核对执行结果。' : ''}`)
+      await refreshDetails(selectedId)
+      await refreshList()
+    } catch (failure) {
+      if (isExpired(failure)) return
+      const uncertain = failure instanceof ApiError && (failure.status === 0 || failure.status >= 500 || failure.code === 'RESULT_UNKNOWN')
+      setActionError(`${errorText(failure)}${uncertain ? ' 写操作结果可能尚未确认；请先手动刷新实例状态，再决定是否发起新操作。系统没有自动重试。' : ''}`)
+    } finally { setBusy(false) }
+  }
+
+  async function register(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || user.role !== 'admin') return
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const value = { id: String(form.get('id')).trim(), name: String(form.get('name')).trim(), jar: String(form.get('jar')).trim(), memory_mb: Number(form.get('memory_mb')) }
+    if (!window.confirm(`确认登记已有目录中的原生实例“${value.name}”（ID ${value.id}）？这会登记其服务器 JAR 与内存配置，不会创建目录。`)) return
+    setBusy(true); setActionError(''); setNotice('')
+    try {
+      const receipt = await registerNativeInstance({ ...value, confirm: true })
+      if (!receipt.success) throw new ApiError(502, 'RESULT_UNKNOWN', '未取得可靠登记回执。', null, null)
+      setNotice(`原生实例 ${value.id} 已登记。`)
+      await refreshList()
+      setSelectedId(value.id)
+      formElement.reset()
+    } catch (failure) {
+      if (isExpired(failure)) return
+      const uncertain = failure instanceof ApiError && (failure.status === 0 || failure.status >= 500 || failure.code === 'RESULT_UNKNOWN')
+      setActionError(`${errorText(failure)}${uncertain ? ' 登记结果可能尚未确认；请先刷新原生实例列表，再决定是否重新登记。系统没有自动重试。' : ''}`)
+    } finally { setBusy(false) }
+  }
+
+  function submitCommand(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const command = String(new FormData(event.currentTarget).get('command'))
+    if (!command || command.trim() !== command || /[\u0000-\u001f\u007f]/.test(command) || command.startsWith('/') || command.split(/\s+/)[0]?.toLowerCase() === 'stop') {
+      setActionError('请输入一条不含控制字符、首尾空格或前置 / 的游戏命令；停服请使用“停止”。')
+      return
+    }
+    void act('command', { command })
+  }
+
+  const unavailable = health === null
+  return <>
+    <div className="page-intro"><div><p className="eyebrow">原生 Java 运行服务</p><h2>原生实例</h2><p className="muted">管理独立原生运行时登记的实例。原生实例 ID 使用名称空间规则（小写字母、数字和短横线），与旧 MCSManager 数字实例 ID 分开。</p></div><button className="secondary-button" onClick={() => void refreshList()} disabled={loading || busy}>刷新列表</button></div>
+    <p className="remote-warning">备份与恢复需要实例停止。恢复会覆盖实例文件；请先核对备份。每个写操作都需单独确认，失败后不会自动重试。</p>
+    {notice && <p className="notice-banner" role="status">{notice}</p>}
+    {error && <p className="remote-warning" role="alert">{error}</p>}
+    {actionError && <p className="remote-warning" role="alert">{actionError}</p>}
+    {health && <p className="runtime-health" role="status">原生运行时：{health.status} · API {health.api_version}{health.platform ? ` · ${health.platform}` : ''}</p>}
+    {unavailable && !error && <p role="status">正在检查原生运行时…</p>}
+    {instances && <div className="runtime-layout">
+      <section className="detail-section runtime-list"><div className="runtime-section-heading"><h3>原生实例列表</h3><span>{instances.length} 个实例</span></div>
+        {!instances.length ? <p className="muted">暂无已登记的原生实例。</p> : <ul className="runtime-instance-list">{instances.map(instance => <li key={instance.id}><button className={`runtime-instance-choice${selectedId === instance.id ? ' selected' : ''}`} disabled={busy} onClick={() => setSelectedId(instance.id)}><strong>{instance.name}</strong><span className={`status-pill ${instance.state === 'running' ? 'running' : ''}`}>{stateLabels[instance.state] || instance.state}</span><code>{instance.id}</code></button></li>)}</ul>}
+      </section>
+      {selectedId && <section className="runtime-detail">
+        <section className="detail-section"><div className="runtime-section-heading"><h3>实例状态</h3><button className="secondary-button" disabled={loading || busy} onClick={() => void refreshDetails()}>刷新详情</button></div>
+          {detail ? <dl className="runtime-facts"><div><dt>名称</dt><dd>{detail.name}</dd></div><div><dt>原生实例 ID</dt><dd><code>{detail.id}</code></dd></div><div><dt>状态</dt><dd>{stateLabels[detail.state] || detail.state}</dd></div><div><dt>服务器 JAR</dt><dd>{detail.jar}</dd></div><div><dt>内存</dt><dd>{detail.memory_mb} MiB</dd></div><div><dt>进程 ID</dt><dd>{detail.pid ?? '无'}</dd></div><div><dt>启动就绪</dt><dd>{detail.ready ? '是' : '否'}</dd></div><div><dt>退出码</dt><dd>{detail.exit_code ?? '无'}</dd></div><div><dt>需要恢复</dt><dd>{detail.recovery_required ? '是' : '否'}</dd></div></dl> : <p role="status">实例状态尚未读取成功，请刷新详情。</p>}
+          {user.role === 'admin' && <div className="action-bar"><button className="primary-button" disabled={busy || loading || !detail} onClick={() => void act('start')}>启动</button><button className="secondary-button danger-button" disabled={busy || loading || !detail} onClick={() => void act('stop')}>停止</button><button className="secondary-button" disabled={busy || loading || !detail} onClick={() => void act('backups')}>创建备份</button></div>}
+        </section>
+        <section className="detail-section"><h3>玩家</h3>{players ? <><p>{players.online_count} / {players.max_players} · {players.refreshed ? '数据已刷新' : '上次可用数据'}</p>{players.players.length ? <p>{players.players.join('、')}</p> : <p className="muted">当前没有在线玩家。</p>}</> : <p className="muted">刷新实例详情以读取玩家列表。</p>}</section>
+        <section className="detail-section"><div className="runtime-section-heading"><h3>日志</h3><button className="secondary-button" disabled={loading || busy} onClick={() => void refreshDetails()}>刷新日志</button></div>{logs ? <><p className="muted">{logs.truncated ? '日志窗口已截断。' : '最近日志'}</p><pre className="runtime-logs">{logs.lines.length ? logs.lines.map(line => line.text).join('\n') : '暂无日志'}</pre></> : <p className="muted">刷新实例详情以读取日志。</p>}</section>
+        <section className="detail-section"><h3>备份元数据</h3>{backups === null ? <p className="muted">刷新实例详情以读取备份列表。</p> : !backups.length ? <p className="muted">暂无备份。</p> : <div className="table-scroll"><table className="data-table"><thead><tr><th>备份 ID</th><th>创建时间</th><th>大小</th><th>SHA-256</th>{user.role === 'admin' && <th>恢复</th>}</tr></thead><tbody>{backups.map(backup => <tr key={backup.id}><td><code>{backup.id}</code></td><td>{new Date(backup.created_at).toLocaleString()}</td><td>{(backup.bytes / 1024 / 1024).toFixed(1)} MiB</td><td><code>{backup.sha256}</code></td>{user.role === 'admin' && <td><button className="secondary-button danger-button" disabled={busy || loading || !detail} onClick={() => void act('restore', { backup_id: backup.id })}>恢复</button></td>}</tr>)}</tbody></table></div>}</section>
+        {user.role === 'admin' && <form className="form-panel management-form" onSubmit={submitCommand}><h3>发送单条游戏命令</h3><label>命令<input name="command" maxLength={512} required placeholder="例如：list" disabled={busy || loading || !detail} /></label><p className="field-help">每次只发送一条命令。停止实例请使用上方的“停止”操作。</p><button className="primary-button" disabled={busy || loading || !detail}>发送命令</button></form>}
+      </section>}
+    </div>}
+    {user.role === 'admin' && !unavailable && <form className="form-panel management-form runtime-register" onSubmit={register}><h3>登记已有原生实例目录</h3><p className="field-help">先由运维准备运行主机上的 <code>&lt;MC_RUNTIME_DATA&gt;/instances/&lt;id&gt;/</code>、可信服务器 JAR 与已同意 EULA 的 eula.txt。登记仅保存配置，不会创建目录或下载服务端。</p><div className="runtime-register-fields"><label>原生实例 ID<input name="id" required pattern="[a-z0-9][a-z0-9-]{0,47}" maxLength={48} placeholder="例如 survival-east" disabled={busy} /></label><label>显示名称<input name="name" required maxLength={100} disabled={busy} /></label><label>服务器 JAR 文件名<input name="jar" required pattern="[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.jar" maxLength={105} placeholder="server.jar" disabled={busy} /></label><label>内存（MiB）<input name="memory_mb" type="number" min={256} max={16384} step={1} defaultValue={2048} required disabled={busy} /></label></div><button className="primary-button" disabled={busy}>登记实例</button></form>}
+  </>
+}
