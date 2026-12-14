@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, createBackup, getBackup, getBackupCapability, getBackups, getServer, listServers, login, logout, me, type BackupCapability, type BackupJob, type Detail, type Server, type User } from './api/client'
 import { DashboardPage } from './DashboardPage'
+import { NativeRuntimePage } from './NativeRuntimePage'
 import { CatalogPage, GamerulesPage, NodesPage, PlayersPage, ServerDetailPage, ToolsPage, WhitelistPage } from './ManagementPages'
 import { bytes, players, safeRedirect, statusText, vuePath } from './paths'
 
@@ -50,6 +51,7 @@ export function App() {
     <Route path="/gamerules" element={user ? <Shell user={user} onLogout={expire} title="世界规则"><GamerulesPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/whitelist" element={user ? <Shell user={user} onLogout={expire} title="白名单管理"><WhitelistPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/backups" element={user ? <Shell user={user} onLogout={expire}><Backups onExpired={expire} role={user.role} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
+    <Route path="/native-runtime" element={user ? <Shell user={user} onLogout={expire} title="原生实例"><NativeRuntimePage user={user} onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/" element={<Navigate replace to="/dashboard" />} />
     <Route path="*" element={<main className="session-loading"><h1>页面不存在</h1><Link to="/servers">React 实例列表</Link> · <a href="/dashboard">返回 Vue</a></main>} />
   </Routes>
@@ -70,7 +72,7 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
   return <main className="login-page"><section className="login-panel"><div className="login-brand"><Brand /></div><p className="eyebrow">服务器管理控制台 · React</p><h1>登录管理面板</h1><p className="muted">使用管理员或只读账号继续。</p><form className="login-form" onSubmit={submit}><label>用户名<input name="username" autoComplete="username" maxLength={64} required autoFocus /></label><label>密码<input name="password" type="password" autoComplete="current-password" maxLength={256} required /></label>{error != null && <ErrorNotice error={error} />}<button className="primary-button" disabled={busy}>{busy ? '登录中…' : '登录'}</button></form><p className="stage-note">与 Vue 共用登录会话。</p><a href="/login?legacy=vue">返回 Vue 登录</a></section></main>
 }
 const groups = [
-  { label: '总览', items: [['仪表盘', '/dashboard', '▦'], ['服务器', '/servers', '▤']] },
+  { label: '总览', items: [['仪表盘', '/dashboard', '▦'], ['服务器', '/servers', '▤'], ['原生实例', '/native-runtime', '◇']] },
   { label: '服务器管理', items: [['玩家', '/players', '♙'], ['管理工具', '/tools', '⚒'], ['世界规则', '/gamerules', '≡'], ['白名单', '/whitelist', '◇'], ['备份', '/backups', '▣']] },
   { label: '资源与设置', items: [['物品图鉴 / Buff', '/catalog', '▧'], ['节点设置', '/nodes', '⌘']] },
 ]

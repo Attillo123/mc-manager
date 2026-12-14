@@ -32,7 +32,8 @@ describe('session and page contracts', () => {
   })
   it('distinguishes loading, empty data and permission errors', async () => {
     let resolve!: (value: Response) => void
-    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/auth/me') ? Promise.resolve(json(user)) : new Promise<Response>(done => { resolve = done })))
+    const pendingList = new Promise<Response>(done => { resolve = done })
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/auth/me') ? Promise.resolve(json(user)) : pendingList))
     mount('/servers')
     expect(await screen.findByText('正在加载实例…')).toBeTruthy()
     resolve(json([]))

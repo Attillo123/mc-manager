@@ -6,3 +6,28 @@
 .error-state button { margin-top: 10px; }
 .logout-error { padding: 12px 6px; }
 .detail-section pre { white-space: pre-wrap; overflow-wrap: anywhere; color: #b5c3b1; }
+
+.runtime-health { margin: 14px 0; color: #b7d5a6; font-size: 12px; }
+.page-intro > .secondary-button { flex-shrink: 0; }
+.runtime-layout { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 18px; }
+.runtime-list { margin-top: 0; }
+.runtime-detail { min-width: 0; }
+.runtime-detail .detail-section:first-child { margin-top: 0; }
+.runtime-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+.runtime-section-heading h3 { margin: 0; }
+.runtime-section-heading > span { color: #879889; font-size: 12px; }
+.runtime-instance-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.runtime-instance-choice { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: #1b231c; text-align: left; cursor: pointer; }
+.runtime-instance-choice:hover, .runtime-instance-choice.selected { border-color: #557345; background: #202d20; }
+.runtime-instance-choice code { grid-column: 1 / -1; color: #82917e; font-size: 11px; }
+.runtime-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin: 0 0 18px; }
+.runtime-facts > div { min-width: 0; }
+.runtime-facts dt { color: #879889; font-size: 11px; }
+.runtime-facts dd { margin: 4px 0 0; overflow-wrap: anywhere; color: #d2ddcd; font-size: 13px; }
+.runtime-logs { max-height: 360px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: #111712; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.runtime-register { max-width: none; }
+.runtime-register-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.runtime-register .field-help { margin: 0; }
+.runtime-register code, .runtime-instance-choice code, .runtime-facts code, .data-table code { overflow-wrap: anywhere; }
+@media (max-width: 900px) { .runtime-layout { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .runtime-facts, .runtime-register-fields { grid-template-columns: 1fr; } }
