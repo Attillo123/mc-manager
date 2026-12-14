@@ -136,7 +136,7 @@ def main():
             process.terminate()
             process.wait(timeout=45)
             process = runtime()
-            assert call("list")[0]["ref"]["id"] == "smoke", "registration must survive a daemon restart"
+            assert call("list")[0]["id"] == "smoke", "registration must survive a daemon restart"
             call("start", "smoke", expected=2)
             first = call("start", "smoke", "--confirm")
             wait_for(lambda: call("status", "smoke")["ready"], timeout=180)
