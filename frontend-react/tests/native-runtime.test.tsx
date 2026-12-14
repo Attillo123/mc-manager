@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { NativeRuntimePage } from '../src/NativeRuntimePage'
 import { safeRedirect } from '../src/paths'
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 const viewer = { id: 1, username: 'viewer', role: 'viewer', is_active: true } as const
 const admin = { ...viewer, role: 'admin' } as const
 const instance = { id: 'survival-east', name: 'Survival East', jar: 'server.jar', memory_mb: 2048, state: 'running', ready: true, pid: 411, exit_code: null, recovery_required: false }
@@ -23,6 +23,28 @@ describe('native runtime page', () => {
     mount(viewer)
     expect(await screen.findByText(/请运维人员配置并启用 NATIVE_RUNTIME_URL 与 NATIVE_RUNTIME_TOKEN/)).toBeTruthy()
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/api/v1/runtime/health'])
+  })
+
+  it.each([
+    { status: 404, message: 'Not found', requestId: 'disabled-ref', expected: '原生运行时尚未启用。' },
+    { status: 503, message: '原生运行服务暂不可用。', requestId: 'offline-ref', expected: '原生运行服务当前不可用。原生运行服务暂不可用。（请求编号：offline-ref）' },
+    { status: 502, message: '原生运行服务请求超时。', requestId: 'timeout-ref', expected: '原生运行服务当前不可用。原生运行服务请求超时。（请求编号：timeout-ref）' },
+    { status: 0, message: '', requestId: '', expected: '原生运行服务当前不可用。请求超时或连接中断，请核对状态后再试。' },
+  ])('distinguishes health failure $status and never automatically retries it', async ({ status, message, requestId, expected }) => {
+    vi.useFakeTimers()
+    const fetcher = vi.fn(async (_url: string) => {
+      if (status === 0) throw new TypeError('Failed to fetch')
+      return json({ message, request_id: requestId }, status)
+    })
+    vi.stubGlobal('fetch', fetcher)
+    await act(async () => { mount(viewer) })
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain(expected)
+    if (status === 404) expect(alert.textContent).toContain('NATIVE_RUNTIME_URL')
+    else expect(alert.textContent).not.toContain('NATIVE_RUNTIME_URL')
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/api/v1/runtime/health'])
+    expect(screen.queryByText('暂无已登记的原生实例。')).toBeNull()
   })
 
   it('shows read-only native instance details to viewers without exposing write controls', async () => {

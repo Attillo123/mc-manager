@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, getNativeBackups, getNativeInstance, getNativeLogs, getNativePlayers, getNativeRuntimeHealth, listNativeInstances, registerNativeInstance, runNativeAction, type NativeBackup, type NativeInstance, type NativeLogPage, type NativePlayers, type NativeRuntimeHealth, type User } from './api/client'
 
 const stateLabels: Record<string, string> = { unknown: '未知', stopped: '已停止', starting: '启动中', running: '运行中', stopping: '停止中', failed: '失败', 'recovery-required': '需要恢复' }
-const unavailableText = '原生运行时当前不可用。请运维人员配置并启用 NATIVE_RUNTIME_URL 与 NATIVE_RUNTIME_TOKEN；此页面不会转发到旧 MCSManager 实例。'
+const unavailableText = '原生运行时尚未启用。请运维人员配置并启用 NATIVE_RUNTIME_URL 与 NATIVE_RUNTIME_TOKEN；此页面不会转发到旧 MCSManager 实例。'
 const errorText = (failure: unknown) => failure instanceof ApiError ? `${failure.status === 403 ? '权限不足：' : ''}${failure.message}${failure.requestId ? `（请求编号：${failure.requestId}）` : ''}` : '请求失败，请查看连接状态后再操作。'
 
 export function NativeRuntimePage({ user, onExpired }: { user: User; onExpired?: () => void }) {
@@ -41,7 +41,10 @@ export function NativeRuntimePage({ user, onExpired }: { user: User; onExpired?:
       }
     } catch (failure) {
       if (!alive.current || isExpired(failure)) return
-      setHealth(null); setInstances(null); setError(failure instanceof ApiError && failure.status === 403 ? errorText(failure) : unavailableText)
+      setHealth(null); setInstances(null)
+      setError(failure instanceof ApiError && failure.status === 404 ? unavailableText
+        : failure instanceof ApiError && failure.status === 403 ? errorText(failure)
+          : `原生运行服务当前不可用。${errorText(failure)}`)
     } finally { setLoading(false) }
   }
 
