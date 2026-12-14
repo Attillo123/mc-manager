@@ -73,6 +73,9 @@ test('native routes enforce live admin permission, confirmation, validation, and
     assert.deepEqual((await app.inject({ url: '/api/v1/runtime/instances/survival/logs', headers })).json(), { epoch: 'abc123', next_cursor: 4, truncated: false, lines: [{ seq: 3, text: 'line' }] })
     assert.deepEqual((await app.inject({ url: '/api/v1/runtime/instances/survival/players', headers })).json(), { players: ['Steve'], online_count: 1, max_players: 20, refreshed: true })
     assert.deepEqual((await app.inject({ url: '/api/v1/runtime/instances/survival/backups', headers })).json(), [{ id: 'a'.repeat(32), created_at: '2026-01-01T00:00:00Z', bytes: 10, sha256: 'b'.repeat(64) }])
+    const backupReceipt = await app.inject({ method: 'POST', url: '/api/v1/runtime/instances/survival/backups', headers, payload: JSON.stringify({ confirm: true }) })
+    assert.equal(backupReceipt.statusCode, 200)
+    assert.equal(backupReceipt.json().success, true)
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/runtime/instances/survival/start', headers, payload: JSON.stringify({ confirm: true, shell: 'rm -rf /' }) })).statusCode, 422)
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/servers/1/start', headers, payload: {} })).statusCode, 404)
     const callsBeforeInvalidPaths = calls.length
