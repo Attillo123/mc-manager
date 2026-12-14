@@ -134,6 +134,41 @@
         "title": "BackupRequest",
         "type": "object"
       },
+      "Command": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Command",
+            "type": "string"
+          },
+          "confirm": {
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm",
+          "command"
+        ],
+        "title": "Command",
+        "type": "object"
+      },
+      "Confirm": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "Confirm",
+        "type": "object"
+      },
       "EffectRequest": {
         "additionalProperties": false,
         "properties": {
@@ -614,6 +649,46 @@
         "title": "PlayerSummary",
         "type": "object"
       },
+      "Registration": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "jar": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\\.jar$",
+            "title": "Jar",
+            "type": "string"
+          },
+          "memory_mb": {
+            "maximum": 16384.0,
+            "minimum": 256.0,
+            "title": "Memory Mb",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm",
+          "id",
+          "name",
+          "jar",
+          "memory_mb"
+        ],
+        "title": "Registration",
+        "type": "object"
+      },
       "ResourceEntry": {
         "additionalProperties": false,
         "properties": {
@@ -701,6 +776,26 @@
           "id"
         ],
         "title": "ResourceEntry",
+        "type": "object"
+      },
+      "Restore": {
+        "additionalProperties": false,
+        "properties": {
+          "backup_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Backup Id",
+            "type": "string"
+          },
+          "confirm": {
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm",
+          "backup_id"
+        ],
+        "title": "Restore",
         "type": "object"
       },
       "RuleCatalog": {
@@ -891,6 +986,40 @@
           "value"
         ],
         "title": "RuleValueRequest",
+        "type": "object"
+      },
+      "RuntimeHealth": {
+        "properties": {
+          "api_version": {
+            "const": "v1",
+            "title": "Api Version",
+            "type": "string"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "service": {
+            "const": "mc-runtime",
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "api_version",
+          "status",
+          "capabilities"
+        ],
+        "title": "RuntimeHealth",
         "type": "object"
       },
       "ServerDetail": {
@@ -2062,6 +2191,742 @@
         "summary": "Test Node",
         "tags": [
           "nodes"
+        ]
+      }
+    },
+    "/api/v1/runtime/health": {
+      "get": {
+        "operationId": "runtime_health_api_v1_runtime_health_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeHealth"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Runtime Health",
+        "tags": [
+          "runtime"
+        ]
+      }
+    },
+    "/api/v1/runtime/instances": {
+      "get": {
+        "operationId": "instances_api_v1_runtime_instances_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Instances",
+        "tags": [
+          "native instances"
+        ]
+      },
+      "post": {
+        "operationId": "register_api_v1_runtime_instances_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/instances/{instance_id}": {
+      "get": {
+        "operationId": "status_api_v1_runtime_instances__instance_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/instances/{instance_id}/backups": {
+      "get": {
+        "operationId": "backups_api_v1_runtime_instances__instance_id__backups_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Backups",
+        "tags": [
+          "native instances"
+        ]
+      },
+      "post": {
+        "operationId": "backup_api_v1_runtime_instances__instance_id__backups_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Backup",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/instances/{instance_id}/command": {
+      "post": {
+        "operationId": "command_api_v1_runtime_instances__instance_id__command_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Command"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Command",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/instances/{instance_id}/logs": {
+      "get": {
+        "operationId": "logs_api_v1_runtime_instances__instance_id__logs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "epoch",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 32,
+              "pattern": "^[a-f0-9]*$",
+              "title": "Epoch",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Logs",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/instances/{instance_id}/players": {
+      "get": {
+        "operationId": "players_api_v1_runtime_instances__instance_id__players_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Players",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/instances/{instance_id}/restore": {
+      "post": {
+        "operationId": "restore_api_v1_runtime_instances__instance_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Restore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/instances/{instance_id}/start": {
+      "post": {
+        "operationId": "start_api_v1_runtime_instances__instance_id__start_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/instances/{instance_id}/stop": {
+      "post": {
+        "operationId": "stop_api_v1_runtime_instances__instance_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop",
+        "tags": [
+          "native instances"
         ]
       }
     },

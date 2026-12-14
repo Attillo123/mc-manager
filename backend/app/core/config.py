@@ -1,6 +1,7 @@
 import json
 from functools import lru_cache
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
 from pydantic import Field, field_validator, model_validator
@@ -19,6 +20,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=480, ge=1, le=1440)
     initial_admin_username: str | None = None
     initial_admin_password: str | None = None
+    runtime_url: str | None = None
+    runtime_token: str | None = Field(default=None, repr=False)
     auth_users_owner: Literal['python', 'typescript'] = 'python'
     nodes_owner: Literal['python', 'typescript'] = 'python'
     lifecycle_owner: Literal['python', 'typescript'] = 'python'
@@ -41,6 +44,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def production_config(self) -> "Settings":
+        if self.runtime_url:
+            address = urlsplit(self.runtime_url)
+            if address.scheme not in ("http", "https") or not address.hostname or address.username is not None or address.password is not None or address.query or address.fragment or address.path not in ("", "/"):
+                raise ValueError("RUNTIME_URL must be an HTTP(S) origin without credentials, path or query")
+            token = self.runtime_token or ""
+            if len(token) < 32 or token.strip() != token or "\r" in token or "\n" in token:
+                raise ValueError("RUNTIME_TOKEN must contain at least 32 characters without surrounding whitespace")
         if self.shared_game_owner == 'typescript' and self.nodes_owner != 'typescript':
             raise ValueError('TypeScript shared game requires TypeScript nodes ownership')
         if self.commands_owner == 'typescript' and self.nodes_owner != 'typescript':
@@ -50,7 +60,6 @@ class Settings(BaseSettings):
         if self.backups_owner == 'typescript' and self.nodes_owner != 'typescript':
             raise ValueError('TypeScript backups require TypeScript nodes ownership')
         if self.nodes_owner == 'typescript':
-            from urllib.parse import urlsplit
             origin = urlsplit(self.nodes_service_origin)
             if origin.scheme not in {'http', 'https'} or not origin.netloc or origin.username or origin.password or origin.path not in {'', '/'} or origin.query or origin.fragment:
                 raise ValueError('NODES_SERVICE_ORIGIN must be a trusted server-configured origin')

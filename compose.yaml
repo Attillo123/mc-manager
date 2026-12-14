@@ -24,6 +24,8 @@ services:
       BACKEND_CORS_ORIGINS: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
       INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      RUNTIME_URL: ${RUNTIME_URL:-}
+      RUNTIME_TOKEN: ${MC_RUNTIME_TOKEN:-}
       AUTH_USERS_OWNER: typescript
       NODES_OWNER: typescript
       LIFECYCLE_OWNER: typescript
@@ -109,6 +111,21 @@ services:
     depends_on:
       backend-ts:
         condition: service_healthy
+    restart: unless-stopped
+  runtime:
+    profiles: ["runtime"]
+    build: ./runtime
+    environment:
+      MC_RUNTIME_LISTEN: 0.0.0.0:8090
+      MC_RUNTIME_TOKEN: ${MC_RUNTIME_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 volumes:
   postgres_data:

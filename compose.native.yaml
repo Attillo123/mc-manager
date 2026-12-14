@@ -1,0 +1,19 @@
+# Add to compose.yaml; provision the bind directory for UID/GID 65532 first.
+services:
+  runtime:
+    build:
+      context: ./runtime
+      target: native
+    environment:
+      MC_RUNTIME_DATA: /data
+      MC_RUNTIME_JAVA: /opt/java/openjdk/bin/java
+    volumes:
+      - type: bind
+        source: ${MC_RUNTIME_DATA_PATH:?set an absolute MC_RUNTIME_DATA_PATH}
+        target: /data
+    ports:
+      - "${MC_GAME_BIND:-127.0.0.1}:${MC_GAME_PORT:-25565}:25565"
+    tmpfs:
+      - /tmp:uid=65532,gid=65532,mode=1770
+    init: true
+    stop_grace_period: 45s

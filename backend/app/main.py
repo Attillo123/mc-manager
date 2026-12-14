@@ -12,9 +12,11 @@ from app.api.backups import router as backups_router
 from app.api.catalog import router as catalog_router
 from app.api.gamerules import router as gamerules_router
 from app.api.health import router as health_router
+from app.api.native import router as native_router
 from app.api.nodes import router as nodes_router
 from app.api.players import commands_router as player_commands_router
 from app.api.players import router as players_router
+from app.api.runtime import router as runtime_router
 from app.api.servers import discovery_router, list_router
 from app.api.servers import router as servers_router
 from app.api.tools import commands_router as tool_commands_router
@@ -125,6 +127,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(health_router, prefix="/api/v1")
+app.include_router(runtime_router, prefix="/api/v1")
+app.include_router(native_router, prefix="/api/v1")
 if settings.nodes_owner == 'python':
     app.include_router(nodes_router, prefix="/api/v1")
 app.include_router(list_router, prefix='/api/v1')
