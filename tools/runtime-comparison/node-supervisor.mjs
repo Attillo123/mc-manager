@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
@@ -7,11 +7,17 @@ import { performance } from 'node:perf_hooks'
 const fixture = process.argv[process.argv.indexOf('--fixture') + 1]
 const java = process.argv[process.argv.indexOf('--java') + 1]
 const classes = process.argv[process.argv.indexOf('--classes') + 1]
+const crashIndex = process.argv.indexOf('--crash-file')
+const durationIndex = process.argv.indexOf('--duration-ms')
+const crashFile = crashIndex >= 0 ? process.argv[crashIndex + 1] : undefined
+const durationValue = durationIndex >= 0 ? process.argv[durationIndex + 1] : undefined
+const durationMs = Number.isInteger(Number(durationValue)) ? Number(durationValue) : 500
 if (!fixture || !java || !classes) throw new Error('--fixture, --java and --classes are required')
 
 const folder = mkdtempSync(join(tmpdir(), 'mc-runtime-node-'))
 const marker = join(folder, 'helper-stopped')
 const logs = []
+let totalLines = 0
 const started = performance.now()
 const child = spawn(java, ['-cp', classes, 'FixtureServer', marker], {
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -24,6 +30,7 @@ const read = chunk => {
     if (!line) continue
     if (line === 'READY') readyAt ??= performance.now()
     if (line.startsWith('HELPER_PID=')) helperPid = Number(line.slice(11))
+    totalLines += 1
     if (logs.length < 1000) logs.push(line)
   }
 }
@@ -35,7 +42,11 @@ await new Promise((resolve, reject) => {
     if (readyAt) { clearInterval(timer); resolve() }
   }, 5)
 })
-await new Promise(resolve => setTimeout(resolve, 500))
+if (crashFile) {
+  writeFileSync(crashFile, JSON.stringify({ pid: child.pid, marker, platform: process.platform }))
+  await new Promise(() => {})
+}
+await new Promise(resolve => setTimeout(resolve, durationMs))
 const stopStarted = performance.now()
 if (process.platform === 'linux') process.kill(-child.pid, 'SIGTERM')
 else child.kill('SIGTERM')
@@ -49,6 +60,7 @@ const result = {
   ready_ms: Math.round(readyAt - started),
   stop_ms: Math.round(performance.now() - stopStarted),
   log_lines: logs.length,
+  total_log_lines: totalLines,
   helper_stopped: existsSync(marker),
   helper_pid_seen: Number.isInteger(helperPid),
   exit,

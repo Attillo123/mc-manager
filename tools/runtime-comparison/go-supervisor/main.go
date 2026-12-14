@@ -18,6 +18,7 @@ type result struct {
 	ReadyMS       int64  `json:"ready_ms"`
 	StopMS        int64  `json:"stop_ms"`
 	LogLines      int    `json:"log_lines"`
+	TotalLogLines int    `json:"total_log_lines"`
 	HelperStopped bool   `json:"helper_stopped"`
 	HelperSeen    bool   `json:"helper_pid_seen"`
 	Platform      string `json:"platform"`
@@ -26,6 +27,8 @@ type result struct {
 func main() {
 	java := flag.String("java", "java", "Java executable")
 	classes := flag.String("classes", "", "compiled fixture class directory")
+	crashFile := flag.String("crash-file", "", "write metadata and wait for supervisor termination")
+	durationMS := flag.Int("duration-ms", 500, "log collection duration")
 	flag.Parse()
 	if *classes == "" {
 		panic("--classes is required")
@@ -43,6 +46,7 @@ func main() {
 	if err = cmd.Start(); err != nil { panic(err) }
 	ready := make(chan struct{})
 	logs := 0
+	totalLogs := 0
 	helperSeen := false
 	helperPID := 0
 	go func() {
@@ -56,7 +60,8 @@ func main() {
 				}
 			}
 			if line == "READY" { select { case <-ready: default: close(ready) } }
-			logs++
+			totalLogs++
+			if logs < 1000 { logs++ }
 		}
 	}()
 	select {
@@ -66,7 +71,12 @@ func main() {
 		panic("fixture did not become ready")
 	}
 	readyMS := time.Since(started).Milliseconds()
-	time.Sleep(500 * time.Millisecond)
+	if *crashFile != "" {
+		metadata, _ := json.Marshal(map[string]any{"pid": cmd.Process.Pid, "marker": marker, "platform": platformName()})
+		if err := os.WriteFile(*crashFile, metadata, 0600); err != nil { panic(err) }
+		select {}
+	}
+	time.Sleep(time.Duration(*durationMS) * time.Millisecond)
 	stopStarted := time.Now()
 	terminateProcess(cmd)
 	_ = cmd.Wait()
@@ -76,6 +86,6 @@ func main() {
 	stopMS := time.Since(stopStarted).Milliseconds()
 	time.Sleep(100 * time.Millisecond)
 	_, markerErr := os.Stat(marker)
-	data, _ := json.Marshal(result{Implementation: "go", ReadyMS: readyMS, StopMS: stopMS, LogLines: logs, HelperStopped: markerErr == nil, HelperSeen: helperSeen, Platform: platformName()})
+	data, _ := json.Marshal(result{Implementation: "go", ReadyMS: readyMS, StopMS: stopMS, LogLines: logs, TotalLogLines: totalLogs, HelperStopped: markerErr == nil, HelperSeen: helperSeen, Platform: platformName()})
 	fmt.Println(string(data))
 }
