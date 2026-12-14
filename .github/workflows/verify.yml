@@ -390,7 +390,14 @@ jobs:
       - run: npm --prefix frontend ci && npm --prefix frontend-react ci
       - run: npm --prefix frontend test && npm --prefix frontend run build
       - run: npm --prefix frontend-react run api:check && npm --prefix frontend-react test && npm --prefix frontend-react run build
-      - run: cd frontend-react && npx playwright install --with-deps chromium
+      - name: Install Chromium and system dependencies
+        run: |
+          for source in /etc/apt/sources.list.d/*; do
+            if sudo grep -q 'packages.microsoft.com' "$source" 2>/dev/null; then
+              sudo mv "$source" "/tmp/$(basename "$source").disabled"
+            fi
+          done
+          cd frontend-react && npx playwright install --with-deps chromium
       - name: Run backup ownership, recovery, React/Vue, Nginx and rollback contracts
         env:
           PILOT_TEST_LOG_DIR: /tmp/backups-contract
