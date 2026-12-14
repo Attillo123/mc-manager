@@ -1,6 +1,7 @@
 import pg from 'pg'
 import { decryptSecret, encryptSecret } from './fernet.js'
-import { PanelClient, PanelError } from './panel.js'
+import { PanelError } from './panel.js'
+import { McsManagerAdapter } from './mcsmanager-adapter.js'
 import type { LifecycleAction } from './panel.js'
 import { HttpFailure } from './users.js'
 import type { components } from '../../frontend-react/src/api/schema.js'
@@ -76,7 +77,7 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
     if (!row) throw new HttpFailure(404, '节点不存在')
     return row
   }
-  const panel = (row: NodeRow) => new PanelClient(row.base_url, decryptSecret(row.api_key_encrypted, key), fetchPanel)
+  const panel = (row: NodeRow) => McsManagerAdapter.connect(row.id, row.base_url, decryptSecret(row.api_key_encrypted, key), fetchPanel)
   async function serverContext(client: pg.PoolClient, id: number) {
     let server = (await client.query<Server>(`SELECT ${serverColumns} FROM public.server_instances WHERE id=$1`, [id])).rows[0]
     if (!server) throw new HttpFailure(404, '服务器不存在')
@@ -95,7 +96,7 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
     await client.query('UPDATE public.server_instances SET name=$2,instance_type=$3,reported_version=$4,last_status=$5,last_synced_at=clock_timestamp() WHERE id=$1', [server.id, remote.name, remote.instance_type, remote.reported_version, remote.status])
     return { ...local, name: remote.name, instance_type: remote.instance_type, reported_version: remote.reported_version, last_status: remote.status, current_players: remote.current_players, max_players: remote.max_players, remote_status: remote.status, process_info: remote.process_info, disk_usage: remote.disk_usage }
   }
-  async function backupCapabilityFor(server: Server, row: NodeRow, remote: PanelClient, status: string): Promise<BackupCapability> {
+  async function backupCapabilityFor(server: Server, row: NodeRow, remote: McsManagerAdapter, status: string): Promise<BackupCapability> {
     try {
       const fileTaskCount = await remote.fileStatus(server.remote_daemon_id, server.remote_instance_id)
       const directories = (await remote.rootDirectories(server.remote_daemon_id, server.remote_instance_id)).filter(validBackupTarget)
@@ -112,7 +113,7 @@ export function nodesDatabase(connectionString: string, key: Buffer, fetchPanel:
       return { available: false, state: unsupported ? 'unsupported' : 'unavailable', message: unsupported ? '该节点未提供兼容的文件备份接口。' : `备份能力暂不可用：${failure.message}`, directories: [], suggested_directory: null }
     }
   }
-  async function reconcileBackup(client: pg.PoolClient, job: BackupRow, remote: PanelClient, daemon: string, instance: string) {
+  async function reconcileBackup(client: pg.PoolClient, job: BackupRow, remote: McsManagerAdapter, daemon: string, instance: string) {
     const expired = Date.now() > new Date(job.deadline_at).getTime()
     if (['queued', 'running'].includes(job.status) && expired) {
       job.status = 'unknown'
