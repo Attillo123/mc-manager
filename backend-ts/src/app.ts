@@ -11,6 +11,7 @@ import { registerCatalog } from './catalog.js'
 import { registerCommands } from './commands.js'
 import { registerSharedGame } from './shared-http.js'
 import { registerBackups } from './backups.js'
+import { registerNativeRoutes } from './native-routes.js'
 
 type ErrorBody = { code: string; message: string; detail: unknown }
 const unavailable: ErrorBody = {
@@ -23,13 +24,13 @@ const internal: ErrorBody = {
 }
 function isRecord(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === 'object' && !Array.isArray(value) }
 
-export function createApp(settings: Config, store: { list(): Promise<Server[]>; health?(): Promise<void>; userStore?: UserStore; nodes?: NodesStore }, fetchAuth: typeof fetch = fetch) {
+export function createApp(settings: Config, store: { list(): Promise<Server[]>; health?(): Promise<void>; userStore?: UserStore; nodes?: NodesStore }, fetchAuth: typeof fetch = fetch, fetchRuntime: typeof fetch = fetch) {
   const app = Fastify({
     trustProxy: true, exposeHeadRoutes: false, logController: new LogController({ disableRequestLogging: true }),
     genReqId: () => randomUUID().replaceAll('-', ''), requestIdHeader: false,
     logger: { level: 'error', redact: ['req.headers.cookie', 'req.headers.authorization'] },
   })
-  if (settings.auth) installAuthParsing(app, !!settings.nodes, !!settings.commands, !!settings.sharedGame, !!settings.backups)
+  if (settings.auth) installAuthParsing(app, !!settings.nodes, !!settings.commands, !!settings.sharedGame, !!settings.backups, !!settings.nativeRuntime)
   app.addHook('onSend', async (_request, reply, payload) => {
     if (settings.auth && String(reply.getHeader('Content-Type')).startsWith('application/json')) reply.header('Content-Type', 'application/json')
     return payload
@@ -72,7 +73,14 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
       if (sharedMethods && path.includes('%') && !/^\/api\/v1\/servers\/[^/%]+\/gamerules\/[a-z0-9_.-]+%3[Aa][A-Za-z][A-Za-z0-9_]*\/?$/.test(path)) return reply.callNotFound()
       const backupMethods = settings.backups && /^\/api\/v1\/servers\/[^/?%]+\/backup\/[^/?%]+$/.test(canonical) ? ['GET']
         : settings.backups && /^\/api\/v1\/servers\/[^/?%]+\/(?:backups|backup(?:\/capability)?)$/.test(canonical) ? (canonical.endsWith('/backup') ? ['POST'] : ['GET']) : undefined
-      const methods = sharedMethods || backupMethods || (settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
+      if (settings.nativeRuntime && path.includes('%') && path.startsWith('/api/v1/runtime/')) return reply.callNotFound()
+      const nativeMethods = settings.nativeRuntime && canonical === '/api/v1/runtime/health' ? ['GET']
+        : settings.nativeRuntime && canonical === '/api/v1/runtime/instances' ? ['GET', 'POST']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+$/.test(canonical) ? ['GET']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:logs|players)$/.test(canonical) ? ['GET']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/backups$/.test(canonical) ? ['GET', 'POST']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:start|stop|command|backups|restore)$/.test(canonical) ? ['POST'] : undefined
+      const methods = sharedMethods || backupMethods || nativeMethods || (settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
         : settings.commands && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/(?:give|effect|teleport|fill)|players\/[^/]+\/(?:kick|ban|pardon|message))$/.test(canonical) ? ['POST']
         : settings.catalog && /^\/api\/v1\/servers\/[^/]+\/tools\/options$/.test(canonical) ? ['GET']
         : settings.lifecycle && /^\/api\/v1\/servers\/[^/]+\/(start|stop|restart|save)$/.test(canonical) ? ['POST']
@@ -110,6 +118,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
   if (settings.auth) {
     if (!store.userStore) throw new Error('Auth/users store required')
     registerUsers(app, store.userStore, settings.auth)
+    if (settings.nativeRuntime) registerNativeRoutes(app, store.userStore, settings.auth, settings.nativeRuntime, fetchRuntime)
     if (settings.nodes) {
       if (!store.nodes) throw new Error('Node store required')
       registerNodes(app, store.nodes, store.userStore, settings.auth)

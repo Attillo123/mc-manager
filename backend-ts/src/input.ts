@@ -2,8 +2,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HttpFailure } from './users.js'
 export const jsonFloatFields = Symbol('jsonFloatFields')
 
-function needsBody(request: FastifyRequest, nodes: boolean, commands:boolean, sharedGame:boolean, backups:boolean) {
+function needsBody(request: FastifyRequest, nodes: boolean, commands:boolean, sharedGame:boolean, backups:boolean, nativeRuntime:boolean) {
   const path = request.raw.url?.split('?')[0]
+  if (nativeRuntime && request.method === 'POST' && /^\/api\/v1\/runtime\/instances(?:\/[a-z0-9][a-z0-9-]{0,47}\/(?:start|stop|command|backups|restore))?$/.test(path || '')) return true
   return sharedGame && (request.method==='POST' && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/locate|whitelist\/players)$/.test(path||'') || request.method==='PUT' && /^\/api\/v1\/servers\/[^/]+\/gamerules\/[^/]+$/.test(path||''))
     || commands && request.method==='POST' && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/(?:give|effect|teleport|fill)|players\/[^/]+\/message)$/.test(path||'')
     || nodes && (request.method === 'POST' && path === '/api/v1/nodes' || request.method === 'PATCH' && /^\/api\/v1\/nodes\/[^/]+$/.test(path || ''))
@@ -12,15 +13,15 @@ function needsBody(request: FastifyRequest, nodes: boolean, commands:boolean, sh
     || request.method === 'PATCH' && /^\/api\/v1\/users\/[^/]+$/.test(path || '')
 }
 
-export function installAuthParsing(app: FastifyInstance, nodes = false, commands=false, sharedGame=false, backups=false) {
+export function installAuthParsing(app: FastifyInstance, nodes = false, commands=false, sharedGame=false, backups=false, nativeRuntime=false) {
   app.removeContentTypeParser('application/json')
   const parser = (request: FastifyRequest, body: string, done: (error: Error | null, result?: unknown) => void) => {
-    if (!needsBody(request, nodes,commands,sharedGame,backups)) return done(null, body)
+    if (!needsBody(request, nodes,commands,sharedGame,backups,nativeRuntime)) return done(null, body)
     if (!body.length) return done(null, undefined)
     try {
       const floats=new WeakMap<object,Set<string>>()
       const parsed=JSON.parse(body,function(this:object,key:string,value:unknown,context?:{source?:string}) {
-        if((commands || sharedGame) && typeof value==='number' && context?.source && /[.eE]/.test(context.source)) {
+        if((commands || sharedGame || nativeRuntime) && typeof value==='number' && context?.source && /[.eE]/.test(context.source)) {
           const keys=floats.get(this)||new Set<string>(); keys.add(key); floats.set(this,keys)
         }
         return value

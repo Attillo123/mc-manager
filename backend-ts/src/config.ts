@@ -12,6 +12,7 @@ export interface Config {
   commands?: boolean
   sharedGame?: boolean
   backups?: boolean
+  nativeRuntime?: { url: string; token: string }
 }
 import { fernetKey } from './fernet.js'
 function bounded(value: string | undefined, fallback: number, minimum: number, maximum: number) {
@@ -65,6 +66,17 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     if (env.APP_ENV === 'production' && !env.APP_ENCRYPTION_KEY) throw new Error('Production encryption key required')
     nodes = { databaseUrl: url.href, key: fernetKey(secret, env.APP_ENCRYPTION_KEY) }
   }
+  let nativeRuntime: Config['nativeRuntime']
+  const nativeRuntimeUrl = env.NATIVE_RUNTIME_URL?.trim() || ''
+  const nativeRuntimeToken = env.NATIVE_RUNTIME_TOKEN ?? ''
+  if (nativeRuntimeUrl || nativeRuntimeToken) {
+    if (!nativeRuntimeUrl || !nativeRuntimeToken) throw new Error('Native runtime URL and token must be configured together')
+    const runtimeUrl = new URL(nativeRuntimeUrl)
+    if (!['http:', 'https:'].includes(runtimeUrl.protocol) || runtimeUrl.username || runtimeUrl.password || runtimeUrl.pathname !== '/' || runtimeUrl.search || runtimeUrl.hash) throw new Error('Native runtime URL must be a trusted HTTP origin')
+    if (nativeRuntimeToken.length < 32 || nativeRuntimeToken.trim() !== nativeRuntimeToken || /[\r\n]/.test(nativeRuntimeToken)) throw new Error('Native runtime token is invalid')
+    if (!authEnabled) throw new Error('Native runtime requires TypeScript auth/users ownership')
+    nativeRuntime = { url: runtimeUrl.href.replace(/\/+$/, ''), token: nativeRuntimeToken }
+  }
   if (authEnabled && env.APP_ENV !== undefined && !['development', 'test', 'production'].includes(env.APP_ENV)) throw new Error('Invalid app environment')
   if (authEnabled && env.APP_ENV === 'production' && (secret.length < 32 || /^(change-me|replace-with)/.test(secret))) throw new Error('Invalid production session configuration')
   return {
@@ -77,6 +89,7 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     ...(commands ? {commands:true} : {}),
     ...(sharedGame ? {sharedGame:true} : {}),
     ...(backups ? { backups: true } : {}),
+    ...(nativeRuntime ? { nativeRuntime } : {}),
     ...(authEnabled ? { auth: { secret, secure: cookieSecure(env.SESSION_COOKIE_SECURE, env.APP_ENV === 'production'), minutes: bounded(env.ACCESS_TOKEN_EXPIRE_MINUTES, 480, 1, 1440), allowedOrigins } } : {}),
   }
 }

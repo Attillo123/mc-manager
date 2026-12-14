@@ -2,7 +2,7 @@
 
 既有功能与验收见 [开发阶段文档](./开发阶段文档.md)。后续技术迁移按 [TypeScript + React 分阶段迁移计划](./docs/TypeScript-React迁移计划.md) 执行，文档中的迁移设计与已实现功能分别记录。
 
-新增可选的 [Go 运行时与 CLI 基础切片](./docs/Go运行时基础切片.md)，并继续提供 [单 Linux 主机原生 Java 运行时](./docs/原生Java运行时.md)：独立的认证 API 和 `mcctl native` 支持持久登记、启停、状态、增量日志、游戏控制台、玩家查询及停服备份/恢复，无需 MCSManager。原生运行时 API 当前由 FastAPI 提供；Compose 默认使用 Fastify，接入 Fastify 前需按原生运行时文档显式启用 FastAPI 回退配置。原有数字 ID 的服务器接口和 CLI 玩家命令仍保留 MCSManager 兼容路径；实际 Java/JAR、版本、EULA 和部署要求见说明。
+新增可选的 [Go 运行时与 CLI 基础切片](./docs/Go运行时基础切片.md)，并继续提供 [单 Linux 主机原生 Java 运行时](./docs/原生Java运行时.md)：独立的认证 API 和 `mcctl native` 支持持久登记、启停、状态、增量日志、游戏控制台、玩家查询及停服备份/恢复，无需 MCSManager。Fastify 可通过独立配置连接 Go 原生运行时，默认不启用；启用后原有数字 ID 的服务器接口和 CLI 玩家命令仍保留 MCSManager 兼容路径。实际 Java/JAR、版本、EULA 和部署要求见说明。
 
 阶段 4 已新增“玩家”和“管理工具”入口。功能、接口、校验范围、版本数据导入及联调限制见 [阶段 4 使用说明](./docs/阶段4-玩家与管理工具.md)。当前工作区已导入用户的 26.3 注册表，物品/方块/效果可用，结构和群系仍待补充。
 
