@@ -1,0 +1,14 @@
+FROM golang:1.25-alpine@sha256:1ae0735f00daffa3aaf1363a5184c0d2dc55c78e3db4ec70241cdac97bf84b59 AS build
+WORKDIR /src
+COPY runtime/go.mod ./
+COPY runtime/cmd ./cmd
+COPY runtime/internal ./internal
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/mc-runtime ./cmd/mc-runtime \
+ && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/mcctl ./cmd/mcctl \
+ && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/runtime-healthcheck ./cmd/runtime-healthcheck
+
+FROM eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS native-java25
+COPY --from=build /out/ /usr/local/bin/
+USER 65532:65532
+EXPOSE 8090
+ENTRYPOINT ["mc-runtime"]

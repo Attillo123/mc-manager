@@ -7,3 +7,8 @@
 **/test-results
 **/playwright-report
 backend/data
+native-data
+migration-backups
+native-migration-current
+**/.env.*
+!**/.env.example

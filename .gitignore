@@ -26,3 +26,6 @@ backend-ts/node_modules/
 backend-ts/dist/
 *.log
 .test-tmp/
+/native-data/
+/migration-backups/
+/native-migration-current

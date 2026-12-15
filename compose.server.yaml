@@ -1,0 +1,26 @@
+# Linux standalone deployment with Java 25.
+# Use after compose.yaml and compose.native.yaml with the runtime profile.
+services:
+  backend-ts:
+    environment:
+      NATIVE_RUNTIME_URL: http://runtime:8090
+      NATIVE_RUNTIME_TOKEN: ${MC_RUNTIME_TOKEN:?set a random runtime token of at least 32 characters}
+    networks: [default]
+    depends_on:
+      runtime:
+        condition: service_healthy
+  runtime:
+    image: mc-manager-runtime:java25
+    build:
+      context: .
+      dockerfile: Dockerfile.runtime.server
+      target: native-java25
+    environment:
+      MC_RUNTIME_TOKEN: ${MC_RUNTIME_TOKEN:?set a random runtime token of at least 32 characters}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/runtime-healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    mem_limit: 5g
+    pids_limit: 512

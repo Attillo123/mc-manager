@@ -20,7 +20,7 @@ export MC_RUNTIME_JAVA=/usr/bin/java
 mc-runtime
 ```
 
-Fastify 默认 Compose 从 `RUNTIME_URL` 和 `MC_RUNTIME_TOKEN` 设置内部 `NATIVE_RUNTIME_URL` 与 `NATIVE_RUNTIME_TOKEN`。不配置运行时地址时，原生 API 路由保持关闭；配置后通过已登录的 Fastify 会话鉴权，并由 Fastify 在服务端使用 bearer token 调用 Go。`mcctl` 仍使用 `MC_MANAGER_URL`、`MC_MANAGER_USERNAME`、`MC_MANAGER_PASSWORD`。生产 CLI 走 HTTPS 登录，凭据与 Cookie 不写磁盘。Fastify 暂未提供 React 原生实例管理页；当前可通过 API 或 `mcctl native` 管理。
+Fastify 默认 Compose 从 `RUNTIME_URL` 和 `MC_RUNTIME_TOKEN` 设置内部 `NATIVE_RUNTIME_URL` 与 `NATIVE_RUNTIME_TOKEN`。不配置运行时地址时，原生 API 路由保持关闭；配置后通过已登录的 Fastify 会话鉴权，并由 Fastify 在服务端使用 bearer token 调用 Go。`mcctl` 仍使用 `MC_MANAGER_URL`、`MC_MANAGER_USERNAME`、`MC_MANAGER_PASSWORD`。生产 CLI 走 HTTPS 登录，凭据与 Cookie 不写磁盘。React 原生实例管理页位于 `/react/native-runtime`，也可通过 API 或 `mcctl native` 管理。Java 25 的 Compose 配置和迁移回退步骤见 [Linux 服务器独立部署](./独立Compose部署.md)。
 
 ## 可选 Compose 部署
 
