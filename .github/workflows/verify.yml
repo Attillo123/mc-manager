@@ -31,6 +31,37 @@ jobs:
       - run: go build ./...
       - run: docker build -t mc-runtime:test .
       - run: docker build --target native -t mc-runtime-native:test .
+      - name: Build Java 25 standalone runtime
+        run: |
+          docker build -f ../Dockerfile.runtime.server -t mc-runtime-server:test ..
+          docker run --rm --entrypoint java mc-runtime-server:test -version
+          test "$(docker run --rm --entrypoint id mc-runtime-server:test -u)" = 65532
+      - name: Check standalone Compose and health probe
+        env:
+          POSTGRES_PASSWORD: ci_native_db_password
+          APP_SECRET_KEY: ci-native-secret-key-at-least-32-characters
+          APP_ENCRYPTION_KEY: Os4geATYFjQzoPut-mWuGARBdTfnlVxosaP7ytIsRto=
+          TS_AUTH_PASSWORD: '1111111111111111111111111111111111111111111111111111111111111111'
+          TS_NODES_PASSWORD: '2222222222222222222222222222222222222222222222222222222222222222'
+          PUBLIC_ORIGIN: https://mc.example.com
+          MC_RUNTIME_TOKEN: ci-native-runtime-token-at-least-32-characters
+          MC_RUNTIME_DATA_PATH: /tmp/mc-runtime-compose-check
+        run: |
+          docker compose --env-file /dev/null -f ../compose.yaml -f ../compose.native.yaml -f ../compose.server.yaml --profile runtime config --quiet
+          data_directory=$(mktemp -d)
+          sudo chown 65532:65532 "$data_directory"
+          trap 'docker logs mc-runtime-server-smoke; docker rm -f mc-runtime-server-smoke' EXIT
+          docker run -d --name mc-runtime-server-smoke --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --env MC_RUNTIME_TOKEN \
+            --env MC_RUNTIME_DATA=/data --env MC_RUNTIME_JAVA=/opt/java/openjdk/bin/java \
+            --mount "type=bind,source=$data_directory,target=/data" mc-runtime-server:test
+          for attempt in $(seq 1 20); do
+            if docker exec mc-runtime-server-smoke /usr/local/bin/runtime-healthcheck; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec mc-runtime-server-smoke /usr/local/bin/runtime-healthcheck
   native-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 12
