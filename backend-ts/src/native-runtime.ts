@@ -1,4 +1,4 @@
-export type RuntimeCapability = 'instances.read' | 'instances.register' | 'lifecycle.start' | 'lifecycle.stop' | 'console.command' | 'logs.read' | 'players.read' | 'backup.create' | 'backup.read' | 'backup.restore'
+export type RuntimeCapability = 'instances.read' | 'instances.register' | 'instances.install' | 'lifecycle.start' | 'lifecycle.stop' | 'lifecycle.restart' | 'console.command' | 'logs.read' | 'players.read' | 'backup.create' | 'backup.read' | 'backup.restore'
 export type RuntimeInstanceState = 'unknown' | 'stopped' | 'starting' | 'running' | 'stopping' | 'failed' | 'recovery-required'
 export type RuntimeErrorCode = 'INVALID_REQUEST' | 'NOT_FOUND' | 'UNAVAILABLE' | 'UNAUTHORIZED' | 'UNSUPPORTED' | 'BUSY' | 'TIMEOUT' | 'RESULT_UNKNOWN' | 'CONFLICT' | 'INTERNAL'
 
@@ -11,10 +11,13 @@ export class RuntimeError extends Error {
 }
 
 export interface NativeInstanceRegistration { id: string; name: string; jar: string; memoryMb: number }
+export type NativeVersionCheck = { id: string; java_major: number; available_java: number[]; supported: boolean; size: number }
+export interface NativeGameVersion { id: string; type: 'release' }
+export interface NativeInstallJob { id: string; instance_id: string; version: string; state: 'queued'|'downloading'|'installing'|'completed'|'failed'; progress: number; message: string; error?: string; downloaded_bytes: number; total_bytes: number; bytes_per_second: number; created_at: string }
 export interface RuntimeProvider { id: string; kind: 'native-java'; displayName: string; protocolVersion: 1; capabilities: readonly RuntimeCapability[]; platform?: string }
 export interface RuntimeHealth { service: 'mc-runtime'; api_version: 'v1'; status: 'ok'; capabilities: string[]; platform?: string }
-export interface RuntimeInstance { ref: { id: string; providerId: string; name: string; version: null }; jar: string; memoryMb: number; state: RuntimeInstanceState; ready: boolean; pid: number | null; exitCode: number | null; recoveryRequired: boolean; playersOnline: null; lastError: null }
-export type RuntimeAction = 'start' | 'stop' | 'command' | 'backup' | 'restore'
+export interface RuntimeInstance { ref: { id: string; providerId: string; name: string; version: string | null }; javaMajor?: number; jar: string; memoryMb: number; state: RuntimeInstanceState; ready: boolean; pid: number | null; exitCode: number | null; recoveryRequired: boolean; playersOnline: null; lastError: null }
+export type RuntimeAction = 'start' | 'stop' | 'restart' | 'command' | 'backup' | 'restore'
 export interface RuntimeActionRequest { requestId: string; instanceId: string; action: RuntimeAction; command?: string; backupId?: string; confirmation: boolean }
 export interface RuntimeActionResult { requestId: string; status: 'accepted' | 'completed'; state: RuntimeInstanceState; message: string; data?: unknown }
 export interface RuntimeLogQuery { epoch: string | null; cursor: number; limit: number }
@@ -35,6 +38,8 @@ type WireStatus = {
   name: string
   jar: string
   memory_mb: number
+  java_major?: number
+  version?: string
   state: RuntimeInstanceState
   ready: boolean
   pid?: number
@@ -56,6 +61,7 @@ function record(value: unknown): value is ObjectValue {
 
 function remoteStatus(value: unknown): asserts value is WireStatus {
   if (!record(value) || typeof value.id !== 'string' || typeof value.name !== 'string' || typeof value.jar !== 'string'
+    || (value.java_major !== undefined && !Number.isInteger(value.java_major)) || (value.version !== undefined && typeof value.version !== 'string')
     || !Number.isInteger(value.memory_mb) || typeof value.state !== 'string' || !states.has(value.state as RuntimeInstanceState)
     || typeof value.ready !== 'boolean' || !(value.pid === undefined || Number.isInteger(value.pid))
     || !(value.exit_code === null || Number.isInteger(value.exit_code)) || typeof value.recovery_required !== 'boolean') {
@@ -66,7 +72,8 @@ function remoteStatus(value: unknown): asserts value is WireStatus {
 function mapInstance(value: unknown, providerId: string): RuntimeInstance {
   remoteStatus(value)
   return {
-    ref: { id: value.id, providerId, name: value.name, version: null },
+    ref: { id: value.id, providerId, name: value.name, version: value.version ?? null },
+    ...(value.java_major ? { javaMajor: value.java_major } : {}),
     jar: value.jar,
     memoryMb: value.memory_mb,
     state: value.state,
@@ -116,14 +123,27 @@ export class NativeJavaAdapter {
     }
 
     if (!response.ok) {
+      const remoteCode = await this.readErrorCode(response)
       const code = codeForStatus(response.status)
       const writeOutcomeUnknown = options.method === 'POST' && response.status >= 500
       const safeCode: RuntimeError['info']['code'] = writeOutcomeUnknown ? 'RESULT_UNKNOWN'
-        : response.status === 409 && ['INSTANCE_BUSY', 'INSTANCE_RUNNING'].includes(await this.readErrorCode(response)) ? 'BUSY' : code
-      const message = safeCode === 'NOT_FOUND' ? '原生实例不存在。'
+        : response.status === 409 && ['INSTANCE_BUSY', 'INSTANCE_RUNNING'].includes(remoteCode) ? 'BUSY' : code
+      const messages = new Map([
+        ['INSTANCE_EXISTS', '此实例 ID 已登记或正在安装，请更换 ID。'],
+        ['INSTANCE_DIRECTORY_EXISTS', '同名目录已存在，请更换 ID 或登记已有目录。'],
+        ['INSTANCE_LIMIT', '已达到 64 个原生实例的上限。'], ['NOT_RUNNING', '实例尚未运行。'],
+        ['ALREADY_RUNNING', '实例已经在运行。'], ['EULA_REQUIRED', '请先在实例目录确认 Minecraft EULA。'],
+        ['JAR_REQUIRED', '未找到有效的服务端 JAR 文件。'], ['INSTANCE_DIRECTORY_REQUIRED', '请先准备对应的实例目录。'],
+        ['VERSION_NOT_AVAILABLE', '所选正式版本不可用。'], ['SERVER_JAR_UNAVAILABLE', '该版本没有官方服务端文件。'],
+        ['UNSUPPORTED_JAVA_VERSION', '当前运行时缺少此版本需要的 Java。'], ['DOWNLOAD_FAILED', '无法读取 Mojang 官方文件，请稍后重试。'],
+        ['INSTALL_NOT_FOUND', '找不到该安装任务。'], ['VERSION_METADATA_INVALID', '官方版本信息不完整。'],
+        ['VERSION_METADATA_CHECKSUM_MISMATCH', '官方版本信息校验失败。'],
+      ])
+      const message = (writeOutcomeUnknown ? undefined : messages.get(remoteCode)) ?? (safeCode === 'NOT_FOUND' ? '原生实例不存在。'
+        : safeCode === 'CONFLICT' ? '当前实例状态不允许此操作，请刷新后重试。'
         : safeCode === 'BUSY' ? '原生实例正在执行其他操作。'
           : safeCode === 'INVALID_REQUEST' ? '原生运行服务拒绝了请求参数。'
-            : safeCode === 'RESULT_UNKNOWN' ? '原生写操作未取得可靠回执，请先查询实例状态。' : '原生运行服务暂不可用。'
+            : safeCode === 'RESULT_UNKNOWN' ? '原生写操作未取得可靠回执，请先查询实例状态。' : '原生运行服务暂不可用。')
       throw new RuntimeError({ code: safeCode, message, retryable: safeCode === 'UNAVAILABLE' && options.method !== 'POST' })
     }
     try { return await response.json() }
@@ -135,6 +155,42 @@ export class NativeJavaAdapter {
       const body: unknown = await response.clone().json()
       return record(body) && record(body.error) && typeof body.error.code === 'string' ? body.error.code : ''
     } catch { return '' }
+  }
+
+  async versions(signal?: AbortSignal): Promise<NativeGameVersion[]> {
+    const value: unknown = await this.request('/v1/versions', { signal, timeoutMs: 30000 })
+    if (!Array.isArray(value) || value.some(v => !record(v) || typeof v.id !== 'string' || v.type !== 'release')) throw new RuntimeError({ code: 'UNAVAILABLE', message: '版本列表响应无效。', retryable: false })
+    return value as NativeGameVersion[]
+  }
+
+  async checkVersion(version: string, signal?: AbortSignal): Promise<NativeVersionCheck> {
+    const v = await this.request(`/v1/versions/${encodeURIComponent(version)}`, { signal, timeoutMs: 30000 })
+    if (!record(v) || v.id !== version || !Number.isInteger(v.java_major) || !Number.isInteger(v.size) || typeof v.supported !== 'boolean'
+      || !Array.isArray(v.available_java) || !v.available_java.every(Number.isInteger)) {
+      throw new RuntimeError({ code: 'UNAVAILABLE', message: '版本预检响应无效。', retryable: false })
+    }
+    return v as NativeVersionCheck
+  }
+
+  async installs(signal?: AbortSignal): Promise<NativeInstallJob[]> {
+    const jobs = await this.request('/v1/installs', { signal })
+    if (!Array.isArray(jobs)) throw new RuntimeError({ code: 'UNAVAILABLE', message: '任务列表无效。', retryable: false })
+    return jobs.map(job => this.installJob(job))
+  }
+
+  async beginInstall(input: { id: string; name: string; version: string; memory_mb: number; eula_accepted: true }, signal?: AbortSignal): Promise<NativeInstallJob> {
+    const value: unknown = await this.request('/v1/installs', { method: 'POST', body: { ...input, confirm: true }, signal })
+    if (!record(value) || value.success !== true || !record(value.data)) throw new RuntimeError({ code: 'RESULT_UNKNOWN', message: '安装任务状态无法确认，请重新查询。', retryable: false })
+    return this.installJob(value.data)
+  }
+
+  async installStatus(jobId: string, signal?: AbortSignal): Promise<NativeInstallJob> {
+    return this.installJob(await this.request(`/v1/installs/${encodeURIComponent(jobId)}`, { signal }))
+  }
+
+  private installJob(value: unknown): NativeInstallJob {
+    if (!record(value) || typeof value.id !== 'string' || typeof value.instance_id !== 'string' || typeof value.version !== 'string' || !['queued','downloading','installing','completed','failed'].includes(String(value.state)) || typeof value.created_at !== 'string' || ![value.downloaded_bytes, value.total_bytes, value.bytes_per_second, value.progress].every(n => Number.isSafeInteger(n) && Number(n) >= 0) || typeof value.message !== 'string' || !(value.error === undefined || typeof value.error === 'string')) throw new RuntimeError({ code: 'UNAVAILABLE', message: '安装任务状态无效。', retryable: false })
+    return value as unknown as NativeInstallJob
   }
 
   async health(signal?: AbortSignal): Promise<RuntimeHealth> {
@@ -173,12 +229,12 @@ export class NativeJavaAdapter {
   async execute(request: RuntimeActionRequest, signal?: AbortSignal): Promise<RuntimeActionResult> {
     requireCapability(await this.provider(signal), actionCapability(request.action))
     const action = request.action === 'backup' ? 'backups' : request.action
-    if (!['start', 'stop', 'command', 'backups', 'restore'].includes(action)) throw new RuntimeError({ code: 'UNSUPPORTED', message: `原生运行服务不支持 ${action}`, retryable: false })
+    if (!['start', 'stop', 'restart', 'command', 'backups', 'restore'].includes(action)) throw new RuntimeError({ code: 'UNSUPPORTED', message: `原生运行服务不支持 ${action}`, retryable: false })
     const body: unknown = await this.request(`/v1/instances/${encodeURIComponent(request.instanceId)}/${action}`, {
       method: 'POST',
       body: { confirm: request.confirmation, ...(request.command === undefined ? {} : { command: request.command }), ...(request.backupId === undefined ? {} : { backup_id: request.backupId }) },
       signal,
-      timeoutMs: action === 'stop' ? 45000 : 15000,
+      timeoutMs: action === 'stop' || action === 'restart' ? 45000 : 15000,
     })
     if (!record(body) || body.success !== true) throw new RuntimeError({ code: 'RESULT_UNKNOWN', message: '原生运行服务未确认操作结果，请先查询实例状态。', retryable: false })
     const data = body.data === undefined || body.data === null ? undefined : body.data
@@ -191,6 +247,10 @@ export class NativeJavaAdapter {
     const params = new URLSearchParams({ after: String(query.cursor) })
     if (query.epoch) params.set('epoch', query.epoch)
     const body: unknown = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/logs`, { params, signal })
+    return this.logPage(body)
+  }
+
+  private logPage(body: unknown): RuntimeLogPage {
     if (!record(body) || typeof body.epoch !== 'string' || !Number.isSafeInteger(body.next_cursor) || typeof body.truncated !== 'boolean' || !Array.isArray(body.lines)) {
       throw new RuntimeError({ code: 'UNAVAILABLE', message: '原生运行服务返回了无效日志窗口。', retryable: false })
     }
@@ -204,10 +264,27 @@ export class NativeJavaAdapter {
   async players(instanceId: string, signal?: AbortSignal): Promise<RuntimePlayers> {
     requireCapability(await this.provider(signal), 'players.read')
     const body: unknown = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/players`, { signal, timeoutMs: 7000 })
+    return this.playerList(body)
+  }
+
+  private playerList(body: unknown): RuntimePlayers {
     if (!record(body) || !Array.isArray(body.players) || body.players.some(value => typeof value !== 'string') || !Number.isInteger(body.online_count) || !Number.isInteger(body.max_players) || typeof body.refreshed !== 'boolean') {
       throw new RuntimeError({ code: 'UNAVAILABLE', message: '原生运行服务返回了无效玩家列表。', retryable: false })
     }
     return { players: body.players as string[], onlineCount: body.online_count as number, maxPlayers: body.max_players as number, refreshed: body.refreshed }
+  }
+
+  async consoleFrame(instanceId: string, epoch: string, after: number, wait: boolean, signal: AbortSignal) {
+    const params = new URLSearchParams({ epoch, after: String(after), wait: wait ? '1' : '0' })
+    const body = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/console`, { params, signal, timeoutMs: 8000 })
+    const metric = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0)
+    const invalid = new RuntimeError({ code: 'UNAVAILABLE', message: '控制台数据无效。', retryable: false })
+    if (!record(body) || !metric(body.cpu_percent) || !metric(body.rss_bytes)) throw invalid
+    const instance = mapInstance(body.instance, this.providerId)
+    const logs = this.logPage(body.logs)
+    if (instance.ref.id !== instanceId || !/^[a-f0-9]{1,32}$/.test(logs.epoch) || logs.lines.length > 256 || logs.nextCursor < 0) throw invalid
+    const players = body.players === null ? null : this.playerList(body.players)
+    return { instance, logs, players, cpu_percent: body.cpu_percent, rss_bytes: body.rss_bytes }
   }
 
   async backups(instanceId: string, signal?: AbortSignal): Promise<readonly RuntimeBackup[]> {
@@ -227,8 +304,9 @@ export class NativeJavaAdapter {
 
 function capabilitiesFor(name: string): readonly RuntimeCapability[] {
   return ({
-    instances: ['instances.read', 'instances.register'],
+    instances: ['instances.read', 'instances.register', 'instances.install'],
     lifecycle: ['lifecycle.start', 'lifecycle.stop'],
+    restart: ['lifecycle.restart'],
     console: ['console.command'],
     logs: ['logs.read'],
     players: ['players.read'],

@@ -1,3 +1,4 @@
+import { ConfirmProvider } from '../src/ConfirmDialog'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -10,7 +11,7 @@ const admin = { ...viewer, role: 'admin' } as const
 const instance = { id: 'survival-east', name: 'Survival East', jar: 'server.jar', memory_mb: 2048, state: 'running', ready: true, pid: 411, exit_code: null, recovery_required: false }
 const health = { service: 'mc-runtime', api_version: 'v1', status: 'ok', capabilities: ['instances', 'logs', 'players', 'backup', 'lifecycle', 'console', 'restore'] }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-const mount = (user: typeof viewer | typeof admin) => render(<MemoryRouter><NativeRuntimePage user={user} /></MemoryRouter>)
+const mount = (user: typeof viewer | typeof admin) => render(<MemoryRouter><ConfirmProvider><NativeRuntimePage user={user} /></ConfirmProvider></MemoryRouter>)
 
 describe('native runtime page', () => {
   it('preserves the native entry through login redirects', () => {
@@ -79,18 +80,17 @@ describe('native runtime page', () => {
       return json(instance)
     })
     vi.stubGlobal('fetch', fetcher)
-    const confirm = vi.fn(() => true); vi.stubGlobal('confirm', confirm)
     mount(admin)
     fireEvent.click(await screen.findByRole('button', { name: /Survival East/ }))
     fireEvent.click(await screen.findByRole('button', { name: '启动' }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
     await waitFor(() => expect(fetcher.mock.calls.filter(([, options]) => options?.method === 'POST').length).toBe(1))
     const startCall = fetcher.mock.calls.find(([url]) => url.endsWith('/start'))
     expect(startCall?.[1]?.body).toBe(JSON.stringify({ confirm: true }))
-    expect(confirm).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: '停止' }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
     expect(await screen.findByText(/系统没有自动重试/)).toBeTruthy()
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/stop'))).toHaveLength(1)
-    expect(confirm).toHaveBeenCalledTimes(2)
   })
 
   it('registers an existing directory only after confirmation with the Fastify confirm field', async () => {
@@ -104,12 +104,12 @@ describe('native runtime page', () => {
       return json(instance)
     })
     vi.stubGlobal('fetch', fetcher)
-    vi.stubGlobal('confirm', vi.fn(() => true))
     mount(admin)
     fireEvent.change(await screen.findByLabelText('原生实例 ID'), { target: { value: 'survival-east' } })
     fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: 'Survival East' } })
     fireEvent.change(screen.getByLabelText('服务器 JAR 文件名'), { target: { value: 'server.jar' } })
     fireEvent.click(screen.getByRole('button', { name: '登记实例' }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
     await waitFor(() => expect(fetcher.mock.calls.some(([url, options]) => url.endsWith('/instances') && options?.method === 'POST')).toBe(true))
     const registration = fetcher.mock.calls.find(([url, options]) => url.endsWith('/instances') && options?.method === 'POST')
     expect(JSON.parse(String(registration?.[1]?.body))).toEqual({ id: 'survival-east', name: 'Survival East', jar: 'server.jar', memory_mb: 2048, confirm: true })
@@ -127,19 +127,21 @@ describe('native runtime page', () => {
       return json(instance)
     })
     vi.stubGlobal('fetch', fetcher)
-    const confirm = vi.fn(() => false); vi.stubGlobal('confirm', confirm)
     mount(admin)
     fireEvent.click(await screen.findByRole('button', { name: /Survival East/ }))
     await screen.findByText('server.jar')
     fireEvent.click(screen.getByRole('button', { name: '创建备份' }))
+    fireEvent.click(await screen.findByRole('button', { name: '取消' }))
     expect(fetcher.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(0)
-    confirm.mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: '创建备份' }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
     await waitFor(() => expect(screen.getByRole('button', { name: '恢复' }).hasAttribute('disabled')).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: '恢复' }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
     await waitFor(() => expect(screen.getByRole('button', { name: '发送命令' }).hasAttribute('disabled')).toBe(false))
     fireEvent.change(screen.getByLabelText('命令'), { target: { value: 'say hello' } })
     fireEvent.click(screen.getByRole('button', { name: '发送命令' }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
     await waitFor(() => expect(fetcher.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(3))
     const writes = fetcher.mock.calls.filter(([, options]) => options?.method === 'POST')
     expect(writes.map(([url, options]) => [url, JSON.parse(String(options?.body))])).toEqual([
@@ -147,7 +149,6 @@ describe('native runtime page', () => {
       ['/api/v1/runtime/instances/survival-east/restore', { backup_id: backupId, confirm: true }],
       ['/api/v1/runtime/instances/survival-east/command', { command: 'say hello', confirm: true }],
     ])
-    expect(confirm).toHaveBeenCalledTimes(4)
   })
 
   it('shows permission and session failures instead of treating them as missing setup', async () => {
@@ -179,5 +180,22 @@ describe('native runtime page', () => {
     await screen.findByText('Second native instance', { selector: 'dd' })
     resolveFirst(json(instance))
     await waitFor(() => expect(screen.queryByText('Survival East', { selector: 'dd' })).toBeNull())
+  })
+  it('loads a stopped instance without sending a player command', async () => {
+    const stopped = { ...instance, state: 'stopped', ready: false, pid: undefined, version: '26.4', java_major: 25 }
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.endsWith('/health')) return json(health)
+      if (url.endsWith('/instances')) return json([stopped])
+      if (url.includes('/logs?')) return json({ lines: [] })
+      if (url.endsWith('/backups')) return json([])
+      return json(stopped)
+    })
+    vi.stubGlobal('fetch', fetcher)
+    mount(viewer)
+    fireEvent.click(await screen.findByRole('button', { name: /Survival East/ }))
+    expect(await screen.findByText('26.4')).toBeTruthy()
+    expect(screen.getByText('25')).toBeTruthy()
+    expect(screen.getByText(/就绪后可查看在线玩家/)).toBeTruthy()
+    expect(fetcher.mock.calls.some(([url]) => url.endsWith('/players'))).toBe(false)
   })
 })

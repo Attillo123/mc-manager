@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 var identifier = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
@@ -30,14 +31,16 @@ func (e *Error) Error() string              { return e.Code }
 func failure(status int, code string) error { return &Error{status, code} }
 
 type Config struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Jar      string `json:"jar"`
-	MemoryMB int    `json:"memory_mb"`
+	ID        string `json:"id"`
+	JavaMajor int    `json:"java_major,omitempty"`
+	Version   string `json:"version,omitempty"`
+	Name      string `json:"name"`
+	Jar       string `json:"jar"`
+	MemoryMB  int    `json:"memory_mb"`
 }
 
 func (c Config) validate() error {
-	if !identifier.MatchString(c.ID) || !jarName.MatchString(c.Jar) || len(c.Name) < 1 || len(c.Name) > 100 || c.MemoryMB < 256 || c.MemoryMB > 16384 {
+	if !identifier.MatchString(c.ID) || !jarName.MatchString(c.Jar) || strings.TrimSpace(c.Name) == "" || utf8.RuneCountInString(c.Name) > 100 || c.MemoryMB < 256 || c.MemoryMB > 16384 {
 		return failure(422, "INVALID_INSTANCE")
 	}
 	return nil
@@ -64,23 +67,28 @@ type Logs struct {
 }
 
 type running struct {
-	op     sync.Mutex // Serialize complete operations, including waiting for process exit.
-	mu     sync.Mutex
-	status Status
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	done   chan struct{}
-	seq    uint64
-	logs   []Log
+	op      sync.Mutex // Serialize complete operations, including waiting for process exit.
+	mu      sync.Mutex
+	status  Status
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	done    chan struct{}
+	seq     uint64
+	logs    []Log
+	console consoleState
 }
 
 type Manager struct {
 	mu             sync.Mutex
 	root           *os.Root
 	java           string
+	javaByMajor    map[int]string
 	lock           *os.File
 	epoch          string
 	items          map[string]*running
+	installs       map[string]*InstallJob
+	installing     map[string]bool
+	installWG      sync.WaitGroup
 	closed         bool
 	StopTimeout    time.Duration
 	MaxBackupBytes int64
@@ -94,7 +102,7 @@ func nonce() string {
 	return hex.EncodeToString(b[:])
 }
 
-func New(data, java string) (_ *Manager, err error) {
+func New(data, java string, extra ...string) (_ *Manager, err error) {
 	if !filepath.IsAbs(data) || !filepath.IsAbs(java) {
 		return nil, errors.New("data and Java paths must be absolute")
 	}
@@ -117,12 +125,27 @@ func New(data, java string) (_ *Manager, err error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Manager{root: root, java: java, epoch: nonce(), items: map[string]*running{}, StopTimeout: 30 * time.Second, MaxBackupBytes: 10 << 30}
+	m := &Manager{root: root, java: java, javaByMajor: make(map[int]string), epoch: nonce(), items: map[string]*running{}, installs: map[string]*InstallJob{}, installing: map[string]bool{}, StopTimeout: 30 * time.Second, MaxBackupBytes: 10 << 30}
 	defer func() {
 		if err != nil {
 			_ = m.Close()
 		}
 	}()
+	if major := detectJavaMajor(java); major > 0 {
+		m.javaByMajor[major] = java
+	}
+	for _, path := range extra {
+		if !filepath.IsAbs(path) {
+			return nil, errors.New("additional Java path must be absolute")
+		}
+		major := detectJavaMajor(path)
+		if major == 0 {
+			return nil, errors.New("additional Java executable unavailable")
+		}
+		if m.javaByMajor[major] == "" {
+			m.javaByMajor[major] = path
+		}
+	}
 	if m.lock, err = directoryLock(root); err != nil {
 		return nil, err
 	}
@@ -139,6 +162,9 @@ func New(data, java string) (_ *Manager, err error) {
 	}
 	dataBytes, err := root.ReadFile("registry.json")
 	if errors.Is(err, os.ErrNotExist) {
+		if err = m.recoverIncompleteInstalls(); err != nil {
+			return nil, err
+		}
 		return m, nil
 	}
 	if err != nil {
@@ -158,6 +184,9 @@ func New(data, java string) (_ *Manager, err error) {
 		m.items[c.ID] = &running{status: Status{Config: c, State: "stopped"}}
 	}
 	// Recovery never guesses PIDs or auto-starts a previous process.
+	if err = m.recoverIncompleteInstalls(); err != nil {
+		return nil, err
+	}
 	return m, nil
 }
 
@@ -230,10 +259,10 @@ func (m *Manager) Register(c Config) (Status, error) {
 	if m.closed {
 		return Status{}, failure(503, "SHUTTING_DOWN")
 	}
-	if m.items[c.ID] != nil {
+	if m.items[c.ID] != nil || m.installing[c.ID] {
 		return Status{}, failure(409, "INSTANCE_EXISTS")
 	}
-	if len(m.items) >= 64 {
+	if len(m.items)+len(m.installing) >= 64 {
 		return Status{}, failure(409, "INSTANCE_LIMIT")
 	}
 	r, err := m.files(c)
@@ -311,6 +340,28 @@ func (m *Manager) Start(id string) (Status, error) {
 		return Status{}, err
 	}
 	defer i.op.Unlock()
+	return m.start(i)
+}
+
+func (m *Manager) Restart(id string) (Status, error) {
+	i, err := m.operation(id)
+	if err != nil {
+		return Status{}, err
+	}
+	defer i.op.Unlock()
+	if snapshot(i).State != "running" {
+		return Status{}, failure(409, "NOT_RUNNING")
+	}
+	if err = m.stop(i); err != nil {
+		return snapshot(i), err
+	}
+	if _, err = m.get(id); err != nil {
+		return snapshot(i), err
+	}
+	return m.start(i)
+}
+
+func (m *Manager) start(i *running) (Status, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if i.cmd != nil {
@@ -329,7 +380,14 @@ func (m *Manager) Start(id string) (Status, error) {
 	if err != nil || !regexp.MustCompile(`(?m)^\s*eula=true\s*$`).Match(eula) {
 		return Status{}, failure(422, "EULA_REQUIRED")
 	}
-	cmd := exec.Command(m.java, "-Xms128M", fmt.Sprintf("-Xmx%dM", i.status.MemoryMB), "-jar", i.status.Jar, "nogui")
+	java := m.java
+	if i.status.JavaMajor != 0 {
+		java = m.javaByMajor[i.status.JavaMajor]
+		if java == "" {
+			return Status{}, failure(422, "UNSUPPORTED_JAVA_VERSION")
+		}
+	}
+	cmd := exec.Command(java, "-Xms128M", fmt.Sprintf("-Xmx%dM", i.status.MemoryMB), "-jar", i.status.Jar, "nogui")
 	// A descendant may inherit stdout/stderr after Java exits. Bound the pipe
 	// drain so Wait can finish and the remaining process group can be killed.
 	cmd.WaitDelay = 2 * time.Second
@@ -349,6 +407,8 @@ func (m *Manager) Start(id string) (Status, error) {
 	}
 	i.cmd, i.stdin, i.done = cmd, stdin, make(chan struct{})
 	i.status.State, i.status.PID, i.status.Ready, i.status.ExitCode = "running", cmd.Process.Pid, false, nil
+	i.changed()
+	i.console = consoleState{}
 	go func() {
 		err := cmd.Wait()
 		stdout.flush()
@@ -365,6 +425,7 @@ func (m *Manager) Start(id string) (Status, error) {
 			i.status.State = "failed"
 		}
 		i.status.PID, i.status.Ready, i.cmd, i.stdin = 0, false, nil, nil
+		i.changed()
 		close(i.done)
 	}()
 	return i.status, nil
@@ -418,7 +479,8 @@ func (m *Manager) stop(i *running) error {
 		return nil
 	}
 	cmd, done := i.cmd, i.done
-	i.status.State = "stopping"
+	i.status.State, i.status.Ready = "stopping", false
+	i.changed()
 	_ = writeStdin(i.stdin, "stop")
 	i.mu.Unlock()
 	select {
@@ -467,6 +529,7 @@ func (m *Manager) Close() error {
 		go func() { defer wg.Done(); i.op.Lock(); defer i.op.Unlock(); _ = m.stop(i) }()
 	}
 	wg.Wait()
+	m.installWG.Wait()
 	if m.lock != nil {
 		m.lock.Close()
 	}
@@ -514,9 +577,15 @@ func (w *logWriter) Write(data []byte) (int, error) {
 		if len(w.item.logs) > 256 {
 			w.item.logs = w.item.logs[len(w.item.logs)-256:]
 		}
-		if strings.Contains(line, "]:") && strings.Contains(line, "Done (") && strings.Contains(line, "For help") {
+		if w.item.status.State == "running" && strings.Contains(line, "]:") && strings.Contains(line, "Done (") && strings.Contains(line, "For help") {
 			w.item.status.Ready = true
 		}
+		if strings.Contains(line, "players online:") {
+			if players := parsePlayers(line); players != nil {
+				w.item.console.players, w.item.console.refreshed = players, time.Now()
+			}
+		}
+		w.item.changed()
 		w.item.mu.Unlock()
 	}
 	return len(data), nil
@@ -529,6 +598,9 @@ func (m *Manager) Logs(id, epoch string, after uint64) (Logs, error) {
 	}
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	return m.logsLocked(i, epoch, after), nil
+}
+func (m *Manager) logsLocked(i *running, epoch string, after uint64) Logs {
 	reset := epoch != "" && epoch != m.epoch || after > i.seq
 	if reset {
 		after = 0
@@ -542,5 +614,5 @@ func (m *Manager) Logs(id, epoch string, after uint64) (Logs, error) {
 			out.Lines = append(out.Lines, line)
 		}
 	}
-	return out, nil
+	return out
 }

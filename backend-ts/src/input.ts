@@ -4,7 +4,7 @@ export const jsonFloatFields = Symbol('jsonFloatFields')
 
 function needsBody(request: FastifyRequest, nodes: boolean, commands:boolean, sharedGame:boolean, backups:boolean, nativeRuntime:boolean) {
   const path = request.raw.url?.split('?')[0]
-  if (nativeRuntime && request.method === 'POST' && /^\/api\/v1\/runtime\/instances(?:\/[a-z0-9][a-z0-9-]{0,47}\/(?:start|stop|command|backups|restore))?$/.test(path || '')) return true
+  if (nativeRuntime && request.method === 'POST' && /^\/api\/v1\/runtime\/(?:instances(?:\/[a-z0-9][a-z0-9-]{0,47}\/(?:start|stop|restart|command|backups|restore))?|installs)$/.test(path || '')) return true
   return sharedGame && (request.method==='POST' && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/locate|whitelist\/players)$/.test(path||'') || request.method==='PUT' && /^\/api\/v1\/servers\/[^/]+\/gamerules\/[^/]+$/.test(path||''))
     || commands && request.method==='POST' && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/(?:give|effect|teleport|fill)|players\/[^/]+\/message)$/.test(path||'')
     || nodes && (request.method === 'POST' && path === '/api/v1/nodes' || request.method === 'PATCH' && /^\/api\/v1\/nodes\/[^/]+$/.test(path || ''))

@@ -1,3 +1,5 @@
+import websocket from '@fastify/websocket'
+import { setTimeout as delay } from 'node:timers/promises'
 ﻿import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { NativeJavaAdapter, RuntimeError, type RuntimeInstance } from './native-runtime.js'
 import type { AuthSettings, UserStore } from './users.js'
@@ -50,7 +52,7 @@ function id(request: FastifyRequest): string {
 }
 
 function wire(instance: RuntimeInstance) {
-  return { id: instance.ref.id, name: instance.ref.name, jar: instance.jar, memory_mb: instance.memoryMb, state: instance.state, ready: instance.ready, ...(instance.pid === null ? {} : { pid: instance.pid }), exit_code: instance.exitCode, recovery_required: instance.recoveryRequired }
+  return { id: instance.ref.id, name: instance.ref.name, jar: instance.jar, version: instance.ref.version ?? undefined, java_major: instance.javaMajor, memory_mb: instance.memoryMb, state: instance.state, ready: instance.ready, ...(instance.pid === null ? {} : { pid: instance.pid }), exit_code: instance.exitCode, recovery_required: instance.recoveryRequired }
 }
 
 function wireResult(value: unknown) {
@@ -62,23 +64,99 @@ function wireLogPage(value: Awaited<ReturnType<NativeJavaAdapter['logs']>>) {
   return { epoch: value.epoch, next_cursor: value.nextCursor, truncated: value.truncated, lines: value.lines.map(line => ({ seq: line.sequence, text: line.text })) }
 }
 
+function logCursor(request: FastifyRequest) {
+    const after = (request.query as Record<string, unknown>).after ?? '0'
+    const epoch = (request.query as Record<string, unknown>).epoch ?? ''
+    if (typeof after !== 'string' || !/^\d+$/.test(after) || !Number.isSafeInteger(Number(after))) throw new HttpFailure(422, [{ type: 'int_parsing', loc: ['query', 'after'], msg: 'Invalid log cursor' } satisfies Issue])
+    if (typeof epoch !== 'string' || epoch.length > 32 || (epoch && !/^[a-f0-9]+$/.test(epoch))) throw new HttpFailure(422, [{ type: 'string_pattern_mismatch', loc: ['query', 'epoch'], msg: 'Invalid log epoch' } satisfies Issue])
+    return { after: Number(after), epoch }
+}
+
 export function registerNativeRoutes(app: FastifyInstance, users: UserStore, auth: AuthSettings, runtime: { url: string; token: string }, fetchRuntime: typeof fetch = fetch) {
   const adapter = new NativeJavaAdapter(runtime.url, runtime.token, fetchRuntime)
   const viewer = async (request: FastifyRequest) => { await currentUser(request, users, auth.secret) }
   const admin = async (request: FastifyRequest) => {
-    if ((await currentUser(request, users, auth.secret)).role !== 'admin') throw new HttpFailure(403, '闇€瑕佺鐞嗗憳鏉冮檺')
+    if ((await currentUser(request, users, auth.secret)).role !== 'admin') throw new HttpFailure(403, '需要管理员权限')
   }
   const run = async <T>(operation: () => Promise<T>): Promise<T> => {
     try { return await operation() } catch (failure) { return runtimeFailure(failure) }
   }
 
+  // Install the upgrade hook before the socket route. Writes stay on confirmed HTTP routes.
+  app.register(websocket, { options: { maxPayload: 1024, perMessageDeflate: false } })
+  app.register(async scope => {
+    scope.get('/api/v1/runtime/instances/:instance_id/console', {
+      websocket: true,
+      preHandler: async request => {
+        if (request.headers.origin !== `${request.protocol}://${request.host}`) throw new HttpFailure(403, '控制台仅允许同源连接')
+        await viewer(request)
+        id(request)
+        logCursor(request)
+      },
+    }, (socket, request) => {
+      const target = id(request)
+      const abort = new AbortController()
+      const { signal } = abort
+      socket.on('close', () => abort.abort())
+      socket.on('error', () => abort.abort())
+      socket.on('message', () => { abort.abort(); socket.close(1008, 'Read only') })
+      let { after, epoch } = logCursor(request)
+      let wait = false
+      let recheck = Date.now() + 15000
+      async function stream() {
+        while (!signal.aborted && socket.readyState === socket.OPEN) {
+          const data = await adapter.consoleFrame(target, epoch, after, wait, signal)
+          if (Date.now() >= recheck) {
+            await viewer(request)
+            recheck = Date.now() + 15000
+          }
+          if (signal.aborted || socket.readyState !== socket.OPEN) return
+          if (socket.bufferedAmount > 1024 * 1024) { socket.close(1013, 'Slow consumer'); return }
+          const { instance, logs, players } = data
+          socket.send(JSON.stringify({ ...data, instance: wire(instance), logs: wireLogPage(logs),
+            players: players && { players: players.players, online_count: players.onlineCount, max_players: players.maxPlayers, refreshed: players.refreshed } }))
+          epoch = logs.epoch
+          after = logs.nextCursor
+          wait = true
+          await delay(80, undefined, { signal })
+        }
+      }
+      void stream().catch(error => {
+        if (!signal.aborted) socket.close(error instanceof HttpFailure ? 4401 : 1011)
+      })
+    })
+  })
+
+  app.get('/api/v1/runtime/versions', { preHandler: viewer }, () => run(() => adapter.versions()))
+  app.get('/api/v1/runtime/versions/:version', { preHandler: admin }, request => {
+    const version = (request.params as Record<string, string>).version
+    if (!/^\d+\.\d+(?:\.\d+)?$/.test(version)) throw new HttpFailure(422, '正式版本号无效。')
+    return run(() => adapter.checkVersion(version))
+  })
+  app.get('/api/v1/runtime/installs', { preHandler: admin }, () => run(() => adapter.installs()))
+  app.post('/api/v1/runtime/installs', { preHandler: admin }, request => {
+    const value = confirm(request, ['id','name','version','memory_mb','eula_accepted'])
+    const issues: Issue[] = []
+    if (typeof value.id !== 'string' || !instanceId.test(value.id)) issues.push({ type:'string_pattern_mismatch',loc:['body','id'],msg:'Invalid instance ID' })
+    if (typeof value.name !== 'string' || value.name.trim() !== value.name || value.name.length < 1 || [...value.name].length > 100) issues.push({ type:'string_too_short',loc:['body','name'],msg:'Invalid name' })
+    if (typeof value.version !== 'string' || !/^\d+\.\d+(?:\.\d+)?$/.test(value.version)) issues.push({ type:'string_pattern_mismatch',loc:['body','version'],msg:'Invalid release version' })
+    if (typeof value.memory_mb !== 'number' || !Number.isInteger(value.memory_mb) || value.memory_mb < 256 || value.memory_mb > 16384 || jsonFloatFields in value && (value as Record<symbol, Set<string>>)[jsonFloatFields].has('memory_mb')) issues.push({ type:'greater_than_equal',loc:['body','memory_mb'],msg:'Memory must be an integer from 256 to 16384 MiB' })
+    if (value.eula_accepted !== true) issues.push({ type:'value_error',loc:['body','eula_accepted'],msg:'Explicit EULA acceptance is required' })
+    if (issues.length) throw new HttpFailure(422, issues)
+    return run(() => adapter.beginInstall({ id:value.id as string,name:value.name as string,version:value.version as string,memory_mb:value.memory_mb as number,eula_accepted:true }))
+  })
+  app.get('/api/v1/runtime/installs/:job_id', { preHandler: viewer }, request => {
+    const job=(request.params as Record<string,string>).job_id
+    if (!/^[a-f0-9]{32}$/.test(job)) throw new HttpFailure(422,[{type:'string_pattern_mismatch',loc:['path','job_id'],msg:'Invalid job ID'} satisfies Issue])
+    return run(() => adapter.installStatus(job))
+  })
   app.get('/api/v1/runtime/health', { preHandler: viewer }, () => run(() => adapter.health()))
   app.get('/api/v1/runtime/instances', { preHandler: viewer }, () => run(async () => (await adapter.listInstances()).map(wire)))
   app.post('/api/v1/runtime/instances', { preHandler: admin }, async (request, reply) => {
     const value = confirm(request, ['id', 'name', 'jar', 'memory_mb'])
     const issues: Issue[] = []
     if (typeof value.id !== 'string' || !instanceId.test(value.id)) issues.push({ type: 'string_pattern_mismatch', loc: ['body', 'id'], msg: 'Invalid native instance ID' })
-    if (typeof value.name !== 'string' || value.name.length < 1 || value.name.length > 100) issues.push({ type: 'string_too_short', loc: ['body', 'name'], msg: 'Name must be between 1 and 100 characters' })
+    if (typeof value.name !== 'string' || value.name.length < 1 || [...value.name].length > 100) issues.push({ type: 'string_too_short', loc: ['body', 'name'], msg: 'Name must be between 1 and 100 characters' })
     if (typeof value.jar !== 'string' || !jarName.test(value.jar)) issues.push({ type: 'string_pattern_mismatch', loc: ['body', 'jar'], msg: 'Invalid server JAR filename' })
     const floatFields = (value as Record<symbol, Set<string>>)[jsonFloatFields]
     if (typeof value.memory_mb !== 'number' || floatFields?.has('memory_mb') || !Number.isInteger(value.memory_mb) || value.memory_mb < 256 || value.memory_mb > 16384) issues.push({ type: 'int_type', loc: ['body', 'memory_mb'], msg: 'Memory must be an integer between 256 and 16384 MiB' })
@@ -90,10 +168,7 @@ export function registerNativeRoutes(app: FastifyInstance, users: UserStore, aut
   })
   app.get('/api/v1/runtime/instances/:instance_id', { preHandler: viewer }, request => run(async () => wire(await adapter.getInstance(id(request)))))
   app.get('/api/v1/runtime/instances/:instance_id/logs', { preHandler: viewer }, request => {
-    const after = (request.query as Record<string, unknown>).after ?? '0'
-    const epoch = (request.query as Record<string, unknown>).epoch ?? ''
-    if (typeof after !== 'string' || !/^\d+$/.test(after) || !Number.isSafeInteger(Number(after))) throw new HttpFailure(422, [{ type: 'int_parsing', loc: ['query', 'after'], msg: 'Invalid log cursor' } satisfies Issue])
-    if (typeof epoch !== 'string' || epoch.length > 32 || (epoch && !/^[a-f0-9]+$/.test(epoch))) throw new HttpFailure(422, [{ type: 'string_pattern_mismatch', loc: ['query', 'epoch'], msg: 'Invalid log epoch' } satisfies Issue])
+    const { after, epoch } = logCursor(request)
     return run(async () => wireLogPage(await adapter.logs(id(request), { epoch: epoch || null, cursor: Number(after), limit: 1000 })))
   })
   app.get('/api/v1/runtime/instances/:instance_id/players', { preHandler: viewer }, request => run(async () => {
@@ -101,7 +176,7 @@ export function registerNativeRoutes(app: FastifyInstance, users: UserStore, aut
     return { players: value.players, online_count: value.onlineCount, max_players: value.maxPlayers, refreshed: value.refreshed }
   }))
   app.get('/api/v1/runtime/instances/:instance_id/backups', { preHandler: viewer }, request => run(async () => (await adapter.backups(id(request))).map(value => ({ id: value.id, created_at: value.createdAt, bytes: value.sizeBytes, sha256: value.sha256 }))))
-  for (const action of ['start', 'stop'] as const) {
+  for (const action of ['start', 'stop', 'restart'] as const) {
     app.post(`/api/v1/runtime/instances/:instance_id/${action}`, { preHandler: admin }, request => {
       confirm(request)
       return run(async () => { const result = await adapter.execute({ requestId: request.id, instanceId: id(request), action, confirmation: true }); return { success: true, data: wireResult(result.data ?? null) } })

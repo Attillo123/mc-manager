@@ -343,3 +343,57 @@ func TestNaturalExitCleansInheritedPipes(t *testing.T) {
 		return os.IsNotExist(err) || strings.Contains(string(data), ") Z ")
 	})
 }
+
+func TestConsoleLifecycleAndCursor(t *testing.T) {
+	m, _ := newFixture(t)
+	read := func(cursor Logs, wait bool) ConsoleFrame {
+		f, err := m.Console(context.Background(), "test", cursor.Epoch, cursor.Next, wait)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	initial := read(Logs{}, false)
+	if initial.RSS != nil || initial.Players != nil || initial.CPU != nil {
+		t.Fatal(initial)
+	}
+	if _, err := m.Restart("test"); err == nil {
+		t.Fatal("restarted stopped instance")
+	}
+	first, err := m.Start("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool { return read(Logs{}, false).Players != nil })
+	frame := read(Logs{}, false)
+	if !frame.Instance.Ready || frame.RSS == nil || *frame.RSS <= 0 || frame.Players.Online != 1 || frame.Players.Players[0] != "Steve" {
+		t.Fatal(frame)
+	}
+	if err = m.Command("test", "say hello"); err != nil {
+		t.Fatal(err)
+	}
+	next := read(frame.Logs, true)
+	if len(next.Logs.Lines) != 1 || next.Logs.Lines[0].Text != "command: say hello" {
+		t.Fatal(next)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err = m.Console(ctx, "test", next.Logs.Epoch, next.Logs.Next, true); err != context.Canceled {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool { return read(next.Logs, false).CPU != nil })
+	if out := read(next.Logs, false); len(out.Logs.Lines) != 0 {
+		t.Fatal("duplicate sampling", out)
+	}
+	second, err := m.Restart("test")
+	if err != nil || second.PID == first.PID {
+		t.Fatal(second, err)
+	}
+	if _, err = m.Stop("test"); err != nil {
+		t.Fatal(err)
+	}
+	stopped := read(Logs{Epoch: "old"}, true)
+	if !stopped.Logs.Truncated || stopped.Instance.State != "stopped" || stopped.RSS != nil || stopped.CPU != nil || stopped.Players != nil {
+		t.Fatal(stopped)
+	}
+}

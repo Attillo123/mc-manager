@@ -28,14 +28,14 @@ describe('React dashboard page', () => {
 
     render(<MemoryRouter initialEntries={['/dashboard']}><App /></MemoryRouter>)
 
-    expect(await screen.findByRole('heading', { name: '1 个服务器正在运行' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: /1 台服务器在线/ })).toBeTruthy()
     expect(screen.getByRole('heading', { name: '仪表盘', level: 1 })).toBeTruthy()
-    expect(screen.getByText('1 / 1')).toBeTruthy()
+    expect(screen.getByText((_, el) => el?.tagName === 'STRONG' && el.textContent === '01 / 01')).toBeTruthy()
     expect(screen.getByText('数据库：正常')).toBeTruthy()
     expect(screen.getByRole('link', { name: '仪表盘' }).getAttribute('href')).toBe('/dashboard')
-    expect(screen.getByRole('link', { name: '浏览服务器实例' }).getAttribute('href')).toBe('/servers')
-    expect(screen.getByRole('link', { name: '管理在线玩家' }).getAttribute('href')).toBe('/players?server=5')
-    expect(screen.getByRole('link', { name: '世界文件备份' }).getAttribute('href')).toBe('/backups?server=5')
+    expect(screen.getByRole('link', { name: '查看服务器' }).getAttribute('href')).toBe('/servers')
+    expect(screen.getByRole('link', { name: /在线状态与玩家操作/ }).getAttribute('href')).toBe('/players?server=5')
+    expect(screen.getByRole('link', { name: /查看备份任务与状态/ }).getAttribute('href')).toBe('/backups?server=5')
     expect(calls).toEqual(expect.arrayContaining(['/api/v1/health', '/api/v1/nodes', '/api/v1/servers']))
   })
 
@@ -49,8 +49,8 @@ describe('React dashboard page', () => {
 
     render(<MemoryRouter><DashboardPage onExpired={() => {}} /></MemoryRouter>)
 
-    expect(await screen.findByRole('heading', { name: '还没有同步服务器' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: '开始管理你的 Minecraft 服务器' })).toBeTruthy()
+    expect(await screen.findByText('还没有同步服务器')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /方块世界/ })).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -67,11 +67,11 @@ describe('React dashboard page', () => {
     render(<MemoryRouter><DashboardPage onExpired={() => {}} /></MemoryRouter>)
 
     expect(await screen.findByText('部分概况暂时无法读取，请检查后端连接后刷新页面。')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: '暂时无法读取服务器概况' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: '还没有同步服务器' })).toBeNull()
+    expect(screen.getByText('服务器列表暂不可用')).toBeTruthy()
+    expect(screen.queryByText('还没有同步服务器')).toBeNull()
     failed = false
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
-    expect(await screen.findByRole('heading', { name: '1 个服务器正在运行' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: /1 台服务器在线/ })).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -83,7 +83,7 @@ describe('React dashboard page', () => {
 
     render(<MemoryRouter><DashboardPage onExpired={onExpired} /></MemoryRouter>)
 
-    await screen.findByRole('heading', { name: '暂时无法读取服务器概况' })
+    await screen.findByText('服务器列表暂不可用')
     expect(onExpired).toHaveBeenCalledOnce()
   })
 })

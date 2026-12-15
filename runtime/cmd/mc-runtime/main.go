@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -31,7 +32,7 @@ func handler(token string, managers ...*instance.Manager) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		capabilities := []string{"health"}
 		if native != nil {
-			capabilities = append(capabilities, "instances", "lifecycle", "console", "logs", "players", "backup", "restore")
+			capabilities = append(capabilities, "instances", "install", "lifecycle", "restart", "realtime", "console", "logs", "players", "backup", "restore")
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"service": "mc-runtime", "api_version": "v1", "status": "ok",
@@ -65,7 +66,7 @@ func main() {
 	var native *instance.Manager
 	if data := os.Getenv("MC_RUNTIME_DATA"); data != "" {
 		var err error
-		native, err = instance.New(data, os.Getenv("MC_RUNTIME_JAVA"))
+		native, err = instance.New(data, os.Getenv("MC_RUNTIME_JAVA"), filepath.SplitList(os.Getenv("MC_RUNTIME_EXTRA_JAVA"))...)
 		if err != nil {
 			log.Fatal("native runtime configuration or data recovery failed")
 		}

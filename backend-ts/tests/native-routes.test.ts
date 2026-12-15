@@ -1,3 +1,4 @@
+import WebSocket from 'ws'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createApp } from '../src/app.js'
@@ -41,6 +42,7 @@ test('native routes enforce live admin permission, confirmation, validation, and
     if (String(input).endsWith('/v1/instances/survival/start')) return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'starting', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances/survival')) return new Response(JSON.stringify({ id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'stopped', ready: false, exit_code: null, recovery_required: false }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances/survival/backups') && init?.method === 'POST') return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'stopped', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).includes('/v1/instances/survival/console')) return new Response(JSON.stringify({ instance:{id:'survival',name:'Survival',jar:'server.jar',memory_mb:1024,state:'running',ready:true,pid:77,exit_code:null,recovery_required:false},logs:{epoch:'abc123',next_cursor:5,truncated:false,lines:[{seq:5,text:'live line'}]},players:{players:['Steve'],online_count:1,max_players:20,refreshed:true},cpu_percent:4.5,rss_bytes:33554432 }), {headers:{'content-type':'application/json'}})
     if (String(input).endsWith('/v1/instances/survival/logs?after=0')) return new Response(JSON.stringify({ epoch: 'abc123', next_cursor: 4, truncated: false, lines: [{ seq: 3, text: 'line' }] }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances/survival/players')) return new Response(JSON.stringify({ players: ['Steve'], online_count: 1, max_players: 20, refreshed: true }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances/survival/backups')) return new Response(JSON.stringify([{ id: 'a'.repeat(32), created_at: '2026-01-01T00:00:00Z', bytes: 10, sha256: 'b'.repeat(64) }]), { headers: { 'content-type': 'application/json' } })
@@ -71,6 +73,18 @@ test('native routes enforce live admin permission, confirmation, validation, and
     assert.equal(started.json().success, true)
     assert.equal(started.json().data.state, 'starting')
     assert.deepEqual(Object.keys(started.json()).sort(), ['data', 'success'])
+    const address=await app.listen({host:'127.0.0.1',port:0})
+    const ws=new WebSocket(address.replace('http:','ws:')+'/api/v1/runtime/instances/survival/console?epoch=&after=0',{headers:{cookie,origin:address}})
+    try {
+      const frame=await new Promise<Record<string,unknown>>((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(new Error('console frame timed out')),3000)
+        ws.once('message',data=>{clearTimeout(timer);resolve(JSON.parse(data.toString()))})
+        ws.once('error',reject)
+      })
+      assert.equal((frame.instance as {id:string}).id,'survival')
+      assert.equal(((frame.logs as {lines:{text:string}[]}).lines[0]).text,'live line')
+      assert.equal(frame.cpu_percent,4.5)
+    } finally {ws.close();await new Promise<void>(resolve=>ws.once('close',()=>resolve()))}
     assert.equal((await app.inject({ url: '/api/v1/runtime/health', headers })).json().service, 'mc-runtime')
     assert.deepEqual((await app.inject({ url: '/api/v1/runtime/instances/survival/logs', headers })).json(), { epoch: 'abc123', next_cursor: 4, truncated: false, lines: [{ seq: 3, text: 'line' }] })
     assert.deepEqual((await app.inject({ url: '/api/v1/runtime/instances/survival/players', headers })).json(), { players: ['Steve'], online_count: 1, max_players: 20, refreshed: true })

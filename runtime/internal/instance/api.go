@@ -34,6 +34,46 @@ func decode(w http.ResponseWriter, r *http.Request, out any) bool {
 }
 
 func (m *Manager) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/versions", func(w http.ResponseWriter, r *http.Request) {
+		versions, err := m.Versions(r.Context())
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		out := make([]map[string]string, 0, len(versions))
+		for _, v := range versions {
+			out = append(out, map[string]string{"id": v.ID, "type": v.Type})
+		}
+		respond(w, out, nil)
+	})
+	mux.HandleFunc("GET /v1/versions/{version}", func(w http.ResponseWriter, r *http.Request) {
+		check, err := m.CheckVersion(r.Context(), r.PathValue("version"))
+		respond(w, check, err)
+	})
+	mux.HandleFunc("GET /v1/installs", func(w http.ResponseWriter, r *http.Request) { respond(w, m.InstallList(), nil) })
+	mux.HandleFunc("POST /v1/installs", func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			ID           string `json:"id"`
+			Name         string `json:"name"`
+			Version      string `json:"version"`
+			MemoryMB     int    `json:"memory_mb"`
+			EulaAccepted bool   `json:"eula_accepted"`
+			Confirm      bool   `json:"confirm"`
+		}
+		if !decode(w, r, &payload) {
+			return
+		}
+		if !payload.Confirm {
+			respond(w, nil, failure(422, "CONFIRM_REQUIRED"))
+			return
+		}
+		job, err := m.Install(payload.ID, payload.Name, payload.Version, payload.MemoryMB, payload.EulaAccepted)
+		respond(w, map[string]any{"success": err == nil, "data": job}, err)
+	})
+	mux.HandleFunc("GET /v1/installs/{job}", func(w http.ResponseWriter, r *http.Request) {
+		job, err := m.InstallStatus(r.PathValue("job"))
+		respond(w, job, err)
+	})
 	mux.HandleFunc("GET /v1/instances", func(w http.ResponseWriter, r *http.Request) { respond(w, m.List(), nil) })
 	mux.HandleFunc("POST /v1/instances", func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
@@ -54,7 +94,7 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 		status, err := m.Status(r.PathValue("id"))
 		respond(w, status, err)
 	})
-	for _, action := range []string{"start", "stop", "command", "backups", "restore"} {
+	for _, action := range []string{"start", "stop", "restart", "command", "backups", "restore"} {
 		mux.HandleFunc("POST /v1/instances/{id}/"+action, func(w http.ResponseWriter, r *http.Request) {
 			var payload struct {
 				Confirm  bool   `json:"confirm"`
@@ -74,6 +114,8 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 			switch action {
 			case "start":
 				value, err = m.Start(id)
+			case "restart":
+				value, err = m.Restart(id)
 			case "stop":
 				value, err = m.Stop(id)
 			case "command":
@@ -86,6 +128,16 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 			respond(w, map[string]any{"success": err == nil, "data": value}, err)
 		})
 	}
+	mux.HandleFunc("GET /v1/instances/{id}/console", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		after, err := strconv.ParseUint(q.Get("after"), 10, 64)
+		if err != nil {
+			respond(w, nil, failure(422, "INVALID_CURSOR"))
+			return
+		}
+		data, err := m.Console(r.Context(), r.PathValue("id"), q.Get("epoch"), after, q.Get("wait") == "1")
+		respond(w, data, err)
+	})
 	mux.HandleFunc("GET /v1/instances/{id}/logs", func(w http.ResponseWriter, r *http.Request) {
 		after := uint64(0)
 		var err error

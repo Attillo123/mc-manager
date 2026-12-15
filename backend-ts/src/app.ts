@@ -75,11 +75,14 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
         : settings.backups && /^\/api\/v1\/servers\/[^/?%]+\/(?:backups|backup(?:\/capability)?)$/.test(canonical) ? (canonical.endsWith('/backup') ? ['POST'] : ['GET']) : undefined
       if (settings.nativeRuntime && path.includes('%') && path.startsWith('/api/v1/runtime/')) return reply.callNotFound()
       const nativeMethods = settings.nativeRuntime && canonical === '/api/v1/runtime/health' ? ['GET']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/versions(?:\/[^/?%]+)?$/.test(canonical) ? ['GET']
+        : settings.nativeRuntime && canonical === '/api/v1/runtime/installs' ? ['GET', 'POST']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/installs\/[^/?%]+$/.test(canonical) ? ['GET']
         : settings.nativeRuntime && canonical === '/api/v1/runtime/instances' ? ['GET', 'POST']
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+$/.test(canonical) ? ['GET']
-        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:logs|players)$/.test(canonical) ? ['GET']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:logs|players|console)$/.test(canonical) ? ['GET']
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/backups$/.test(canonical) ? ['GET', 'POST']
-        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:start|stop|command|backups|restore)$/.test(canonical) ? ['POST'] : undefined
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:start|stop|restart|command|backups|restore)$/.test(canonical) ? ['POST'] : undefined
       const methods = sharedMethods || backupMethods || nativeMethods || (settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
         : settings.commands && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/(?:give|effect|teleport|fill)|players\/[^/]+\/(?:kick|ban|pardon|message))$/.test(canonical) ? ['POST']
         : settings.catalog && /^\/api\/v1\/servers\/[^/]+\/tools\/options$/.test(canonical) ? ['GET']

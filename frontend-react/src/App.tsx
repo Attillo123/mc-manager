@@ -1,3 +1,4 @@
+import { confirmAction } from './ConfirmDialog'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, createBackup, getBackup, getBackupCapability, getBackups, getServer, listServers, login, logout, me, type BackupCapability, type BackupJob, type Detail, type Server, type User } from './api/client'
@@ -167,7 +168,7 @@ function Backups({ onExpired, role }: { onExpired: () => void; role: User['role'
     event.preventDefault()
     if (!parsedId || !capability?.available || role !== 'admin' || !selected.length || active || busy) return
     const directories = pending?.directories ?? [...selected].sort()
-    if (!window.confirm(`确认备份“${selectedServer?.name || parsedId}”？\n文件夹：${directories.join('、')}\n归档保存在远端实例根目录。`)) return
+    if (!await confirmAction(`确认备份“${selectedServer?.name || parsedId}”？\n文件夹：${directories.join('、')}\n归档保存在远端实例根目录。`)) return
     let requestId = pending?.id
     if (!requestId) {
       const bytes = crypto.getRandomValues(new Uint8Array(16)); bytes[6] = (bytes[6]! & 15) | 64; bytes[8] = (bytes[8]! & 63) | 128

@@ -76,3 +76,23 @@ test('native adapter rejects malformed runtime payloads and unsafe URLs', async 
   const badStatus = new NativeJavaAdapter('http://runtime:8090', token, async () => response([{ ...status(), state: 'probably-running' }]))
   await assert.rejects(badStatus.listInstances(), failure => failure instanceof RuntimeError && failure.info.code === 'UNAVAILABLE')
 })
+
+test('native install preflight, persisted tasks and ID conflicts stay distinct', async () => {
+  const check = { id: '26.4', java_major: 25, available_java: [8, 17, 21, 25], supported: true, size: 64185881 }
+  const job = { id: 'a'.repeat(32), instance_id: 'survival', version: '26.4', state: 'downloading', progress: 22, message: '下载中', downloaded_bytes: 15000000, total_bytes: check.size, bytes_per_second: 1024, created_at: new Date().toISOString() }
+  const adapter = new NativeJavaAdapter('http://runtime:8090/', token, async (input, init) => {
+    const path = new URL(String(input)).pathname
+    if (path === '/v1/health') return response({ service: 'mc-runtime', api_version: 'v1', status: 'ok', capabilities: ['instances', 'install'] })
+    if (path === '/v1/versions/26.4') return response(check)
+    if (path === '/v1/installs' && init?.method === 'POST') return response({ error: { code: 'INSTANCE_EXISTS' } }, 409)
+    if (path === '/v1/installs') return response([job])
+    return response({ ...status(), version: '26.4', java_major: 25 })
+  })
+  assert.deepEqual(await adapter.checkVersion('26.4'), check)
+  assert.deepEqual(await adapter.installs(), [job])
+  const instance = await adapter.getInstance('survival')
+  assert.equal(instance.ref.version, '26.4')
+  assert.equal(instance.javaMajor, 25)
+  await assert.rejects(adapter.beginInstall({ id: 'survival', name: 'Test', version: '26.4', memory_mb: 1024, eula_accepted: true }),
+    (e: unknown) => e instanceof RuntimeError && e.info.code === 'CONFLICT' && e.message.includes('更换 ID'))
+})

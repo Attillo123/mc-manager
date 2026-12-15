@@ -22,8 +22,11 @@ export type WhitelistSnapshot = components['schemas']['WhitelistSnapshot']
 // The native runtime is configured independently of the legacy MCSManager API.
 // Keep its string ID namespace explicit: these IDs are never numeric panel IDs.
 export type NativeRuntimeHealth = { service: 'mc-runtime'; api_version: 'v1'; status: 'ok'; capabilities: string[]; platform?: string }
-export type NativeInstance = { id: string; name: string; jar: string; memory_mb: number; state: string; ready: boolean; pid?: number; exit_code: number | null; recovery_required: boolean }
+export type NativeInstance = { version?: string; java_major?: number; id: string; name: string; jar: string; memory_mb: number; state: string; ready: boolean; pid?: number; exit_code: number | null; recovery_required: boolean }
 export type NativeRegistration = { id: string; name: string; jar: string; memory_mb: number; confirm: true }
+export type NativeVersionCheck = { id: string; java_major: number; available_java: number[]; supported: boolean; size: number }
+export type NativeGameVersion = { id: string; type: 'release' }
+export type NativeInstallJob = { id: string; instance_id: string; version: string; state: 'queued'|'downloading'|'installing'|'completed'|'failed'; progress: number; message: string; error?: string; downloaded_bytes: number; total_bytes: number; bytes_per_second: number; created_at: string }
 export type NativeLogPage = { epoch: string; next_cursor: number; truncated: boolean; lines: { seq: number; text: string }[] }
 export type NativePlayers = { players: string[]; online_count: number; max_players: number; refreshed: boolean }
 export type NativeBackup = { id: string; created_at: string; bytes: number; sha256: string }
@@ -99,9 +102,14 @@ export const getBackup = (id: number, jobId: string, signal?: AbortSignal) => re
 export const createBackup = (id: number, requestId: string, directories: string[], signal?: AbortSignal) => request<BackupJob>(`/servers/${id}/backup`, { method: 'POST', body: JSON.stringify({ request_id: requestId, directories }), signal, timeoutMs: 60_000 })
 export const getNativeRuntimeHealth = (signal?: AbortSignal) => request<NativeRuntimeHealth>('/runtime/health', { signal })
 export const listNativeInstances = (signal?: AbortSignal) => request<NativeInstance[]>('/runtime/instances', { signal })
+export const getNativeVersions = (signal?: AbortSignal) => request<NativeGameVersion[]>('/runtime/versions', { signal, timeoutMs: 35000 })
+export const checkNativeVersion = (version: string, signal?: AbortSignal) => request<NativeVersionCheck>(`/runtime/versions/${encodeURIComponent(version)}`, { signal, timeoutMs: 35000 })
+export const listNativeInstalls = (signal?: AbortSignal) => request<NativeInstallJob[]>('/runtime/installs', { signal })
+export const beginNativeInstall = (payload: {id:string;name:string;version:string;memory_mb:number;eula_accepted:true}) => request<NativeInstallJob>('/runtime/installs', { method:'POST', body:JSON.stringify({...payload,confirm:true}) })
+export const getNativeInstall = (jobId:string,signal?:AbortSignal) => request<NativeInstallJob>(`/runtime/installs/${encodeURIComponent(jobId)}`,{signal})
 export const getNativeInstance = (id: string, signal?: AbortSignal) => request<NativeInstance>(`/runtime/instances/${encodeURIComponent(id)}`, { signal })
 export const registerNativeInstance = (payload: NativeRegistration) => request<{ success: boolean; data: NativeInstance }>('/runtime/instances', { method: 'POST', body: JSON.stringify(payload) })
 export const getNativeLogs = (id: string, after = 0, epoch = '', signal?: AbortSignal) => request<NativeLogPage>(`/runtime/instances/${encodeURIComponent(id)}/logs?after=${after}${epoch ? `&epoch=${encodeURIComponent(epoch)}` : ''}`, { signal })
 export const getNativePlayers = (id: string, signal?: AbortSignal) => request<NativePlayers>(`/runtime/instances/${encodeURIComponent(id)}/players`, { signal })
 export const getNativeBackups = (id: string, signal?: AbortSignal) => request<NativeBackup[]>(`/runtime/instances/${encodeURIComponent(id)}/backups`, { signal })
-export const runNativeAction = (id: string, action: 'start' | 'stop' | 'command' | 'backups' | 'restore', extra: { command?: string; backup_id?: string } = {}) => request<NativeAction>(`/runtime/instances/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify({ ...extra, confirm: true }), timeoutMs: 65_000 })
+export const runNativeAction = (id: string, action: 'start' | 'stop' | 'restart' | 'command' | 'backups' | 'restore', extra: { command?: string; backup_id?: string } = {}) => request<NativeAction>(`/runtime/instances/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify({ ...extra, confirm: true }), timeoutMs: 65_000 })
