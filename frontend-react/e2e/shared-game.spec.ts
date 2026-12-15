@@ -41,8 +41,10 @@ test('React consumes shared backup capability, creates one idempotent task and r
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByRole('heading', { name: '备份', exact: true, level: 2 })).toBeVisible()
   await expect(page.getByText('world', { exact: true })).toBeVisible()
-  page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: '创建备份', exact: true }).click()
+  const confirmation = page.getByRole('alertdialog')
+  await expect(confirmation).toBeVisible()
+  await confirmation.getByRole('button').last().click()
   await expect(page.getByText('MCSManager 已确认 ZIP 压缩完成，文件保存在远端实例根目录。').first()).toBeVisible({ timeout: 20_000 })
 })
 

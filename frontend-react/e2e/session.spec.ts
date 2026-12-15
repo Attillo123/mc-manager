@@ -12,12 +12,12 @@ test('React dashboard summarizes current data and links migrated pages to React'
   await signIn(page, 'viewer')
 
   await expect(page.getByRole('heading', { name: '仪表盘', exact: true, level: 1 })).toBeVisible()
-  await expect(page.getByRole('heading', { name: /\d+ 个服务器正在运行/ })).toBeVisible()
-  await expect(page.getByText('已同步 2 个实例，玩家、世界规则和备份都可以在这里管理。')).toBeVisible()
-  await expect(page.getByRole('link', { name: '浏览服务器实例' })).toHaveAttribute('href', '/react/servers')
-  await expect(page.getByRole('link', { name: '管理在线玩家' })).toHaveAttribute('href', '/react/players?server=2')
-  await expect(page.getByRole('link', { name: '世界文件备份' })).toHaveAttribute('href', '/react/backups?server=2')
-  await expect(page.getByRole('link', { name: '管理 MCSManager 节点' })).toHaveAttribute('href', '/react/nodes')
+  await expect(page.getByRole('heading', { name: /世界已就绪。 \d+ 台服务器在线。/ })).toBeVisible()
+  await expect(page.getByText('当前管理 2 台实例。状态、玩家与世界数据都在这里。')).toBeVisible()
+  await expect(page.getByRole('link', { name: /查看服务器/ })).toHaveAttribute('href', '/react/servers')
+  await expect(page.getByRole('link', { name: /玩家管理/ })).toHaveAttribute('href', '/react/players?server=2')
+  await expect(page.getByRole('link', { name: /世界备份/ })).toHaveAttribute('href', '/react/backups?server=2')
+  await expect(page.getByRole('link', { name: '管理节点' })).toHaveAttribute('href', '/react/nodes')
 })
 
 for (const role of ['admin', 'viewer'] as const) {
