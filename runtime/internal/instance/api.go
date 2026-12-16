@@ -151,12 +151,77 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 		logs, err := m.Logs(r.PathValue("id"), r.URL.Query().Get("epoch"), after)
 		respond(w, logs, err)
 	})
+	mux.HandleFunc("GET /v1/instances/{id}/backup-schedule", func(w http.ResponseWriter, r *http.Request) {
+		value, err := m.BackupSchedule(r.PathValue("id"))
+		respond(w, value, err)
+	})
+	mux.HandleFunc("PUT /v1/instances/{id}/backup-schedule", func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Enabled       bool `json:"enabled"`
+			IntervalHours int  `json:"interval_hours"`
+			Retention     int  `json:"retention"`
+		}
+		if !decode(w, r, &payload) {
+			return
+		}
+		value, err := m.SetBackupSchedule(r.PathValue("id"), BackupSchedule{Enabled: payload.Enabled, IntervalHours: payload.IntervalHours, Retention: payload.Retention})
+		respond(w, value, err)
+	})
 	mux.HandleFunc("GET /v1/instances/{id}/backups", func(w http.ResponseWriter, r *http.Request) {
 		value, err := m.Backups(r.PathValue("id"))
 		respond(w, value, err)
 	})
+	mux.HandleFunc("GET /v1/instances/{id}/files", func(w http.ResponseWriter, r *http.Request) {
+		value, err := m.ListFiles(r.PathValue("id"), r.URL.Query().Get("path"))
+		respond(w, value, err)
+	})
+	mux.HandleFunc("GET /v1/instances/{id}/file", func(w http.ResponseWriter, r *http.Request) {
+		value, err := m.ReadInstanceFile(r.PathValue("id"), r.URL.Query().Get("path"))
+		respond(w, value, err)
+	})
+	mux.HandleFunc("PUT /v1/instances/{id}/file", func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Path     string `json:"path"`
+			Content  string `json:"content"`
+			Revision string `json:"revision"`
+		}
+		if !decodeFileWrite(w, r, &payload) {
+			return
+		}
+		err := m.WriteInstanceFile(r.PathValue("id"), payload.Path, payload.Content, payload.Revision)
+		respond(w, map[string]any{"success": err == nil}, err)
+	})
 	mux.HandleFunc("GET /v1/instances/{id}/players", func(w http.ResponseWriter, r *http.Request) {
 		value, err := m.Players(r.Context(), r.PathValue("id"))
+		respond(w, value, err)
+	})
+	mux.HandleFunc("GET /v1/instances/{id}/whitelist", func(w http.ResponseWriter, r *http.Request) {
+		value, err := m.Whitelist(r.PathValue("id"))
+		respond(w, value, err)
+	})
+	mux.HandleFunc("POST /v1/instances/{id}/whitelist", func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Action string `json:"action"`
+			Player string `json:"player,omitempty"`
+		}
+		if !decode(w, r, &payload) {
+			return
+		}
+		err := m.WhitelistAction(r.PathValue("id"), payload.Action, payload.Player)
+		respond(w, map[string]any{"success": err == nil}, err)
+	})
+	mux.HandleFunc("GET /v1/instances/{id}/gamerules/{name}", func(w http.ResponseWriter, r *http.Request) {
+		value, err := m.Gamerule(r.Context(), r.PathValue("id"), r.PathValue("name"), nil)
+		respond(w, value, err)
+	})
+	mux.HandleFunc("PUT /v1/instances/{id}/gamerules/{name}", func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Value string `json:"value"`
+		}
+		if !decode(w, r, &payload) {
+			return
+		}
+		value, err := m.Gamerule(r.Context(), r.PathValue("id"), r.PathValue("name"), &payload.Value)
 		respond(w, value, err)
 	})
 }

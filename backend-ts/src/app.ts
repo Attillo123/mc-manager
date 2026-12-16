@@ -80,6 +80,8 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/installs\/[^/?%]+$/.test(canonical) ? ['GET']
         : settings.nativeRuntime && canonical === '/api/v1/runtime/instances' ? ['GET', 'POST']
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+$/.test(canonical) ? ['GET']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/whitelist$/.test(canonical) ? ['GET','POST']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/gamerules\/[^/?%]+$/.test(canonical) ? ['GET','PUT']
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:logs|players|console)$/.test(canonical) ? ['GET']
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/backups$/.test(canonical) ? ['GET', 'POST']
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:start|stop|restart|command|backups|restore)$/.test(canonical) ? ['POST'] : undefined

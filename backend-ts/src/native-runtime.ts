@@ -1,4 +1,4 @@
-export type RuntimeCapability = 'instances.read' | 'instances.register' | 'instances.install' | 'lifecycle.start' | 'lifecycle.stop' | 'lifecycle.restart' | 'console.command' | 'logs.read' | 'players.read' | 'backup.create' | 'backup.read' | 'backup.restore'
+export type RuntimeCapability = 'instances.read' | 'instances.register' | 'instances.install' | 'lifecycle.start' | 'lifecycle.stop' | 'lifecycle.restart' | 'console.command' | 'logs.read' | 'players.read' | 'whitelist.read' | 'whitelist.write' | 'gamerules.read' | 'gamerules.write' | 'backup.create' | 'backup.read' | 'backup.restore' | 'files.read' | 'files.write'
 export type RuntimeInstanceState = 'unknown' | 'stopped' | 'starting' | 'running' | 'stopping' | 'failed' | 'recovery-required'
 export type RuntimeErrorCode = 'INVALID_REQUEST' | 'NOT_FOUND' | 'UNAVAILABLE' | 'UNAUTHORIZED' | 'UNSUPPORTED' | 'BUSY' | 'TIMEOUT' | 'RESULT_UNKNOWN' | 'CONFLICT' | 'INTERNAL'
 
@@ -24,6 +24,7 @@ export interface RuntimeLogQuery { epoch: string | null; cursor: number; limit: 
 export interface RuntimeLogPage { epoch: string; nextCursor: number; truncated: boolean; lines: { sequence: number; text: string }[] }
 export interface RuntimePlayers { players: string[]; onlineCount: number; maxPlayers: number; refreshed: boolean }
 export interface RuntimeBackup { id: string; createdAt: string; sizeBytes: number; sha256: string }
+export interface RuntimeBackupSchedule { enabled: boolean; intervalHours: number; retention: number; lastRun: string | null; nextRun: string | null; lastError?: string }
 
 const actionCapability = (action: RuntimeAction): RuntimeCapability => action === 'command' ? 'console.command'
   : action === 'backup' ? 'backup.create' : action === 'restore' ? 'backup.restore' : `lifecycle.${action}` as RuntimeCapability
@@ -118,14 +119,14 @@ export class NativeJavaAdapter {
       })
     } catch (failure) {
       const timeout = failure instanceof Error && ['TimeoutError', 'AbortError'].includes(failure.name)
-      const uncertainWrite = timeout && options.method === 'POST'
+      const uncertainWrite = timeout && ['POST', 'PUT', 'DELETE'].includes(options.method ?? 'GET')
       throw new RuntimeError({ code: uncertainWrite ? 'RESULT_UNKNOWN' : timeout ? 'TIMEOUT' : 'UNAVAILABLE', message: timeout ? '原生运行服务请求超时，写操作结果需要核对。' : '原生运行服务暂不可用。', retryable: false })
     }
 
     if (!response.ok) {
       const remoteCode = await this.readErrorCode(response)
       const code = codeForStatus(response.status)
-      const writeOutcomeUnknown = options.method === 'POST' && response.status >= 500
+      const writeOutcomeUnknown = ['POST', 'PUT', 'DELETE'].includes(options.method ?? 'GET') && response.status >= 500
       const safeCode: RuntimeError['info']['code'] = writeOutcomeUnknown ? 'RESULT_UNKNOWN'
         : response.status === 409 && ['INSTANCE_BUSY', 'INSTANCE_RUNNING'].includes(remoteCode) ? 'BUSY' : code
       const messages = new Map([
@@ -274,6 +275,23 @@ export class NativeJavaAdapter {
     return { players: body.players as string[], onlineCount: body.online_count as number, maxPlayers: body.max_players as number, refreshed: body.refreshed }
   }
 
+  async whitelist(instanceId: string, signal?: AbortSignal) {
+    requireCapability(await this.provider(signal), 'whitelist.read')
+    const body: unknown = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/whitelist`, { signal })
+    if (!record(body) || !(body.enabled === null || typeof body.enabled === 'boolean') || !Array.isArray(body.entries) || body.entries.some(row => !record(row) || typeof row.uuid !== 'string' || typeof row.name !== 'string') || typeof body.source !== 'string') throw new RuntimeError({ code:'UNAVAILABLE',message:'?????????????????',retryable:false })
+    return body as { enabled: boolean|null; entries: { uuid:string; name:string }[]; source:string }
+  }
+  async whitelistAction(instanceId:string, action:string, player?:string) {
+    requireCapability(await this.provider(), 'whitelist.write')
+    return this.request(`/v1/instances/${encodeURIComponent(instanceId)}/whitelist`, { method:'POST', body:{action,...(player?{player}:{})}, timeoutMs:7000 })
+  }
+  async gamerule(instanceId:string, name:string, value?:string, signal?:AbortSignal) {
+    requireCapability(await this.provider(signal), value === undefined ? 'gamerules.read' : 'gamerules.write')
+    const body:unknown = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/gamerules/${encodeURIComponent(name)}`, { method:value===undefined?'GET':'PUT', ...(value===undefined?{}:{body:{value}}), signal, timeoutMs:7000 })
+    if (!record(body) || body.name !== name || typeof body.value !== 'string' || body.refreshed !== true) throw new RuntimeError({code:'UNAVAILABLE',message:'??????????????',retryable:false})
+    return body as {name:string;value:string;refreshed:true}
+  }
+
   async consoleFrame(instanceId: string, epoch: string, after: number, wait: boolean, signal: AbortSignal) {
     const params = new URLSearchParams({ epoch, after: String(after), wait: wait ? '1' : '0' })
     const body = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/console`, { params, signal, timeoutMs: 8000 })
@@ -285,6 +303,27 @@ export class NativeJavaAdapter {
     if (instance.ref.id !== instanceId || !/^[a-f0-9]{1,32}$/.test(logs.epoch) || logs.lines.length > 256 || logs.nextCursor < 0) throw invalid
     const players = body.players === null ? null : this.playerList(body.players)
     return { instance, logs, players, cpu_percent: body.cpu_percent, rss_bytes: body.rss_bytes }
+  }
+
+  async listFiles(instanceId: string, filePath = '', signal?: AbortSignal) {
+    requireCapability(await this.provider(signal), 'files.read')
+    const params = new URLSearchParams(); if (filePath) params.set('path', filePath)
+    const body: unknown = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/files`, { params, signal })
+    if (!Array.isArray(body) || body.some(value => !record(value) || typeof value.name !== 'string' || typeof value.path !== 'string' || typeof value.directory !== 'boolean' || !Number.isSafeInteger(value.bytes) || typeof value.modified_at !== 'string')) throw new RuntimeError({ code: 'UNAVAILABLE', message: '????????????????', retryable: false })
+    return body as { name: string; path: string; directory: boolean; bytes: number; modified_at: string }[]
+  }
+
+  async readFile(instanceId: string, filePath: string, signal?: AbortSignal) {
+    requireCapability(await this.provider(signal), 'files.read')
+    const params = new URLSearchParams({ path: filePath })
+    const body: unknown = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/file`, { params, signal })
+    if (!record(body) || body.path !== filePath || typeof body.content !== 'string' || !Number.isSafeInteger(body.bytes) || typeof body.modified_at !== 'string' || typeof body.revision !== 'string') throw new RuntimeError({ code: 'UNAVAILABLE', message: '????????????????', retryable: false })
+    return body as { path: string; content: string; bytes: number; modified_at: string; revision: string }
+  }
+
+  async writeFile(instanceId: string, filePath: string, content: string, revision: string, signal?: AbortSignal) {
+    requireCapability(await this.provider(signal), 'files.write')
+    return this.request(`/v1/instances/${encodeURIComponent(instanceId)}/file`, { method: 'PUT', body: { path: filePath, content, revision }, signal, timeoutMs: 20000 })
   }
 
   async backups(instanceId: string, signal?: AbortSignal): Promise<readonly RuntimeBackup[]> {
@@ -299,6 +338,13 @@ export class NativeJavaAdapter {
     })
   }
 
+  async backupSchedule(instanceId: string, schedule?: { enabled: boolean; interval_hours: number; retention: number }, signal?: AbortSignal): Promise<RuntimeBackupSchedule> {
+    requireCapability(await this.provider(signal), 'backup.read')
+    const body: unknown = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/backup-schedule`, { method: schedule ? 'PUT' : 'GET', ...(schedule ? { body: schedule } : {}), signal })
+    if (!record(body) || typeof body.enabled !== 'boolean' || !Number.isInteger(body.interval_hours) || !Number.isInteger(body.retention) || !(body.last_run === null || typeof body.last_run === 'string') || !(body.next_run === null || typeof body.next_run === 'string') || !(body.last_error === undefined || typeof body.last_error === 'string')) throw new RuntimeError({ code: 'UNAVAILABLE', message: '??????????????????', retryable: false })
+    return { enabled: body.enabled, intervalHours: body.interval_hours as number, retention: body.retention as number, lastRun: body.last_run as string | null, nextRun: body.next_run as string | null, ...(typeof body.last_error === 'string' ? { lastError: body.last_error } : {}) }
+  }
+
   async close(): Promise<void> {}
 }
 
@@ -310,7 +356,10 @@ function capabilitiesFor(name: string): readonly RuntimeCapability[] {
     console: ['console.command'],
     logs: ['logs.read'],
     players: ['players.read'],
+    whitelist: ['whitelist.read', 'whitelist.write'],
+    gamerules: ['gamerules.read', 'gamerules.write'],
     backup: ['backup.create', 'backup.read'],
     restore: ['backup.restore'],
+    files: ['files.read', 'files.write'],
   } satisfies Record<string, readonly RuntimeCapability[]>)[name] ?? []
 }

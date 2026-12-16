@@ -29,7 +29,12 @@ export type NativeGameVersion = { id: string; type: 'release' }
 export type NativeInstallJob = { id: string; instance_id: string; version: string; state: 'queued'|'downloading'|'installing'|'completed'|'failed'; progress: number; message: string; error?: string; downloaded_bytes: number; total_bytes: number; bytes_per_second: number; created_at: string }
 export type NativeLogPage = { epoch: string; next_cursor: number; truncated: boolean; lines: { seq: number; text: string }[] }
 export type NativePlayers = { players: string[]; online_count: number; max_players: number; refreshed: boolean }
+export type NativeWhitelist = { enabled: boolean | null; entries: { uuid: string; name: string }[]; source: string }
+export type NativeGamerule = { name: string; value: string; refreshed: true }
 export type NativeBackup = { id: string; created_at: string; bytes: number; sha256: string }
+export type NativeBackupSchedule = { enabled: boolean; interval_hours: number; retention: number; last_run: string | null; next_run: string | null; last_error?: string }
+export type NativeFileEntry = { name: string; path: string; directory: boolean; bytes: number; modified_at: string }
+export type NativeFileContent = { path: string; content: string; bytes: number; modified_at: string; revision: string }
 export type NativeAction = { success: boolean; data?: unknown }
 
 export class ApiError extends Error {
@@ -111,5 +116,15 @@ export const getNativeInstance = (id: string, signal?: AbortSignal) => request<N
 export const registerNativeInstance = (payload: NativeRegistration) => request<{ success: boolean; data: NativeInstance }>('/runtime/instances', { method: 'POST', body: JSON.stringify(payload) })
 export const getNativeLogs = (id: string, after = 0, epoch = '', signal?: AbortSignal) => request<NativeLogPage>(`/runtime/instances/${encodeURIComponent(id)}/logs?after=${after}${epoch ? `&epoch=${encodeURIComponent(epoch)}` : ''}`, { signal })
 export const getNativePlayers = (id: string, signal?: AbortSignal) => request<NativePlayers>(`/runtime/instances/${encodeURIComponent(id)}/players`, { signal })
+export const getNativeWhitelist = (id: string, signal?: AbortSignal) => request<NativeWhitelist>(`/runtime/instances/${encodeURIComponent(id)}/whitelist`, { signal })
+export const updateNativeWhitelist = (id: string, action: 'on'|'off'|'reload'|'add'|'remove', player?: string) => request<{success:boolean}>(`/runtime/instances/${encodeURIComponent(id)}/whitelist`, { method:'POST', body:JSON.stringify({action,...(player?{player}:{}),confirm:true}) })
+export const getNativeGamerule = (id: string, name: string) => request<NativeGamerule>(`/runtime/instances/${encodeURIComponent(id)}/gamerules/${encodeURIComponent(name)}`)
+export const setNativeGamerule = (id: string, name: string, value: string) => request<NativeGamerule>(`/runtime/instances/${encodeURIComponent(id)}/gamerules/${encodeURIComponent(name)}`, { method:'PUT', body:JSON.stringify({value}) })
 export const getNativeBackups = (id: string, signal?: AbortSignal) => request<NativeBackup[]>(`/runtime/instances/${encodeURIComponent(id)}/backups`, { signal })
+export const getNativeCatalog = (id: string, signal?: AbortSignal) => request<ToolOptions>(`/runtime/instances/${encodeURIComponent(id)}/catalog`, { signal })
+export const getNativeBackupSchedule = (id: string, signal?: AbortSignal) => request<NativeBackupSchedule>(`/runtime/instances/${encodeURIComponent(id)}/backup-schedule`, { signal })
+export const setNativeBackupSchedule = (id: string, value: Pick<NativeBackupSchedule, 'enabled'|'interval_hours'|'retention'>) => request<NativeBackupSchedule>(`/runtime/instances/${encodeURIComponent(id)}/backup-schedule`, { method: 'PUT', body: JSON.stringify(value) })
+export const listNativeFiles = (id: string, path = '', signal?: AbortSignal) => request<NativeFileEntry[]>(`/runtime/instances/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`, { signal })
+export const readNativeFile = (id: string, path: string, signal?: AbortSignal) => request<NativeFileContent>(`/runtime/instances/${encodeURIComponent(id)}/file?path=${encodeURIComponent(path)}`, { signal })
+export const writeNativeFile = (id: string, path: string, content: string, revision: string) => request<{success:boolean}>(`/runtime/instances/${encodeURIComponent(id)}/file`, { method: 'PUT', body: JSON.stringify({path,content,revision}), timeoutMs: 25000 })
 export const runNativeAction = (id: string, action: 'start' | 'stop' | 'restart' | 'command' | 'backups' | 'restore', extra: { command?: string; backup_id?: string } = {}) => request<NativeAction>(`/runtime/instances/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify({ ...extra, confirm: true }), timeoutMs: 65_000 })

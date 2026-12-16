@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, checkHealth, listNodes, listServers, type NodeSummary, type Server } from './api/client'
+import { ApiError, checkHealth, listNativeInstances, listNodes, listServers, type NativeInstance, type NodeSummary, type Server } from './api/client'
 import { statusText } from './paths'
 
 type DashboardPageProps = { onExpired: () => void }
@@ -10,6 +10,7 @@ type DashboardData = {
   database: string
   nodes: NodeSummary[] | null
   servers: Server[] | null
+  nativeInstances: NativeInstance[] | null
   failed: boolean
 }
 
@@ -18,6 +19,7 @@ const initialData: DashboardData = {
   database: '检查中',
   nodes: null,
   servers: null,
+  nativeInstances: null,
   failed: false,
 }
 
@@ -57,7 +59,10 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
   const [loading, setLoading] = useState(true)
   const [attempt, setAttempt] = useState(0)
   const connectedNodes = data.nodes?.filter(node => node.last_test_status === 'success').length ?? 0
-  const runningServers = data.servers?.filter(server => server.last_status === '3').length ?? 0
+  const native = data.nativeInstances ?? []
+  const nativeRunning = native.filter(instance => instance.state === 'running').length
+  const runningServers = (data.servers?.filter(server => server.last_status === '3').length ?? 0) + nativeRunning
+  const totalInstances = (data.servers?.length ?? 0) + native.length
   const firstServerId = data.servers?.[0]?.id
 
   useEffect(() => {
@@ -69,10 +74,11 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
       checkHealth(controller.signal),
       listNodes(controller.signal),
       listServers(controller.signal),
-    ]).then(([healthResult, nodesResult, serversResult]) => {
+      listNativeInstances(controller.signal),
+    ]).then(([healthResult, nodesResult, serversResult, nativeResult]) => {
       if (controller.signal.aborted) return
 
-      const results = [healthResult, nodesResult, serversResult]
+      const results = [healthResult, nodesResult, serversResult, nativeResult]
       const unauthorized = results.some(result => result.status === 'rejected' && result.reason instanceof ApiError && result.reason.status === 401)
       if (unauthorized) {
         setData({ ...initialData, health: '未连接', database: '未连接', failed: true })
@@ -80,13 +86,13 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
         return
       }
 
-      const failed = results.some(result => result.status === 'rejected')
       setData({
         health: healthResult.status === 'fulfilled' && healthResult.value.status === 'ok' ? '正常' : healthResult.status === 'fulfilled' ? '异常' : '未连接',
         database: healthResult.status === 'fulfilled' && healthResult.value.database === 'ok' ? '正常' : healthResult.status === 'fulfilled' ? '异常' : '未连接',
         nodes: nodesResult.status === 'fulfilled' ? nodesResult.value : null,
         servers: serversResult.status === 'fulfilled' ? serversResult.value : null,
-        failed,
+        nativeInstances: nativeResult.status === 'fulfilled' ? nativeResult.value : null,
+        failed: [healthResult, nodesResult, serversResult].some(result => result.status === 'rejected'),
       })
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
@@ -102,8 +108,8 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
     <section className="dashboard-hero">
       <div className="dashboard-copy">
         <div className="dashboard-kicker"><span className="live-pulse" /> CONTROL ROOM <span className="kicker-divider">/</span> MINECRAFT JAVA</div>
-        <h2>{loading ? '正在读取你的世界' : data.servers?.length ? <>世界已就绪。<br /><span>{runningServers} 台服务器在线。</span></> : data.servers ? <>搭建你的<br /><span>方块世界。</span></> : <>正在连接<br /><span>服务器群组。</span></>}</h2>
-        <p className="dashboard-lede">{data.servers?.length ? `当前管理 ${data.servers.length} 台实例。状态、玩家与世界数据都在这里。` : '连接一个 MCSManager 节点，开始把所有 Minecraft 实例收入掌控。'}</p>
+        <h2>{loading ? '正在读取你的世界' : totalInstances ? <>世界已就绪。<br /><span>{runningServers} 台服务器在线。</span></> : (data.servers || data.nativeInstances) ? <>搭建你的<br /><span>方块世界。</span></> : <>正在连接<br /><span>服务器群组。</span></>}</h2>
+        <p className="dashboard-lede">{totalInstances ? `当前管理 ${totalInstances} 台实例。状态、玩家与世界数据都在这里。` : '连接一个 MCSManager 节点，开始把所有 Minecraft 实例收入掌控。'}</p>
         <div className="dashboard-actions">
           <Link className="primary-button button-link dashboard-primary" to="/servers">查看服务器 <span aria-hidden="true">↗</span></Link>
           <Link className="dashboard-text-link" to="/nodes">{data.nodes?.length ? '管理节点' : '连接节点'} <span aria-hidden="true">→</span></Link>
@@ -115,8 +121,8 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
 
     <div className="dashboard-section-heading"><div><p className="eyebrow">SERVER OVERVIEW</p><h3>运行概况</h3></div><span className="overview-updated"><span className="live-pulse"/> 实例最近同步状态</span></div>
     <div className="overview-grid">
-      <article className="status-card stat-servers"><span className="stat-index">01</span><span className="status-label">服务器实例</span><strong>{data.servers ? String(data.servers.length).padStart(2, '0') : '—'}</strong><small><span className="stat-mark"/> 已同步实例</small><span className="stat-watermark" aria-hidden="true">▦</span></article>
-      <article className="status-card stat-running"><span className="stat-index">02</span><span className="status-label">正在运行</span><strong>{data.servers ? String(runningServers).padStart(2, '0') : '—'}</strong><small><span className="stat-mark"/> 最近状态</small><span className="stat-watermark" aria-hidden="true">◉</span></article>
+      <article className="status-card stat-servers"><span className="stat-index">01</span><span className="status-label">服务器实例</span><strong>{data.servers || data.nativeInstances ? String(totalInstances).padStart(2, '0') : '—'}</strong><small><span className="stat-mark"/> 已同步实例</small><span className="stat-watermark" aria-hidden="true">▦</span></article>
+      <article className="status-card stat-running"><span className="stat-index">02</span><span className="status-label">正在运行</span><strong>{data.servers || data.nativeInstances ? String(runningServers).padStart(2, '0') : '—'}</strong><small><span className="stat-mark"/> 最近状态</small><span className="stat-watermark" aria-hidden="true">◉</span></article>
       <article className="status-card stat-nodes"><span className="stat-index">03</span><span className="status-label">在线节点</span><strong>{data.nodes ? <>{String(connectedNodes).padStart(2, '0')}<i> / {String(data.nodes.length).padStart(2, '0')}</i></> : '—'}</strong><small><span className="stat-mark"/> 连接测试通过</small><span className="stat-watermark" aria-hidden="true">⌘</span></article>
       <article className={`status-card stat-api${data.health === '正常' ? ' healthy' : ''}`}><span className="stat-index">04</span><span className="status-label">系统健康</span><strong className="health-value">{loading ? '检查中' : data.health}</strong><small><span className="stat-mark"/> 数据库：{data.database}</small><span className="stat-watermark" aria-hidden="true">⌁</span></article>
     </div>
@@ -129,6 +135,10 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
         {data.servers?.length ? <div className="dashboard-server-list">{data.servers.slice(0, 4).map(server => <Link className="dashboard-server-row" to={`/servers/${server.id}`} key={server.id}><span className={`server-cube${server.last_status === '3' ? ' online' : ''}`} aria-hidden="true"><i/></span><span className="server-row-copy"><strong>{server.name}</strong><small>{server.reported_version || '版本未识别'} <span>·</span> 节点 {server.node_id}</small></span><span className={`instance-state${server.last_status === '3' ? ' is-running' : ''}`}><i/>{statusText(server.last_status)}</span><span className="row-arrow" aria-hidden="true">↗</span></Link>)}</div> : loading ? <div className="dashboard-server-loading" role="status">正在载入实例列表…</div> : <div className="dashboard-server-empty"><span className="empty-cube" aria-hidden="true">▦</span><div><strong>{data.servers ? '还没有同步服务器' : '服务器列表暂不可用'}</strong><p>{data.servers ? '连接节点并同步实例后，它们会出现在这里。' : '检查节点连接或稍后重试。'}</p></div><Link to="/nodes" aria-label="管理节点">→</Link></div>}
         {data.servers && data.servers.length > 4 && <p className="server-list-footnote">显示最近同步的 4 台，共 {data.servers.length} 台实例</p>}
       </section>
+      {native.length > 0 && <section className="overview-panel server-overview-panel">
+        <div className="panel-heading"><div><p className="eyebrow">原生运行时</p><h3>原生实例</h3></div><Link className="panel-link" to="/native-runtime">管理原生实例 <span aria-hidden="true">&rarr;</span></Link></div>
+        <div className="dashboard-server-list">{native.slice(0, 4).map(instance => <Link className="dashboard-server-row" to={`/native-runtime?instance=${encodeURIComponent(instance.id)}`} key={instance.id}><span className={`server-cube${instance.state === 'running' ? ' online' : ''}`} aria-hidden="true"><i/></span><span className="server-row-copy"><strong>{instance.name}</strong><small>{instance.version || 'Java 服务端'} <span>&#183;</span> {instance.id}</small></span><span className={`instance-state${instance.state === 'running' ? ' is-running' : ''}`}><i/>{instance.state === 'running' ? '运行中' : instance.state === 'stopped' ? '已停止' : instance.state === 'failed' ? '失败' : instance.state}</span><span className="row-arrow" aria-hidden="true">&rarr;</span></Link>)}</div>
+      </section>}
       <section className="overview-panel command-panel">
         <div className="panel-heading"><div><p className="eyebrow">QUICK ACCESS</p><h3>管理工具</h3></div><span className="tool-count">04 <small>TOOLS</small></span></div>
         <div className="command-links">

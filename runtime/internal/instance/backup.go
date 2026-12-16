@@ -72,6 +72,10 @@ func (m *Manager) Backup(id string) (_ Backup, err error) {
 		return Backup{}, err
 	}
 	defer i.op.Unlock()
+	return m.backupLocked(i)
+}
+
+func (m *Manager) backupLocked(i *running) (_ Backup, err error) {
 	if err = offline(i); err != nil {
 		return Backup{}, err
 	}
@@ -80,7 +84,7 @@ func (m *Manager) Backup(id string) (_ Backup, err error) {
 		return Backup{}, err
 	}
 	defer source.Close()
-	dir := "backups/" + id
+	dir := "backups/" + i.status.Config.ID
 	if err = m.root.MkdirAll(dir, 0700); err != nil {
 		return Backup{}, failure(500, "BACKUP_WRITE_FAILED")
 	}

@@ -2,6 +2,7 @@
 package instance
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -79,19 +80,22 @@ type running struct {
 }
 
 type Manager struct {
-	mu             sync.Mutex
-	root           *os.Root
-	java           string
-	javaByMajor    map[int]string
-	lock           *os.File
-	epoch          string
-	items          map[string]*running
-	installs       map[string]*InstallJob
-	installing     map[string]bool
-	installWG      sync.WaitGroup
-	closed         bool
-	StopTimeout    time.Duration
-	MaxBackupBytes int64
+	mu              sync.Mutex
+	root            *os.Root
+	java            string
+	javaByMajor     map[int]string
+	lock            *os.File
+	epoch           string
+	items           map[string]*running
+	installs        map[string]*InstallJob
+	installing      map[string]bool
+	installWG       sync.WaitGroup
+	closed          bool
+	StopTimeout     time.Duration
+	MaxBackupBytes  int64
+	backupSchedules map[string]BackupSchedule
+	schedulerCancel context.CancelFunc
+	schedulerWG     sync.WaitGroup
 }
 
 func nonce() string {
@@ -125,7 +129,7 @@ func New(data, java string, extra ...string) (_ *Manager, err error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Manager{root: root, java: java, javaByMajor: make(map[int]string), epoch: nonce(), items: map[string]*running{}, installs: map[string]*InstallJob{}, installing: map[string]bool{}, StopTimeout: 30 * time.Second, MaxBackupBytes: 10 << 30}
+	m := &Manager{root: root, java: java, javaByMajor: make(map[int]string), epoch: nonce(), items: map[string]*running{}, installs: map[string]*InstallJob{}, installing: map[string]bool{}, StopTimeout: 30 * time.Second, MaxBackupBytes: 10 << 30, backupSchedules: map[string]BackupSchedule{}}
 	defer func() {
 		if err != nil {
 			_ = m.Close()
@@ -165,6 +169,10 @@ func New(data, java string, extra ...string) (_ *Manager, err error) {
 		if err = m.recoverIncompleteInstalls(); err != nil {
 			return nil, err
 		}
+		if err = m.loadBackupSchedules(); err != nil {
+			return nil, err
+		}
+		m.startBackupScheduler()
 		return m, nil
 	}
 	if err != nil {
@@ -187,6 +195,10 @@ func New(data, java string, extra ...string) (_ *Manager, err error) {
 	if err = m.recoverIncompleteInstalls(); err != nil {
 		return nil, err
 	}
+	if err = m.loadBackupSchedules(); err != nil {
+		return nil, err
+	}
+	m.startBackupScheduler()
 	return m, nil
 }
 
@@ -516,6 +528,10 @@ func (m *Manager) Stop(id string) (Status, error) {
 }
 
 func (m *Manager) Close() error {
+	if m.schedulerCancel != nil {
+		m.schedulerCancel()
+		m.schedulerWG.Wait()
+	}
 	m.mu.Lock()
 	m.closed = true
 	items := []*running{}

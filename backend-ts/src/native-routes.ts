@@ -1,3 +1,4 @@
+import { versionCatalog } from './catalog.js'
 import websocket from '@fastify/websocket'
 import { setTimeout as delay } from 'node:timers/promises'
 ﻿import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -175,7 +176,41 @@ export function registerNativeRoutes(app: FastifyInstance, users: UserStore, aut
     const value = await adapter.players(id(request))
     return { players: value.players, online_count: value.onlineCount, max_players: value.maxPlayers, refreshed: value.refreshed }
   }))
+  app.get('/api/v1/runtime/instances/:instance_id/whitelist', { preHandler: viewer }, request => run(() => adapter.whitelist(id(request))))
+  app.post('/api/v1/runtime/instances/:instance_id/whitelist', { preHandler: admin }, request => {
+    const value = confirm(request, ['action','player'])
+    if (typeof value.action !== 'string' || !['on','off','reload','add','remove'].includes(value.action) || (value.player !== undefined && (typeof value.player !== 'string' || !/^[A-Za-z0-9_]{3,16}$/.test(value.player))) || (['add','remove'].includes(String(value.action)) !== (typeof value.player === 'string'))) throw new HttpFailure(422, [{type:'value_error',loc:['body'],msg:'Invalid whitelist action or player'} satisfies Issue])
+    return run(() => adapter.whitelistAction(id(request), value.action as string, value.player as string|undefined))
+  })
+  app.get('/api/v1/runtime/instances/:instance_id/gamerules/:rule_name', { preHandler: viewer }, request => run(() => adapter.gamerule(id(request), (request.params as Record<string,string>).rule_name)))
+  app.put('/api/v1/runtime/instances/:instance_id/gamerules/:rule_name', { preHandler: admin }, request => {
+    const value = fields(request, ['value'], ['value']); const rule=(request.params as Record<string,string>).rule_name
+    if (!/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(rule) || typeof value.value !== 'string' || !/^[A-Za-z0-9_.-]{1,32}$/.test(value.value)) throw new HttpFailure(422, [{type:'value_error',loc:['body'],msg:'Invalid gamerule name or value'} satisfies Issue])
+    return run(() => adapter.gamerule(id(request), rule, value.value as string))
+  })
   app.get('/api/v1/runtime/instances/:instance_id/backups', { preHandler: viewer }, request => run(async () => (await adapter.backups(id(request))).map(value => ({ id: value.id, created_at: value.createdAt, bytes: value.sizeBytes, sha256: value.sha256 }))))
+  app.get('/api/v1/runtime/instances/:instance_id/backup-schedule', { preHandler: viewer }, request => run(async () => { const value = await adapter.backupSchedule(id(request)); return { enabled: value.enabled, interval_hours: value.intervalHours, retention: value.retention, last_run: value.lastRun, next_run: value.nextRun, last_error: value.lastError } }))
+  app.put('/api/v1/runtime/instances/:instance_id/backup-schedule', { preHandler: admin }, request => {
+    const value = fields(request, ['enabled', 'interval_hours', 'retention'], ['enabled', 'interval_hours', 'retention'])
+    if (typeof value.enabled !== 'boolean' || !Number.isInteger(value.interval_hours) || (value.interval_hours as number) < 1 || (value.interval_hours as number) > 720 || !Number.isInteger(value.retention) || (value.retention as number) < 1 || (value.retention as number) > 100) throw new HttpFailure(422, [{ type: 'value_error', loc: ['body'], msg: 'Interval must be 1?720 hours and retention 1?100 backups' } satisfies Issue])
+    return run(async () => { const result = await adapter.backupSchedule(id(request), { enabled: value.enabled as boolean, interval_hours: value.interval_hours as number, retention: value.retention as number }); return { enabled: result.enabled, interval_hours: result.intervalHours, retention: result.retention, last_run: result.lastRun, next_run: result.nextRun, last_error: result.lastError } })
+  })
+  app.get('/api/v1/runtime/instances/:instance_id/catalog', { preHandler: viewer }, request => run(async () => { const instance = await adapter.getInstance(id(request)); return versionCatalog().load(instance.ref.version) }))
+  app.get('/api/v1/runtime/instances/:instance_id/files', { preHandler: viewer }, request => {
+    const query = request.query as Record<string, unknown>; const filePath = query.path ?? ''
+    if (typeof filePath !== 'string' || filePath.length > 512) throw new HttpFailure(422, [{ type: 'value_error', loc: ['query', 'path'], msg: 'Invalid file path' } satisfies Issue])
+    return run(() => adapter.listFiles(id(request), filePath))
+  })
+  app.get('/api/v1/runtime/instances/:instance_id/file', { preHandler: viewer }, request => {
+    const query = request.query as Record<string, unknown>
+    if (typeof query.path !== 'string' || query.path.length > 512) throw new HttpFailure(422, [{ type: 'value_error', loc: ['query', 'path'], msg: 'Invalid file path' } satisfies Issue])
+    return run(() => adapter.readFile(id(request), query.path as string))
+  })
+  app.put('/api/v1/runtime/instances/:instance_id/file', { preHandler: admin, bodyLimit: (1 << 20) + 8192 }, request => {
+    const value = fields(request, ['path', 'content', 'revision'], ['path', 'content', 'revision'])
+    if (typeof value.path !== 'string' || value.path.length > 512 || typeof value.content !== 'string' || typeof value.revision !== 'string' || !/^[a-f0-9]{64}$/.test(value.revision) || Buffer.byteLength(value.content, 'utf8') > 1 << 20) throw new HttpFailure(422, [{ type: 'value_error', loc: ['body'], msg: 'File path or content exceeds the allowed limit' } satisfies Issue])
+    return run(() => adapter.writeFile(id(request), value.path as string, value.content as string, value.revision as string))
+  })
   for (const action of ['start', 'stop', 'restart'] as const) {
     app.post(`/api/v1/runtime/instances/:instance_id/${action}`, { preHandler: admin }, request => {
       confirm(request)

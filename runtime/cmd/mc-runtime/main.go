@@ -32,7 +32,7 @@ func handler(token string, managers ...*instance.Manager) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		capabilities := []string{"health"}
 		if native != nil {
-			capabilities = append(capabilities, "instances", "install", "lifecycle", "restart", "realtime", "console", "logs", "players", "backup", "restore")
+			capabilities = append(capabilities, "instances", "install", "lifecycle", "restart", "realtime", "console", "logs", "players", "whitelist", "gamerules", "backup", "restore", "files")
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"service": "mc-runtime", "api_version": "v1", "status": "ok",
