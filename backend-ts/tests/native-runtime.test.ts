@@ -5,7 +5,7 @@ import { RuntimeError } from '../src/native-runtime.js'
 
 const token = 'a'.repeat(64)
 function status(id = 'survival') {
-  return { id, name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'stopped', ready: false, exit_code: null, recovery_required: false }
+  return { id, name: 'Survival', jar: 'server.jar', memory_mb: 1024, port: 25565, state: 'stopped', ready: false, exit_code: null, recovery_required: false }
 }
 function response(body: unknown, statusCode = 200) {
   return new Response(JSON.stringify(body), { status: statusCode, headers: { 'content-type': 'application/json' } })

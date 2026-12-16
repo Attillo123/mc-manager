@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 
 import httpx
@@ -45,6 +46,7 @@ async def test_native_reads_for_viewers(native_api, suffix):
 
 
 WRITES = [
+    ("/survival/port", {"port": 25664, "confirm": True}),
     ("", {"id": "survival", "name": "Survival", "jar": "server.jar", "memory_mb": 1024, "confirm": True}),
     ("/survival/start", {"confirm": True}),
     ("/survival/stop", {"confirm": True}),
@@ -106,3 +108,24 @@ async def test_native_registration_rejects_paths_and_disabled_runtime(native_api
 async def test_native_anonymous_access_rejected():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         assert (await client.get("/api/v1/runtime/instances")).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_game_port_contract(native_api):
+    client, state = native_api
+    url = "/api/v1/runtime/instances/survival/port"
+    for port in (None, 0, 25564, 25665, "25565", 25565.0, False):
+        assert (await client.post(url, json={"port": port, "confirm": True})).status_code == 422
+    assert not state.requests
+    payload = {"id": "new", "name": "New", "version": "26.4", "memory_mb": 1024,
+               "port": 25664, "confirm": True, "eula_accepted": True}
+    state.response = {"success": True, "data": {"instance_id": "new", "state": "queued"}}
+    result = await client.post("/api/v1/runtime/installs", json=payload)
+    assert result.json() == state.response["data"]
+    assert state.requests[-1].url.path == "/v1/installs"
+    assert json.loads(state.requests[-1].content) == payload
+    state.status = 409
+    state.response = {"error": {"code": "PORT_UNAVAILABLE"}}
+    conflict = await client.post(url, json={"port": 25664, "confirm": True})
+    assert conflict.status_code == 409
+    assert "占用" in conflict.text

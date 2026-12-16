@@ -22,8 +22,8 @@ export type WhitelistSnapshot = components['schemas']['WhitelistSnapshot']
 // The native runtime is configured independently of the legacy MCSManager API.
 // Keep its string ID namespace explicit: these IDs are never numeric panel IDs.
 export type NativeRuntimeHealth = { service: 'mc-runtime'; api_version: 'v1'; status: 'ok'; capabilities: string[]; platform?: string }
-export type NativeInstance = { version?: string; java_major?: number; id: string; name: string; jar: string; memory_mb: number; state: string; ready: boolean; pid?: number; exit_code: number | null; recovery_required: boolean }
-export type NativeRegistration = { id: string; name: string; jar: string; memory_mb: number; confirm: true }
+export type NativeInstance = { version?: string; java_major?: number; id: string; name: string; jar: string; memory_mb: number; port: number; state: string; ready: boolean; pid?: number; exit_code: number | null; recovery_required: boolean }
+export type NativeRegistration = { id: string; name: string; jar: string; memory_mb: number; port: number; confirm: true }
 export type NativeVersionCheck = { id: string; java_major: number; available_java: number[]; supported: boolean; size: number }
 export type NativeGameVersion = { id: string; type: 'release' }
 export type NativeInstallJob = { id: string; instance_id: string; version: string; state: 'queued'|'downloading'|'installing'|'completed'|'failed'; progress: number; message: string; error?: string; downloaded_bytes: number; total_bytes: number; bytes_per_second: number; created_at: string }
@@ -110,10 +110,11 @@ export const listNativeInstances = (signal?: AbortSignal) => request<NativeInsta
 export const getNativeVersions = (signal?: AbortSignal) => request<NativeGameVersion[]>('/runtime/versions', { signal, timeoutMs: 35000 })
 export const checkNativeVersion = (version: string, signal?: AbortSignal) => request<NativeVersionCheck>(`/runtime/versions/${encodeURIComponent(version)}`, { signal, timeoutMs: 35000 })
 export const listNativeInstalls = (signal?: AbortSignal) => request<NativeInstallJob[]>('/runtime/installs', { signal })
-export const beginNativeInstall = (payload: {id:string;name:string;version:string;memory_mb:number;eula_accepted:true}) => request<NativeInstallJob>('/runtime/installs', { method:'POST', body:JSON.stringify({...payload,confirm:true}) })
+export const beginNativeInstall = (payload: {id:string;name:string;version:string;memory_mb:number;port:number;eula_accepted:true}) => request<NativeInstallJob>('/runtime/installs', { method:'POST', body:JSON.stringify({...payload,confirm:true}) })
 export const getNativeInstall = (jobId:string,signal?:AbortSignal) => request<NativeInstallJob>(`/runtime/installs/${encodeURIComponent(jobId)}`,{signal})
 export const getNativeInstance = (id: string, signal?: AbortSignal) => request<NativeInstance>(`/runtime/instances/${encodeURIComponent(id)}`, { signal })
 export const registerNativeInstance = (payload: NativeRegistration) => request<{ success: boolean; data: NativeInstance }>('/runtime/instances', { method: 'POST', body: JSON.stringify(payload) })
+export const changeNativePort = (id: string, port: number) => request<{success:boolean;data:NativeInstance}>(`/runtime/instances/${encodeURIComponent(id)}/port`, {method:'POST',body:JSON.stringify({port,confirm:true})})
 export const getNativeLogs = (id: string, after = 0, epoch = '', signal?: AbortSignal) => request<NativeLogPage>(`/runtime/instances/${encodeURIComponent(id)}/logs?after=${after}${epoch ? `&epoch=${encodeURIComponent(epoch)}` : ''}`, { signal })
 export const getNativePlayers = (id: string, signal?: AbortSignal) => request<NativePlayers>(`/runtime/instances/${encodeURIComponent(id)}/players`, { signal })
 export const getNativeWhitelist = (id: string, signal?: AbortSignal) => request<NativeWhitelist>(`/runtime/instances/${encodeURIComponent(id)}/whitelist`, { signal })

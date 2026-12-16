@@ -46,6 +46,16 @@ function confirm(request: FastifyRequest, extra: readonly string[] = []): Record
   return value
 }
 
+function gamePort(value: Record<string, unknown>, required = false): number | undefined {
+  const port = value.port
+  if (!required && port === undefined) return undefined
+  const floats = (value as Record<symbol, Set<string>>)[jsonFloatFields]
+  if (typeof port !== 'number' || floats?.has('port') || !Number.isInteger(port) || port < 25565 || port > 25664) {
+    throw new HttpFailure(422, [{ type: 'int_type', loc: ['body', 'port'], msg: '游戏端口必须是 25565–25664 之间的整数。' } satisfies Issue])
+  }
+  return port
+}
+
 function id(request: FastifyRequest): string {
   const value = (request.params as Record<string, string>).instance_id
   if (!instanceId.test(value)) throw new HttpFailure(422, [{ type: 'string_pattern_mismatch', loc: ['path', 'instance_id'], msg: 'Invalid native instance ID' } satisfies Issue])
@@ -53,7 +63,7 @@ function id(request: FastifyRequest): string {
 }
 
 function wire(instance: RuntimeInstance) {
-  return { id: instance.ref.id, name: instance.ref.name, jar: instance.jar, version: instance.ref.version ?? undefined, java_major: instance.javaMajor, memory_mb: instance.memoryMb, state: instance.state, ready: instance.ready, ...(instance.pid === null ? {} : { pid: instance.pid }), exit_code: instance.exitCode, recovery_required: instance.recoveryRequired }
+  return { id: instance.ref.id, name: instance.ref.name, jar: instance.jar, version: instance.ref.version ?? undefined, java_major: instance.javaMajor, memory_mb: instance.memoryMb, port: instance.port, state: instance.state, ready: instance.ready, ...(instance.pid === null ? {} : { pid: instance.pid }), exit_code: instance.exitCode, recovery_required: instance.recoveryRequired }
 }
 
 function wireResult(value: unknown) {
@@ -136,15 +146,16 @@ export function registerNativeRoutes(app: FastifyInstance, users: UserStore, aut
   })
   app.get('/api/v1/runtime/installs', { preHandler: admin }, () => run(() => adapter.installs()))
   app.post('/api/v1/runtime/installs', { preHandler: admin }, request => {
-    const value = confirm(request, ['id','name','version','memory_mb','eula_accepted'])
+    const value = confirm(request, ['id','name','version','memory_mb','port','eula_accepted'])
     const issues: Issue[] = []
     if (typeof value.id !== 'string' || !instanceId.test(value.id)) issues.push({ type:'string_pattern_mismatch',loc:['body','id'],msg:'Invalid instance ID' })
     if (typeof value.name !== 'string' || value.name.trim() !== value.name || value.name.length < 1 || [...value.name].length > 100) issues.push({ type:'string_too_short',loc:['body','name'],msg:'Invalid name' })
     if (typeof value.version !== 'string' || !/^\d+\.\d+(?:\.\d+)?$/.test(value.version)) issues.push({ type:'string_pattern_mismatch',loc:['body','version'],msg:'Invalid release version' })
     if (typeof value.memory_mb !== 'number' || !Number.isInteger(value.memory_mb) || value.memory_mb < 256 || value.memory_mb > 16384 || jsonFloatFields in value && (value as Record<symbol, Set<string>>)[jsonFloatFields].has('memory_mb')) issues.push({ type:'greater_than_equal',loc:['body','memory_mb'],msg:'Memory must be an integer from 256 to 16384 MiB' })
+    const port = gamePort(value)
     if (value.eula_accepted !== true) issues.push({ type:'value_error',loc:['body','eula_accepted'],msg:'Explicit EULA acceptance is required' })
     if (issues.length) throw new HttpFailure(422, issues)
-    return run(() => adapter.beginInstall({ id:value.id as string,name:value.name as string,version:value.version as string,memory_mb:value.memory_mb as number,eula_accepted:true }))
+    return run(() => adapter.beginInstall({ id:value.id as string,name:value.name as string,version:value.version as string,memory_mb:value.memory_mb as number,port,eula_accepted:true }))
   })
   app.get('/api/v1/runtime/installs/:job_id', { preHandler: viewer }, request => {
     const job=(request.params as Record<string,string>).job_id
@@ -154,18 +165,24 @@ export function registerNativeRoutes(app: FastifyInstance, users: UserStore, aut
   app.get('/api/v1/runtime/health', { preHandler: viewer }, () => run(() => adapter.health()))
   app.get('/api/v1/runtime/instances', { preHandler: viewer }, () => run(async () => (await adapter.listInstances()).map(wire)))
   app.post('/api/v1/runtime/instances', { preHandler: admin }, async (request, reply) => {
-    const value = confirm(request, ['id', 'name', 'jar', 'memory_mb'])
+    const value = confirm(request, ['id', 'name', 'jar', 'memory_mb', 'port'])
     const issues: Issue[] = []
     if (typeof value.id !== 'string' || !instanceId.test(value.id)) issues.push({ type: 'string_pattern_mismatch', loc: ['body', 'id'], msg: 'Invalid native instance ID' })
     if (typeof value.name !== 'string' || value.name.length < 1 || [...value.name].length > 100) issues.push({ type: 'string_too_short', loc: ['body', 'name'], msg: 'Name must be between 1 and 100 characters' })
     if (typeof value.jar !== 'string' || !jarName.test(value.jar)) issues.push({ type: 'string_pattern_mismatch', loc: ['body', 'jar'], msg: 'Invalid server JAR filename' })
     const floatFields = (value as Record<symbol, Set<string>>)[jsonFloatFields]
     if (typeof value.memory_mb !== 'number' || floatFields?.has('memory_mb') || !Number.isInteger(value.memory_mb) || value.memory_mb < 256 || value.memory_mb > 16384) issues.push({ type: 'int_type', loc: ['body', 'memory_mb'], msg: 'Memory must be an integer between 256 and 16384 MiB' })
+    const port = gamePort(value)
     if (issues.length) throw new HttpFailure(422, issues)
-    const created = await run(() => adapter.registerInstance({ id: value.id as string, name: value.name as string, jar: value.jar as string, memoryMb: value.memory_mb as number }))
+    const created = await run(() => adapter.registerInstance({ id: value.id as string, name: value.name as string, jar: value.jar as string, memoryMb: value.memory_mb as number, port }))
     // mcctl treats every POST response as a command receipt and requires the
     // legacy Go envelope's success flag with HTTP 200.
     return reply.send({ success: true, data: wire(created) })
+  })
+  app.post('/api/v1/runtime/instances/:instance_id/port', { preHandler: admin }, request => {
+    const port = gamePort(confirm(request, ['port']), true)!
+    const instanceId = id(request)
+    return run(async () => ({ success: true, data: wire(await adapter.setPort(instanceId, port)) }))
   })
   app.get('/api/v1/runtime/instances/:instance_id', { preHandler: viewer }, request => run(async () => wire(await adapter.getInstance(id(request)))))
   app.get('/api/v1/runtime/instances/:instance_id/logs', { preHandler: viewer }, request => {

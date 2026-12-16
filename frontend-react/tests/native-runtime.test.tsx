@@ -1,17 +1,20 @@
+import { NativeInstallWizard } from '../src/NativeInstallWizard'
 import { ConfirmProvider } from '../src/ConfirmDialog'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { NativeRuntimePage } from '../src/NativeRuntimePage'
 import { safeRedirect } from '../src/paths'
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 const viewer = { id: 1, username: 'viewer', role: 'viewer', is_active: true } as const
 const admin = { ...viewer, role: 'admin' } as const
-const instance = { id: 'survival-east', name: 'Survival East', jar: 'server.jar', memory_mb: 2048, state: 'running', ready: true, pid: 411, exit_code: null, recovery_required: false }
+const instance = { id: 'survival-east', name: 'Survival East', jar: 'server.jar', memory_mb: 2048, port: 25565, state: 'running', ready: true, pid: 411, exit_code: null, recovery_required: false }
 const health = { service: 'mc-runtime', api_version: 'v1', status: 'ok', capabilities: ['instances', 'logs', 'players', 'backup', 'lifecycle', 'console', 'restore'] }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-const mount = (user: typeof viewer | typeof admin, onExpired?: () => void) => render(<MemoryRouter><ConfirmProvider><NativeRuntimePage user={user} onExpired={onExpired} /></ConfirmProvider></MemoryRouter>)
+const mount = (user: typeof viewer | typeof admin, onExpired?: () => void) => render(<MemoryRouter initialEntries={['/native-runtime']}><ConfirmProvider><Routes>
+  <Route path="/native-runtime/:id?" element={<NativeRuntimePage user={user} onExpired={onExpired} />} />
+</Routes></ConfirmProvider></MemoryRouter>)
 
 describe('native runtime page', () => {
   it('preserves the native entry through login redirects', () => {
@@ -61,14 +64,20 @@ describe('native runtime page', () => {
       return json(instance)
     }))
     mount(viewer)
-    fireEvent.click(await screen.findByRole('button', { name: /Survival East/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /Survival East/ }))
     expect(await screen.findByText('server.jar')).toBeTruthy()
-    expect(await screen.findByText('Done (1.2s)!')).toBeTruthy()
     expect(await screen.findByText('Alex')).toBeTruthy()
-    expect(await screen.findByText('1.0 MiB')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '启动' })).toBeNull()
     expect(screen.queryByRole('button', { name: '停止' })).toBeNull()
     expect(screen.queryByRole('button', { name: '登记实例' })).toBeNull()
+    expect(screen.queryByRole('region', { name: '原生实例列表' })).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: '文件管理' }))
+    expect(screen.getByRole('heading', { name: '实例文件' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('link', { name: '终端' }))
+    expect(screen.getByRole('heading', { name: '实时控制台' })).toBeTruthy()
+    expect(await screen.findByText('Done (1.2s)!')).toBeTruthy()
+    fireEvent.click(screen.getByRole('link', { name: '备份' }))
+    expect(await screen.findByText('1.0 MiB')).toBeTruthy()
   })
 
   it('requires a separate confirmation for each admin action, sends confirm true and never retries a failed write', async () => {
@@ -87,7 +96,7 @@ describe('native runtime page', () => {
     })
     vi.stubGlobal('fetch', fetcher)
     mount(admin)
-    fireEvent.click(await screen.findByRole('button', { name: /Survival East/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /Survival East/ }))
     fireEvent.click(await screen.findByRole('button', { name: '启动' }))
     fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
     await waitFor(() => expect(fetcher.mock.calls.filter(([, options]) => options?.method === 'POST').length).toBe(1))
@@ -97,6 +106,65 @@ describe('native runtime page', () => {
     fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
     expect(await screen.findByText(/系统没有自动重试/)).toBeTruthy()
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/stop'))).toHaveLength(1)
+  })
+
+  it('suggests a free port, rejects duplicates and sends the selected number when installing', async () => {
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith('/versions')) return json([{ id: '1.21', type: 'release' }])
+      if (url.endsWith('/versions/1.21')) return json({ id: '1.21', java_major: 21, available_java: [21], supported: true, size: 1024 })
+      if (options?.method === 'POST') return json({ id: 'job', instance_id: 'new', version: '1.21', state: 'queued', progress: 0 })
+      return json([])
+    })
+    vi.stubGlobal('fetch', fetcher)
+    render(<ConfirmProvider><NativeInstallWizard instances={[instance]} onOpen={vi.fn()} /></ConfirmProvider>)
+    const select = screen.getByRole('button', { name: '选择版本' }) as HTMLButtonElement
+    await waitFor(() => expect(select.disabled).toBe(false))
+    fireEvent.click(select)
+    await screen.findByText('已匹配 Java 21')
+    fireEvent.click(screen.getByRole('button', { name: '配置实例' }))
+    fireEvent.change(screen.getByLabelText(/原生实例 ID/), { target: { value: 'new' } })
+    fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: 'New' } })
+    const port = screen.getByLabelText(/游戏端口/) as HTMLInputElement
+    expect(port.value).toBe('25566')
+    fireEvent.change(port, { target: { value: '25565' } })
+    fireEvent.click(screen.getByRole('button', { name: '核对配置' }))
+    expect(await screen.findByText(/端口 25565 已被其他实例占用/)).toBeTruthy()
+    fireEvent.change(port, { target: { value: '25664' } })
+    fireEvent.click(screen.getByRole('button', { name: '核对配置' }))
+    expect(screen.getByText('25664')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: '下载并创建实例' }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
+    await waitFor(() => expect(fetcher.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1))
+    const [url, options] = fetcher.mock.calls.find(([, options]) => options?.method === 'POST')!
+    expect(url).toBe('/api/v1/runtime/installs')
+    expect(JSON.parse(String(options?.body))).toEqual({ id: 'new', name: 'New', version: '1.21', memory_mb: 2048, port: 25664, eula_accepted: true, confirm: true })
+  })
+
+  it('updates the stopped instance from the confirmed port receipt without fetching the list again', async () => {
+    const stopped = { ...instance, state: 'stopped', ready: false }
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith('/health')) return json(health)
+      if (url.endsWith('/instances')) return json([stopped])
+      if (url.endsWith('/port')) return json({ success: true, data: { ...stopped, port: 25664 } })
+      if (url.endsWith('/survival-east')) return json(stopped)
+      if (url.endsWith('/backups')) return json([])
+      return json({ lines: [], entries: [] })
+    })
+    vi.stubGlobal('fetch', fetcher)
+    mount(admin)
+    fireEvent.click(await screen.findByRole('link', { name: /Survival East/ }))
+    fireEvent.change(await screen.findByRole('spinbutton', { name: '游戏端口' }), { target: { value: '25664' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存端口' }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
+    expect(await screen.findByText(/游戏端口已更新为 25664/)).toBeTruthy()
+    expect(screen.getByText('25664')).toBeTruthy()
+    const updates = fetcher.mock.calls.filter(([url]) => url.endsWith('/port'))
+    expect(updates).toHaveLength(1)
+    expect(updates[0][0]).toBe('/api/v1/runtime/instances/survival-east/port')
+    expect(JSON.parse(String(updates[0][1]?.body))).toEqual({ port: 25664, confirm: true })
+    expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/instances'))).toHaveLength(1)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('registers an existing directory only after confirmation with the Fastify confirm field', async () => {
@@ -121,7 +189,7 @@ describe('native runtime page', () => {
     fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
     await waitFor(() => expect(fetcher.mock.calls.some(([url, options]) => url.endsWith('/instances') && options?.method === 'POST')).toBe(true))
     const registration = fetcher.mock.calls.find(([url, options]) => url.endsWith('/instances') && options?.method === 'POST')
-    expect(JSON.parse(String(registration?.[1]?.body))).toEqual({ id: 'survival-east', name: 'Survival East', jar: 'server.jar', memory_mb: 2048, confirm: true })
+    expect(JSON.parse(String(registration?.[1]?.body))).toEqual({ id: 'survival-east', name: 'Survival East', jar: 'server.jar', memory_mb: 2048, port: 25565, confirm: true })
   })
 
   it('cancels writes and confirms command, backup and restore independently', async () => {
@@ -140,16 +208,18 @@ describe('native runtime page', () => {
     })
     vi.stubGlobal('fetch', fetcher)
     mount(admin)
-    fireEvent.click(await screen.findByRole('button', { name: /Survival East/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /Survival East/ }))
     await screen.findByText('server.jar')
     fireEvent.click(screen.getByRole('button', { name: '创建备份' }))
     fireEvent.click(await screen.findByRole('button', { name: '取消' }))
     expect(fetcher.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(0)
     fireEvent.click(screen.getByRole('button', { name: '创建备份' }))
     fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
+    fireEvent.click(screen.getByRole('link', { name: '备份' }))
     await waitFor(() => expect(screen.getByRole('button', { name: '恢复' }).hasAttribute('disabled')).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: '恢复' }))
     fireEvent.click(await screen.findByRole('button', { name: '确认操作' }))
+    fireEvent.click(screen.getByRole('link', { name: '终端' }))
     await waitFor(() => expect(screen.getByRole('button', { name: '发送命令' }).hasAttribute('disabled')).toBe(false))
     fireEvent.change(screen.getByLabelText('命令'), { target: { value: 'say hello' } })
     fireEvent.click(screen.getByRole('button', { name: '发送命令' }))
@@ -190,8 +260,11 @@ describe('native runtime page', () => {
       return json(second)
     }))
     mount(viewer)
-    fireEvent.click(await screen.findByRole('button', { name: /Survival East/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Second native instance/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /Survival East/ }))
+    await waitFor(() => expect(resolveFirst).toBeTypeOf('function'))
+    expect(screen.queryByRole('link', { name: /Second native instance/ })).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: /返回实例列表/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /Second native instance/ }))
     await screen.findByText('Second native instance', { selector: 'dd' })
     resolveFirst(json(instance))
     await waitFor(() => expect(screen.queryByText('Survival East', { selector: 'dd' })).toBeNull())
@@ -210,7 +283,7 @@ describe('native runtime page', () => {
     })
     vi.stubGlobal('fetch', fetcher)
     mount(viewer)
-    fireEvent.click(await screen.findByRole('button', { name: /Survival East/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /Survival East/ }))
     expect(await screen.findByText('26.4')).toBeTruthy()
     expect(screen.getByText('25')).toBeTruthy()
     expect(screen.getByText(/就绪后可查看在线玩家/)).toBeTruthy()

@@ -108,8 +108,12 @@ func (m *Manager) Versions(ctx context.Context) ([]GameVersion, error) {
 	return out, nil
 }
 
-func (m *Manager) Install(id, name, version string, memory int, eulaAccepted bool) (InstallJob, error) {
-	if !identifier.MatchString(id) || strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 100 || !versionID.MatchString(version) || memory < 256 || memory > 16384 {
+func (m *Manager) Install(id, name, version string, memory int, eulaAccepted bool, requestedPort ...int) (InstallJob, error) {
+	port := 0
+	if len(requestedPort) > 0 {
+		port = requestedPort[0]
+	}
+	if !identifier.MatchString(id) || strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 100 || !versionID.MatchString(version) || memory < 256 || memory > 16384 || (port != 0 && !validPort(port)) {
 		return InstallJob{}, failure(422, "INVALID_INSTALL_REQUEST")
 	}
 	if !eulaAccepted {
@@ -119,6 +123,13 @@ func (m *Manager) Install(id, name, version string, memory int, eulaAccepted boo
 	if m.closed {
 		m.mu.Unlock()
 		return InstallJob{}, failure(503, "SHUTTING_DOWN")
+	}
+	if port == 0 {
+		port = m.nextPortLocked()
+	}
+	if !validPort(port) || m.portInUseLocked(port, "") {
+		m.mu.Unlock()
+		return InstallJob{}, failure(409, "PORT_UNAVAILABLE")
 	}
 	if m.items[id] != nil || m.installing[id] {
 		m.mu.Unlock()
@@ -167,11 +178,12 @@ func (m *Manager) Install(id, name, version string, memory int, eulaAccepted boo
 	}
 	initial := *job
 	m.installing[id] = true
+	m.installPorts[id] = port
 	m.installWG.Add(1)
 	m.mu.Unlock()
 	go func() {
 		defer m.installWG.Done()
-		m.install(job, name, memory)
+		m.install(job, name, memory, port)
 	}()
 	return initial, nil
 }
@@ -244,7 +256,7 @@ func (m *Manager) CheckVersion(ctx context.Context, version string) (VersionChec
 	return VersionCheck{ID: version, JavaMajor: major, Supported: m.javaByMajor[major] != "", Available: available, Size: server.Size, url: server.URL, sha1: server.SHA1}, nil
 }
 
-func (m *Manager) install(job *InstallJob, name string, memory int) {
+func (m *Manager) install(job *InstallJob, name string, memory, port int) {
 	fail := func(code string) {
 		_ = m.root.RemoveAll("instances/" + job.InstanceID)
 		m.finishJob(job, code)
@@ -301,8 +313,12 @@ func (m *Manager) install(job *InstallJob, name string, memory int) {
 		fail("EULA_WRITE_FAILED")
 		return
 	}
-	config := Config{ID: job.InstanceID, Name: name, Jar: "server.jar", MemoryMB: memory, Version: job.Version, JavaMajor: check.JavaMajor}
+	config := Config{ID: job.InstanceID, Name: name, Jar: "server.jar", MemoryMB: memory, Port: port, Version: job.Version, JavaMajor: check.JavaMajor}
 	if err = config.validate(); err != nil {
+		fail(errorCode(err))
+		return
+	}
+	if _, err = syncServerPort(root, port); err != nil {
 		fail(errorCode(err))
 		return
 	}

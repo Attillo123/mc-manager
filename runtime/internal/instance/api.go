@@ -33,6 +33,19 @@ func decode(w http.ResponseWriter, r *http.Request, out any) bool {
 	return true
 }
 
+// Only an omitted field requests automatic allocation. Reject explicit 0,
+// null, strings and fractional numbers before they reach the manager.
+type requestedPort int
+
+func (p *requestedPort) UnmarshalJSON(data []byte) error {
+	var port int
+	if json.Unmarshal(data, &port) != nil || !validPort(port) {
+		return errors.New("invalid port")
+	}
+	*p = requestedPort(port)
+	return nil
+}
+
 func (m *Manager) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/versions", func(w http.ResponseWriter, r *http.Request) {
 		versions, err := m.Versions(r.Context())
@@ -53,12 +66,13 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/installs", func(w http.ResponseWriter, r *http.Request) { respond(w, m.InstallList(), nil) })
 	mux.HandleFunc("POST /v1/installs", func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
-			ID           string `json:"id"`
-			Name         string `json:"name"`
-			Version      string `json:"version"`
-			MemoryMB     int    `json:"memory_mb"`
-			EulaAccepted bool   `json:"eula_accepted"`
-			Confirm      bool   `json:"confirm"`
+			ID           string        `json:"id"`
+			Name         string        `json:"name"`
+			Version      string        `json:"version"`
+			MemoryMB     int           `json:"memory_mb"`
+			Port         requestedPort `json:"port"`
+			EulaAccepted bool          `json:"eula_accepted"`
+			Confirm      bool          `json:"confirm"`
 		}
 		if !decode(w, r, &payload) {
 			return
@@ -67,7 +81,7 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 			respond(w, nil, failure(422, "CONFIRM_REQUIRED"))
 			return
 		}
-		job, err := m.Install(payload.ID, payload.Name, payload.Version, payload.MemoryMB, payload.EulaAccepted)
+		job, err := m.Install(payload.ID, payload.Name, payload.Version, payload.MemoryMB, payload.EulaAccepted, int(payload.Port))
 		respond(w, map[string]any{"success": err == nil, "data": job}, err)
 	})
 	mux.HandleFunc("GET /v1/installs/{job}", func(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +92,23 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/instances", func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
 			Config
+			Port    requestedPort `json:"port"`
+			Confirm bool          `json:"confirm"`
+		}
+		if !decode(w, r, &payload) {
+			return
+		}
+		if !payload.Confirm {
+			respond(w, nil, failure(422, "CONFIRM_REQUIRED"))
+			return
+		}
+		payload.Config.Port = int(payload.Port)
+		status, err := m.Register(payload.Config)
+		respond(w, map[string]any{"success": err == nil, "data": status}, err)
+	})
+	mux.HandleFunc("POST /v1/instances/{id}/port", func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Port    int  `json:"port"`
 			Confirm bool `json:"confirm"`
 		}
 		if !decode(w, r, &payload) {
@@ -87,7 +118,7 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 			respond(w, nil, failure(422, "CONFIRM_REQUIRED"))
 			return
 		}
-		status, err := m.Register(payload.Config)
+		status, err := m.SetPort(r.PathValue("id"), payload.Port)
 		respond(w, map[string]any{"success": err == nil, "data": status}, err)
 	})
 	mux.HandleFunc("GET /v1/instances/{id}", func(w http.ResponseWriter, r *http.Request) {

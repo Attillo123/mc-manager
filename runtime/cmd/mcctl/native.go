@@ -20,7 +20,7 @@ type nativeCall struct {
 	follow       bool
 }
 
-const nativeUsage = "native list | register ID JAR MEMORY_MB --confirm | status/players/backups/logs ID [--follow for logs] | start/stop/backup ID --confirm | command ID TEXT --confirm | restore ID BACKUP_ID --confirm"
+const nativeUsage = "native list | register ID JAR MEMORY_MB [PORT] --confirm | port ID PORT --confirm | status/players/backups/logs ID [--follow for logs] | start/stop/backup ID --confirm | command ID TEXT --confirm | restore ID BACKUP_ID --confirm"
 
 func nativeArgs(args []string) (nativeCall, error) {
 	bad := errors.New(nativeUsage)
@@ -64,6 +64,14 @@ func nativeArgs(args []string) (nativeCall, error) {
 	}
 	if len(args) == 4 {
 		switch args[0] {
+		case "port":
+			port, err := strconv.Atoi(args[2])
+			if err != nil || port < 25565 || port > 25664 {
+				return call, bad
+			}
+			call.path += "/port"
+			call.body = map[string]any{"confirm": true, "port": port}
+			return call, nil
 		case "command":
 			call.path += "/command"
 			call.body = map[string]any{"confirm": true, "command": args[2]}
@@ -77,13 +85,21 @@ func nativeArgs(args []string) (nativeCall, error) {
 			return call, nil
 		}
 	}
-	if len(args) == 5 && args[0] == "register" {
+	if (len(args) == 5 || len(args) == 6) && args[0] == "register" {
 		memory, err := strconv.Atoi(args[3])
 		if err != nil || memory < 256 || memory > 16384 || !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.jar$`).MatchString(args[2]) {
 			return call, bad
 		}
 		call.path = "/runtime/instances"
-		call.body = map[string]any{"confirm": true, "id": id, "name": id, "jar": args[2], "memory_mb": memory}
+		body := map[string]any{"confirm": true, "id": id, "name": id, "jar": args[2], "memory_mb": memory}
+		if len(args) == 6 {
+			port, err := strconv.Atoi(args[4])
+			if err != nil || port < 25565 || port > 25664 {
+				return call, bad
+			}
+			body["port"] = port
+		}
+		call.body = body
 		return call, nil
 	}
 	return call, bad

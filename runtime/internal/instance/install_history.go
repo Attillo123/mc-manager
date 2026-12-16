@@ -59,6 +59,7 @@ func (m *Manager) finishJob(job *InstallJob, code string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.installing, job.InstanceID)
+	delete(m.installPorts, job.InstanceID)
 	job.finish(code)
 	if err := m.saveJobs(); err != nil {
 		log.Print("failed to save install history")

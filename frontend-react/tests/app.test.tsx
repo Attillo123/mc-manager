@@ -20,6 +20,7 @@ describe('session and page contracts', () => {
     }); vi.stubGlobal('fetch', fetcher)
     mount('/servers/1')
     fireEvent.change(await screen.findByLabelText('用户名'), { target: { value: 'viewer' } })
+    expect(screen.queryByText(/Vue|React/)).toBeNull()
     fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'fixture' } })
     fireEvent.click(screen.getByRole('button', { name: '登录' }))
     expect(await screen.findByText('Cached server')).toBeTruthy()
@@ -93,5 +94,35 @@ describe('API and formatting', () => {
     expect(safeRedirect('/react/backups?server=1')).toBe('/react/backups?server=1')
     expect(players(0, 20)).toBe('0 / 20'); expect(players(null, 20)).toBe('不可用'); expect(players(-1, -1)).toBe('不可用')
     expect(bytes(0)).toBe('0 KB'); expect(bytes(null)).toBe('不可用')
+  })
+})
+
+
+describe('native navigation', () => {
+  it.each(['players', 'tools', 'catalog', 'whitelist', 'gamerules', 'backups'])('opens the correct instance tab via /%s', async page => {
+    const native = { id: '13', name: '生存服', state: 'stopped' }
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.endsWith('/auth/me')) return json(user)
+      if (url.endsWith('/runtime/instances')) return json([native])
+      if (url.endsWith('/servers')) return json([])
+      if (url.endsWith('/runtime/instances/13')) return json(native)
+      return json([], 404)
+    })
+    vi.stubGlobal('fetch', fetcher)
+    mount('/' + page)
+    const option = await screen.findByRole('option', { name: /生存服/ })
+    fireEvent.change(option.closest('select')!, { target: { value: 'native:13' } })
+    const nav = await screen.findByRole('navigation', { name: '实例功能' })
+    expect(nav.querySelector('[aria-current="page"]')?.getAttribute('href')).toBe(`/native-runtime/13?tab=${page === 'catalog' ? 'tools' : page}`)
+    await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.endsWith('/runtime/instances/13'))).toBe(true))
+    expect(fetcher.mock.calls.some(([url]) => url.includes('/servers/'))).toBe(false)
+  })
+  it('keeps previous links working and validates redirect IDs', async () => {
+    expect(safeRedirect('/native-runtime/test-1?tab=files')).toBe('/react/native-runtime/test-1?tab=files')
+    expect(safeRedirect('/native-runtime/../files')).toBe('/react/servers')
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/auth/me') ? json(user) : json([], 404)))
+    mount('/native-runtime?instance=test-1')
+    const nav = await screen.findByRole('navigation', { name: '实例功能' })
+    expect(nav.querySelector('[aria-current="page"]')?.getAttribute('href')).toBe('/native-runtime/test-1')
   })
 })

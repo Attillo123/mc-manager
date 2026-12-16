@@ -1,3 +1,4 @@
+import { ServerPicker } from './ServerPicker'
 import { confirmAction } from './ConfirmDialog'
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -23,16 +24,12 @@ function useServers() {
   const location = useLocation()
   const query = new URLSearchParams(location.search)
   const [servers, setServers] = useState<Server[]>([])
-  const [serverId, setServerId] = useState(query.get('server') || '')
+  const [serverId, setServerId] = useState('')
   const [error, setError] = useState<unknown>(null)
-  useEffect(() => { const controller = new AbortController(); listServers(controller.signal).then(rows => { setServers(rows); if (!rows.some(row => String(row.id) === serverId)) setServerId(String(rows[0]?.id || '')) }).catch(setError); return () => controller.abort() }, [])
+  useEffect(() => { const controller = new AbortController(); listServers(controller.signal).then(rows => { setServers(rows); if (!rows.some(row => String(row.id) === query.get('server'))) setServerId(String(rows[0]?.id || '')) }).catch(setError); return () => controller.abort() }, [])
   useEffect(() => { const id = query.get('server'); if (id && servers.some(row => String(row.id) === id)) setServerId(id) }, [location.search, servers])
   const selected = servers.find(row => String(row.id) === serverId)
   return { servers, serverId, setServerId, selected, error }
-}
-
-function ServerPicker({ servers, value, onChange, disabled = false }: { servers: Server[]; value: string; onChange: (value: string) => void; disabled?: boolean }) {
-  return <label className="server-picker"><span>服务器实例</span><select aria-label="服务器实例" value={value} onChange={event => onChange(event.target.value)} disabled={disabled}><option value="">选择服务器</option>{servers.map(server => <option key={server.id} value={server.id}>{server.name}</option>)}</select></label>
 }
 
 export function NodesPage({ user }: { user: User }) {

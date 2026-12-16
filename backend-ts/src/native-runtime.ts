@@ -10,13 +10,13 @@ export class RuntimeError extends Error {
   }
 }
 
-export interface NativeInstanceRegistration { id: string; name: string; jar: string; memoryMb: number }
+export interface NativeInstanceRegistration { id: string; name: string; jar: string; memoryMb: number; port?: number }
 export type NativeVersionCheck = { id: string; java_major: number; available_java: number[]; supported: boolean; size: number }
 export interface NativeGameVersion { id: string; type: 'release' }
 export interface NativeInstallJob { id: string; instance_id: string; version: string; state: 'queued'|'downloading'|'installing'|'completed'|'failed'; progress: number; message: string; error?: string; downloaded_bytes: number; total_bytes: number; bytes_per_second: number; created_at: string }
 export interface RuntimeProvider { id: string; kind: 'native-java'; displayName: string; protocolVersion: 1; capabilities: readonly RuntimeCapability[]; platform?: string }
 export interface RuntimeHealth { service: 'mc-runtime'; api_version: 'v1'; status: 'ok'; capabilities: string[]; platform?: string }
-export interface RuntimeInstance { ref: { id: string; providerId: string; name: string; version: string | null }; javaMajor?: number; jar: string; memoryMb: number; state: RuntimeInstanceState; ready: boolean; pid: number | null; exitCode: number | null; recoveryRequired: boolean; playersOnline: null; lastError: null }
+export interface RuntimeInstance { ref: { id: string; providerId: string; name: string; version: string | null }; javaMajor?: number; jar: string; memoryMb: number; port: number; state: RuntimeInstanceState; ready: boolean; pid: number | null; exitCode: number | null; recoveryRequired: boolean; playersOnline: null; lastError: null }
 export type RuntimeAction = 'start' | 'stop' | 'restart' | 'command' | 'backup' | 'restore'
 export interface RuntimeActionRequest { requestId: string; instanceId: string; action: RuntimeAction; command?: string; backupId?: string; confirmation: boolean }
 export interface RuntimeActionResult { requestId: string; status: 'accepted' | 'completed'; state: RuntimeInstanceState; message: string; data?: unknown }
@@ -39,6 +39,7 @@ type WireStatus = {
   name: string
   jar: string
   memory_mb: number
+  port: number
   java_major?: number
   version?: string
   state: RuntimeInstanceState
@@ -63,7 +64,7 @@ function record(value: unknown): value is ObjectValue {
 function remoteStatus(value: unknown): asserts value is WireStatus {
   if (!record(value) || typeof value.id !== 'string' || typeof value.name !== 'string' || typeof value.jar !== 'string'
     || (value.java_major !== undefined && !Number.isInteger(value.java_major)) || (value.version !== undefined && typeof value.version !== 'string')
-    || !Number.isInteger(value.memory_mb) || typeof value.state !== 'string' || !states.has(value.state as RuntimeInstanceState)
+    || !Number.isInteger(value.memory_mb) || typeof value.port !== 'number' || !Number.isInteger(value.port) || value.port < 25565 || value.port > 25664 || typeof value.state !== 'string' || !states.has(value.state as RuntimeInstanceState)
     || typeof value.ready !== 'boolean' || !(value.pid === undefined || Number.isInteger(value.pid))
     || !(value.exit_code === null || Number.isInteger(value.exit_code)) || typeof value.recovery_required !== 'boolean') {
     throw new RuntimeError({ code: 'UNAVAILABLE', message: '原生运行服务返回了无效的实例状态', retryable: false })
@@ -77,6 +78,7 @@ function mapInstance(value: unknown, providerId: string): RuntimeInstance {
     ...(value.java_major ? { javaMajor: value.java_major } : {}),
     jar: value.jar,
     memoryMb: value.memory_mb,
+    port: value.port,
     state: value.state,
     ready: value.ready,
     pid: value.pid ?? null,
@@ -130,6 +132,10 @@ export class NativeJavaAdapter {
       const safeCode: RuntimeError['info']['code'] = writeOutcomeUnknown ? 'RESULT_UNKNOWN'
         : response.status === 409 && ['INSTANCE_BUSY', 'INSTANCE_RUNNING'].includes(remoteCode) ? 'BUSY' : code
       const messages = new Map([
+        ['PORT_UNAVAILABLE', '该游戏端口已被其他实例或安装任务占用，请更换端口。'],
+        ['INSTANCE_MUST_BE_STOPPED', '请先停止实例，再修改游戏端口。'],
+        ['INVALID_PORT', '游戏端口必须是 25565–25664 之间的整数。'],
+        ['SERVER_PROPERTIES_UNREADABLE', '无法读取 server.properties，请检查文件类型和大小。'],
         ['INSTANCE_EXISTS', '此实例 ID 已登记或正在安装，请更换 ID。'],
         ['INSTANCE_DIRECTORY_EXISTS', '同名目录已存在，请更换 ID 或登记已有目录。'],
         ['INSTANCE_LIMIT', '已达到 64 个原生实例的上限。'], ['NOT_RUNNING', '实例尚未运行。'],
@@ -179,7 +185,7 @@ export class NativeJavaAdapter {
     return jobs.map(job => this.installJob(job))
   }
 
-  async beginInstall(input: { id: string; name: string; version: string; memory_mb: number; eula_accepted: true }, signal?: AbortSignal): Promise<NativeInstallJob> {
+  async beginInstall(input: { id: string; name: string; version: string; memory_mb: number; port?: number; eula_accepted: true }, signal?: AbortSignal): Promise<NativeInstallJob> {
     const value: unknown = await this.request('/v1/installs', { method: 'POST', body: { ...input, confirm: true }, signal })
     if (!record(value) || value.success !== true || !record(value.data)) throw new RuntimeError({ code: 'RESULT_UNKNOWN', message: '安装任务状态无法确认，请重新查询。', retryable: false })
     return this.installJob(value.data)
@@ -217,8 +223,16 @@ export class NativeJavaAdapter {
 
   async registerInstance(input: NativeInstanceRegistration, signal?: AbortSignal): Promise<RuntimeInstance> {
     requireCapability(await this.provider(signal), 'instances.register')
-    const body: unknown = await this.request('/v1/instances', { method: 'POST', body: { id: input.id, name: input.name, jar: input.jar, memory_mb: input.memoryMb, confirm: true }, signal })
-    if (!record(body) || !('data' in body)) throw new RuntimeError({ code: 'UNAVAILABLE', message: '原生运行服务返回了无效的登记结果。', retryable: false })
+    const body: unknown = await this.request('/v1/instances', { method: 'POST', body: { id: input.id, name: input.name, jar: input.jar, memory_mb: input.memoryMb, port: input.port, confirm: true }, signal })
+    if (!record(body) || body.success !== true || !('data' in body)) throw new RuntimeError({ code: 'UNAVAILABLE', message: '原生运行服务返回了无效的登记结果。', retryable: false })
+    return mapInstance(body.data, this.providerId)
+  }
+
+  async setPort(instanceId: string, port: number, signal?: AbortSignal): Promise<RuntimeInstance> {
+    const body = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/port`, { method: 'POST', body: { port, confirm: true }, signal })
+    if (!record(body) || body.success !== true || !record(body.data) || body.data.id !== instanceId || body.data.port !== port) {
+      throw new RuntimeError({ code: 'RESULT_UNKNOWN', message: '无法确认端口修改结果，请刷新实例详情核对。', retryable: false })
+    }
     return mapInstance(body.data, this.providerId)
   }
 

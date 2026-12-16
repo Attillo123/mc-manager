@@ -38,10 +38,11 @@ type Config struct {
 	Name      string `json:"name"`
 	Jar       string `json:"jar"`
 	MemoryMB  int    `json:"memory_mb"`
+	Port      int    `json:"port"`
 }
 
 func (c Config) validate() error {
-	if !identifier.MatchString(c.ID) || !jarName.MatchString(c.Jar) || strings.TrimSpace(c.Name) == "" || utf8.RuneCountInString(c.Name) > 100 || c.MemoryMB < 256 || c.MemoryMB > 16384 {
+	if !identifier.MatchString(c.ID) || !jarName.MatchString(c.Jar) || strings.TrimSpace(c.Name) == "" || utf8.RuneCountInString(c.Name) > 100 || c.MemoryMB < 256 || c.MemoryMB > 16384 || !validPort(c.Port) {
 		return failure(422, "INVALID_INSTANCE")
 	}
 	return nil
@@ -89,6 +90,7 @@ type Manager struct {
 	items           map[string]*running
 	installs        map[string]*InstallJob
 	installing      map[string]bool
+	installPorts    map[string]int
 	installWG       sync.WaitGroup
 	closed          bool
 	StopTimeout     time.Duration
@@ -129,7 +131,7 @@ func New(data, java string, extra ...string) (_ *Manager, err error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Manager{root: root, java: java, javaByMajor: make(map[int]string), epoch: nonce(), items: map[string]*running{}, installs: map[string]*InstallJob{}, installing: map[string]bool{}, StopTimeout: 30 * time.Second, MaxBackupBytes: 10 << 30, backupSchedules: map[string]BackupSchedule{}}
+	m := &Manager{root: root, java: java, javaByMajor: make(map[int]string), epoch: nonce(), items: map[string]*running{}, installs: map[string]*InstallJob{}, installing: map[string]bool{}, installPorts: map[string]int{}, StopTimeout: 30 * time.Second, MaxBackupBytes: 10 << 30, backupSchedules: map[string]BackupSchedule{}}
 	defer func() {
 		if err != nil {
 			_ = m.Close()
@@ -185,11 +187,32 @@ func New(data, java string, extra ...string) (_ *Manager, err error) {
 	if err = json.Unmarshal(dataBytes, &registry); err != nil || registry.Version != 1 {
 		return nil, errors.New("invalid registry")
 	}
+	// Reserve all explicit ports before assigning ports to legacy records.
+	migrated := false
 	for _, c := range registry.Instances {
+		if c.Port == 0 {
+			continue
+		}
+		if c.validate() != nil || m.items[c.ID] != nil || m.portInUseLocked(c.Port, "") {
+			return nil, errors.New("invalid registry entry or duplicate port")
+		}
+		m.items[c.ID] = &running{status: Status{Config: c, State: "stopped"}}
+	}
+	for _, c := range registry.Instances {
+		if c.Port != 0 {
+			continue
+		}
+		c.Port = m.nextPortLocked()
 		if c.validate() != nil || m.items[c.ID] != nil {
 			return nil, errors.New("invalid registry entry")
 		}
 		m.items[c.ID] = &running{status: Status{Config: c, State: "stopped"}}
+		migrated = true
+	}
+	if migrated {
+		if err = m.persist(); err != nil {
+			return nil, err
+		}
 	}
 	// Recovery never guesses PIDs or auto-starts a previous process.
 	if err = m.recoverIncompleteInstalls(); err != nil {
@@ -216,12 +239,16 @@ func (m *Manager) persist() error {
 }
 
 func (m *Manager) atomicFile(name string, data []byte) error {
+	return atomicFileAt(m.root, name, data)
+}
+
+func atomicFileAt(root *os.Root, name string, data []byte) error {
 	tmp := name + ".tmp-" + nonce()
-	f, err := m.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
-	defer m.root.Remove(tmp)
+	defer root.Remove(tmp)
 	_, err = f.Write(data)
 	if err == nil {
 		err = f.Sync()
@@ -233,10 +260,10 @@ func (m *Manager) atomicFile(name string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	if err = m.root.Rename(tmp, name); err != nil {
+	if err = root.Rename(tmp, name); err != nil {
 		return err
 	}
-	dir, err := m.root.Open(filepath.Dir(name))
+	dir, err := root.Open(filepath.Dir(name))
 	if err != nil {
 		return err
 	}
@@ -263,13 +290,19 @@ func (m *Manager) files(c Config) (*os.Root, error) {
 }
 
 func (m *Manager) Register(c Config) (Status, error) {
-	if err := c.validate(); err != nil {
-		return Status{}, err
-	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
 		return Status{}, failure(503, "SHUTTING_DOWN")
+	}
+	if c.Port == 0 {
+		c.Port = m.nextPortLocked()
+	}
+	if err := c.validate(); err != nil {
+		return Status{}, err
+	}
+	if m.portInUseLocked(c.Port, "") {
+		return Status{}, failure(409, "PORT_UNAVAILABLE")
 	}
 	if m.items[c.ID] != nil || m.installing[c.ID] {
 		return Status{}, failure(409, "INSTANCE_EXISTS")
@@ -398,6 +431,9 @@ func (m *Manager) start(i *running) (Status, error) {
 		if java == "" {
 			return Status{}, failure(422, "UNSUPPORTED_JAVA_VERSION")
 		}
+	}
+	if _, err = syncServerPort(r, i.status.Port); err != nil {
+		return Status{}, err
 	}
 	cmd := exec.Command(java, "-Xms128M", fmt.Sprintf("-Xmx%dM", i.status.MemoryMB), "-jar", i.status.Jar, "nogui")
 	// A descendant may inherit stdout/stderr after Java exits. Bound the pipe

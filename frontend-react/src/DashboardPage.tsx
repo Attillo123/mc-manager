@@ -1,3 +1,4 @@
+import { nativePath, nativeStatus } from './paths'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, checkHealth, listNativeInstances, listNodes, listServers, type NativeInstance, type NodeSummary, type Server } from './api/client'
@@ -137,7 +138,7 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
       </section>
       {native.length > 0 && <section className="overview-panel server-overview-panel">
         <div className="panel-heading"><div><p className="eyebrow">原生运行时</p><h3>原生实例</h3></div><Link className="panel-link" to="/native-runtime">管理原生实例 <span aria-hidden="true">&rarr;</span></Link></div>
-        <div className="dashboard-server-list">{native.slice(0, 4).map(instance => <Link className="dashboard-server-row" to={`/native-runtime?instance=${encodeURIComponent(instance.id)}`} key={instance.id}><span className={`server-cube${instance.state === 'running' ? ' online' : ''}`} aria-hidden="true"><i/></span><span className="server-row-copy"><strong>{instance.name}</strong><small>{instance.version || 'Java 服务端'} <span>&#183;</span> {instance.id}</small></span><span className={`instance-state${instance.state === 'running' ? ' is-running' : ''}`}><i/>{instance.state === 'running' ? '运行中' : instance.state === 'stopped' ? '已停止' : instance.state === 'failed' ? '失败' : instance.state}</span><span className="row-arrow" aria-hidden="true">&rarr;</span></Link>)}</div>
+        <div className="dashboard-server-list">{native.slice(0, 4).map(instance => <Link className="dashboard-server-row" to={nativePath(instance.id)} key={instance.id}><span className={`server-cube${instance.state === 'running' ? ' online' : ''}`} aria-hidden="true"><i/></span><span className="server-row-copy"><strong>{instance.name}</strong><small>{instance.version || 'Java 服务端'} <span>&#183;</span> {instance.id}</small></span><span className={`instance-state${instance.state === 'running' ? ' is-running' : ''}`}><i/>{nativeStatus(instance.state)}</span><span className="row-arrow" aria-hidden="true">&rarr;</span></Link>)}</div>
       </section>}
       <section className="overview-panel command-panel">
         <div className="panel-heading"><div><p className="eyebrow">QUICK ACCESS</p><h3>管理工具</h3></div><span className="tool-count">04 <small>TOOLS</small></span></div>

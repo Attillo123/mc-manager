@@ -35,14 +35,22 @@ test('native routes enforce live admin permission, confirmation, validation, and
   const fetcher: typeof fetch = async (input, init) => {
     calls.push({ url: String(input), method: String(init?.method || 'GET'), body: typeof init?.body === 'string' ? init.body : undefined })
     if (String(input).endsWith('/v1/health')) return new Response(JSON.stringify({ service: 'mc-runtime', api_version: 'v1', status: 'ok', capabilities: ['instances', 'lifecycle', 'logs', 'players', 'backup', 'restore'] }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/v1/installs')) {
+      return Response.json({ success: true, data: { id: 'a'.repeat(32), instance_id: 'new', version: '26.4', state: 'queued', progress: 0, message: '', downloaded_bytes: 0, total_bytes: 0, bytes_per_second: 0, created_at: new Date().toISOString() } })
+    }
+    if (String(input).endsWith('/v1/instances/survival/port')) {
+      const { port } = JSON.parse(String(init?.body))
+      if (port === 25566) return Response.json({ error: { code: 'PORT_UNAVAILABLE' } }, { status: 409 })
+      return Response.json({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, port, state: 'stopped', ready: false, exit_code: null, recovery_required: false } })
+    }
     if (String(input).endsWith('/v1/instances')) {
-      if (init?.method === 'POST') return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'stopped', ready: false, exit_code: null, recovery_required: false } }), { status: 201, headers: { 'content-type': 'application/json' } })
+      if (init?.method === 'POST') return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, port: 25565, state: 'stopped', ready: false, exit_code: null, recovery_required: false } }), { status: 201, headers: { 'content-type': 'application/json' } })
       return new Response('[]', { headers: { 'content-type': 'application/json' } })
     }
-    if (String(input).endsWith('/v1/instances/survival/start')) return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'starting', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
-    if (String(input).endsWith('/v1/instances/survival')) return new Response(JSON.stringify({ id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'stopped', ready: false, exit_code: null, recovery_required: false }), { headers: { 'content-type': 'application/json' } })
-    if (String(input).endsWith('/v1/instances/survival/backups') && init?.method === 'POST') return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, state: 'stopped', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
-    if (String(input).includes('/v1/instances/survival/console')) return new Response(JSON.stringify({ instance:{id:'survival',name:'Survival',jar:'server.jar',memory_mb:1024,state:'running',ready:true,pid:77,exit_code:null,recovery_required:false},logs:{epoch:'abc123',next_cursor:5,truncated:false,lines:[{seq:5,text:'live line'}]},players:{players:['Steve'],online_count:1,max_players:20,refreshed:true},cpu_percent:4.5,rss_bytes:33554432 }), {headers:{'content-type':'application/json'}})
+    if (String(input).endsWith('/v1/instances/survival/start')) return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, port: 25565, state: 'starting', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/v1/instances/survival')) return new Response(JSON.stringify({ id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, port: 25565, state: 'stopped', ready: false, exit_code: null, recovery_required: false }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/v1/instances/survival/backups') && init?.method === 'POST') return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, port: 25565, state: 'stopped', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).includes('/v1/instances/survival/console')) return new Response(JSON.stringify({ instance:{id:'survival',name:'Survival',jar:'server.jar',memory_mb:1024,port:25565,state:'running',ready:true,pid:77,exit_code:null,recovery_required:false},logs:{epoch:'abc123',next_cursor:5,truncated:false,lines:[{seq:5,text:'live line'}]},players:{players:['Steve'],online_count:1,max_players:20,refreshed:true},cpu_percent:4.5,rss_bytes:33554432 }), {headers:{'content-type':'application/json'}})
     if (String(input).endsWith('/v1/instances/survival/logs?after=0')) return new Response(JSON.stringify({ epoch: 'abc123', next_cursor: 4, truncated: false, lines: [{ seq: 3, text: 'line' }] }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances/survival/players')) return new Response(JSON.stringify({ players: ['Steve'], online_count: 1, max_players: 20, refreshed: true }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances/survival/backups')) return new Response(JSON.stringify([{ id: 'a'.repeat(32), created_at: '2026-01-01T00:00:00Z', bytes: 10, sha256: 'b'.repeat(64) }]), { headers: { 'content-type': 'application/json' } })
@@ -68,6 +76,29 @@ test('native routes enforce live admin permission, confirmation, validation, and
     const registerCall = calls.findLast(call => call.url.endsWith('/v1/instances') && call.method === 'POST')
     assert.ok(registerCall)
     assert.equal(JSON.parse(registerCall.body || '{}').memory_mb, 1024)
+    assert.equal(registered.json().data.port, 25565)
+    const portUrl = '/api/v1/runtime/instances/survival/port'
+    const post = (url: string, payload: string) => app.inject({ method: 'POST', url, headers, payload })
+    const beforeInvalid = calls.length
+    for (const port of ['25564', '25665', '25565.0', 'null', '"25565"', 'false']) {
+      assert.equal((await post(portUrl, `{"port":${port},"confirm":true}`)).statusCode, 422)
+    }
+    assert.equal((await post(portUrl, '{"confirm":true}')).statusCode, 422)
+    assert.equal((await post(portUrl, '{"port":25565,"confirm":false}')).statusCode, 422)
+    assert.equal(calls.length, beforeInvalid)
+    const changed = await post(portUrl, '{"port":25664,"confirm":true}')
+    assert.equal(changed.statusCode, 200, changed.body)
+    assert.equal(changed.json().success, true)
+    assert.equal(changed.json().data.port, 25664)
+    assert.deepEqual(JSON.parse(calls.at(-1)!.body!), { port: 25664, confirm: true })
+    const conflict = await post(portUrl, '{"port":25566,"confirm":true}')
+    assert.equal(conflict.statusCode, 409)
+    assert.match(conflict.json().message, /端口.*占用/)
+    const install = { id: 'new', name: 'New', version: '26.4', memory_mb: 1024, port: 25567, confirm: true, eula_accepted: true }
+    const queued = await post('/api/v1/runtime/installs', JSON.stringify(install))
+    assert.equal(queued.statusCode, 200, queued.body)
+    assert.equal(queued.json().instance_id, 'new')
+    assert.deepEqual(JSON.parse(calls.at(-1)!.body!), install)
     const started = await app.inject({ method: 'POST', url: '/api/v1/runtime/instances/survival/start', headers, payload: JSON.stringify({ confirm: true }) })
     assert.equal(started.statusCode, 200)
     assert.equal(started.json().success, true)

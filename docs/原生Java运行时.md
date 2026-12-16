@@ -6,7 +6,7 @@
 
 - 原生进程管理仅支持 Linux，最低 Go 1.25.2 构建（需要该补丁修复 Linux `os.Root.OpenRoot` 的子根路径名称）；非 Linux 仍可使用健康服务和 CLI，但配置原生数据目录后会明确拒绝启动。
 - 运维明确提供绝对路径 `MC_RUNTIME_DATA` 和 `MC_RUNTIME_JAVA`，后者为实际 Java 可执行文件。不要使用 root 运行，也不要在两个运行时之间共享同一数据根目录；文件锁会拒绝第二个所有者。
-- 原生安装器会在 `<MC_RUNTIME_DATA>/instances/<id>/` 创建官方 Vanilla 实例目录；登记已有服务端时，该目录和 JAR 必须由运维预先准备。ID 为 1–48 个小写字母、数字或短横线，首字符不能是短横线。登记只接受 ID、显示名称、JAR 文件名和 256–16384 MiB 内存上限，不接受工作目录、shell、Java 路径或额外 JVM 参数。
+- 原生安装器会在 `<MC_RUNTIME_DATA>/instances/<id>/` 创建官方 Vanilla 实例目录；登记已有服务端时，该目录和 JAR 必须由运维预先准备。ID 为 1–48 个小写字母、数字或短横线，首字符不能是短横线。登记只接受 ID、显示名称、JAR 文件名、256–16384 MiB 内存上限及游戏端口，不接受工作目录、shell、Java 路径或额外 JVM 参数。
 - Mojang Vanilla 建服通过显式 EULA 勾选后下载官方 JAR 并写入 EULA 文件；登记已有服务端仍由用户自行取得 JAR 并准备已同意的 `eula.txt`。服务端 Java 主版本必须与运行时 Java 匹配；原生镜像提供 Java 8、17、21 和 25，未指定版本的旧登记实例使用默认 Java 21。
 - 数据根目录及实例目录由专用运行用户独占管理。登记与 JAR 不允许是符号链接，归档拒绝链接和特殊文件，所有管理文件操作限制在 Go `os.Root` 下。Java/JAR/插件本身是受信任程序，文件根约束不构成恶意 JAR 的安全沙箱；不要在服务运行期间由其他工具重命名目录、修改归档或替换 JAR。
 
@@ -32,18 +32,17 @@ Fastify 默认 Compose 从 `RUNTIME_URL` 和 `MC_RUNTIME_TOKEN` 设置内部 `NA
 # MC_RUNTIME_TOKEN=<至少 32 字符随机密钥>
 # MC_RUNTIME_DATA_PATH=/srv/mc-runtime
 # MC_GAME_BIND=0.0.0.0    # 需要对外开放游戏时显式设置；默认 127.0.0.1
-# MC_GAME_PORT=25565
 # 在宿主机预先创建 /srv/mc-runtime/instances/survival，文件归 UID/GID 65532。
 docker compose -f compose.yaml -f compose.native.yaml --profile runtime up -d --build
 ```
 
 该覆盖会让默认 Fastify 后端调用 Go 运行时。只在 Linux 部署；首次启动前须准备 Go 服务数据根与 Java，并在 `.env` 设置强随机 `MC_RUNTIME_TOKEN`、`RUNTIME_URL=http://runtime:8090` 和绝对 `MC_RUNTIME_DATA_PATH`。启用原生 API 后可从 React 页面创建 Mojang Vanilla 实例；手动登记模式仍要求预先准备实例目录、JAR 和 EULA 文件。基础 Compose 不设置 `RUNTIME_URL`，因此不启用原生 API。
 
-`native` 镜像包含多个 Temurin JRE；默认镜像目标 `health` 不包含 Java。原生覆盖中 Java 位于 `/opt/java/openjdk/bin/java`，数据绑定到 `/data`，根文件系统只读，仅数据与临时目录可写。`init: true` 负责容器中的孤儿回收，停止宽限 45 秒。只映射一个游戏端口 25565；实例 `server.properties` 应监听该容器端口。其他实例需要运维配置不同游戏端口并增加相应映射；HTTP 运行时端口仍不对外发布。不要在活跃实例上执行 Compose 强制重建来实现游戏重启。
+`native` 镜像包含多个 Temurin JRE；默认镜像目标 `health` 不包含 Java。原生覆盖中 Java 位于 `/opt/java/openjdk/bin/java`，数据绑定到 `/data`，根文件系统只读，仅数据与临时目录可写。`init: true` 负责容器中的孤儿回收，停止宽限 45 秒。默认将宿主机 `127.0.0.1` 上的 TCP 25565–25664 逐一映射到容器同号端口。请确认整个范围未被其他服务占用。旧的 `MC_GAME_PORT` 不再使用；升级时先停服，再重建运行时容器使新映射生效。`MC_GAME_BIND=0.0.0.0` 会对所有网卡发布整个范围，按需限制外部访问。HTTP 运行时端口仍不对外发布。不要在活跃实例上执行 Compose 强制重建来实现游戏重启。
 
 ## 原生建服（P0）
 
-React 原生实例页现可直接从 Mojang 官方版本清单创建 Vanilla Java 服务端，也保留“登记已有服务端”入口。建服由原生运行时后台执行；需要运行时可访问 Mojang HTTPS 元数据与下载站点。安装器验证版本元数据和服务端 JAR 的官方 SHA-1，并限制下载域名与文件大小。安装完成后会创建 `server.jar`、`eula.txt` 和注册记录。
+React 原生实例页现可直接从 Mojang 官方版本清单创建 Vanilla Java 服务端，也保留“登记已有服务端”入口。建服由原生运行时后台执行；需要运行时可访问 Mojang HTTPS 元数据与下载站点。安装器验证版本元数据和服务端 JAR 的官方 SHA-1，并限制下载域名与文件大小。安装完成后会创建 `server.jar`、`eula.txt`、`server.properties` 和注册记录。
 
 建服表单要求管理员主动勾选已阅读并同意 [Minecraft EULA](https://www.minecraft.net/en-us/eula)，确认后才会写入 `eula=true`。服务端版本声明的 Java 主版本必须与运行时配置的 Java 相同；当前页只开放 Mojang 官方 Vanilla release，不包含 Paper、Fabric、Forge、模组包导入或自定义软件源。安装中断时，实例目录内的恢复标记会在运行时重启时识别：没有登记成功的部分目录将清除，已经登记完成的实例则保留并清理标记。
 
@@ -53,19 +52,26 @@ React 原生实例页现可直接从 Mojang 官方版本清单创建 Vanilla Jav
 
 登记已有服务端仍需运维先将 JAR 和本人已准备的 EULA 文件放入 `instances/<id>/`，再由管理员登记 JAR 文件名和内存。登记过程不会复制、下载或替换用户文件。
 
+## 游戏端口
+
+创建和登记时可选择 25565–25664 内的整数端口。面板默认推荐未登记的端口；旧客户端省略 `port` 时由运行时分配。旧注册表中缺失端口的实例首次升级时也会自动分配，请在启动前核对。已登记的实例（包括停服实例）及安装中的任务会独占端口，冲突返回 HTTP 409。该检查不涵盖其他主机进程。
+
+管理员停服后，可在“实例详情 → 概览 → 游戏端口”修改，或调用 `POST /api/v1/runtime/instances/{id}/port`，请求体为 `{"port":25566,"confirm":true}`，返回 `{"success":true,"data":实例状态}`。修改时同步写入注册表和 `server.properties`，下次启动生效。启动前会以注册表为准同步 `server-port`，不要只手动改文件。
+
 ## 公开入口与 CLI
 
 所有后端接口需现有登录会话。viewer 可列举、查看状态/日志/玩家/备份元数据；登记、启停、控制台、备份和恢复必须 admin 且 JSON `confirm=true`。例如首次登记：
 
 ```http
 POST /api/v1/runtime/instances
-{"id":"survival","name":"Survival","jar":"server.jar","memory_mb":1024,"confirm":true}
+{"id":"survival","name":"Survival","jar":"server.jar","memory_mb":1024,"port":25565,"confirm":true}
 ```
 
 登记原子写入运行时自己的 `registry.json`，重启后仍存在；不会自动启动此前运行的实例。重复 ID 返回 409，不隐式覆盖已有配置。
 
 ```sh
-mcctl native register survival server.jar 1024 --confirm
+mcctl native register survival server.jar 1024 25565 --confirm
+mcctl native port survival 25566 --confirm
 mcctl native list
 mcctl native start survival --confirm
 mcctl native status survival

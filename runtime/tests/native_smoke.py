@@ -21,6 +21,19 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 
+def free_game_port():
+    start = secrets.randbelow(100)
+    for offset in range(100):
+        port = 25565 + (start + offset) % 100
+        with socket.socket() as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    raise RuntimeError("No available local game port in 25565-25664")
+
+
 def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -70,7 +83,7 @@ def main():
             subprocess.run(["javac", "-d", str(classes), str(REPO / "runtime/testdata/FixtureServer.java")], check=True)
             subprocess.run(["jar", "--create", "--file", str(instance / "server.jar"), "--main-class", "FixtureServer", "-C", str(classes), "."], check=True)
         (instance / "eula.txt").write_text("eula=true\n")
-        game_port, runtime_port, backend_port = free_port(), free_port(), free_port()
+        game_port, runtime_port, backend_port = free_game_port(), free_port(), free_port()
         (instance / "server.properties").write_text(
             f"server-ip=127.0.0.1\nserver-port={game_port}\nonline-mode=false\n"
             "level-seed=1\nview-distance=2\nsimulation-distance=2\nmax-players=4\n"
@@ -132,7 +145,7 @@ def main():
             backend = spawn(["node", "dist/main.js"], REPO / "backend-ts")
             wait_for(lambda: reachable(f"http://127.0.0.1:{backend_port}/api/v1/health"))
             assert backend.poll() is None
-            call("register", "smoke", "server.jar", "1024", "--confirm")
+            call("register", "smoke", "server.jar", "1024", str(game_port), "--confirm")
             process.terminate()
             process.wait(timeout=45)
             process = runtime()

@@ -45,7 +45,6 @@ COMPOSE_PROJECT_NAME=mc-manager
 MC_RUNTIME_TOKEN=<独立生成的至少32字符随机令牌>
 MC_RUNTIME_DATA_PATH=/www/1panel/docker/compose/mc-manager/native-data
 MC_GAME_BIND=127.0.0.1
-MC_GAME_PORT=25565
 ```
 
 该覆盖直接配置 Fastify 的 `NATIVE_RUNTIME_URL=http://runtime:8090`，并向 Fastify 与 Go 传入同一个令牌。Go 的 8090 端口只在项目内部网络提供服务。
@@ -76,7 +75,7 @@ sudo install -d -o 65532 -g 65532 -m 700 \
   /www/1panel/docker/compose/mc-manager/native-data/instances/survival
 ```
 
-将服务端 JAR、已准备的 `eula.txt`、`server.properties` 和世界文件放入该目录，再将新数据根及其内容设为 UID/GID 65532 独占。目录使用 700，文件使用 600。`server.properties` 的 `server-ip` 留空、`server-port` 设为 25565，以匹配容器游戏端口。
+将服务端 JAR、已准备的 `eula.txt`、`server.properties` 和世界文件放入该目录，再将新数据根及其内容设为 UID/GID 65532 独占。目录使用 700，文件使用 600。`server.properties` 的 `server-ip` 留空、`server-port` 由运行时在启动前同步为面板所选端口。默认映射宿主机 `127.0.0.1` 的 TCP 25565–25664 到容器同名端口，启动前确认整个范围未被占用。
 
 单实例登记的 `memory_mb` 可设为 4096。当前运行时使用 `-Xms128M` 和所登记的最大堆，容器的 5 GiB 上限还需容纳 JVM 非堆内存。多实例共用此 runtime 时，按总内存和游戏端口调整部署配置。
 

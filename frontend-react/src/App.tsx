@@ -1,3 +1,4 @@
+import { ServerPicker } from './ServerPicker'
 import { confirmAction } from './ConfirmDialog'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -5,7 +6,7 @@ import { ApiError, listNativeInstances, createBackup, getBackup, getBackupCapabi
 import { DashboardPage } from './DashboardPage'
 import { NativeRuntimePage } from './NativeRuntimePage'
 import { CatalogPage, GamerulesPage, NodesPage, PlayersPage, ServerDetailPage, ToolsPage, WhitelistPage } from './ManagementPages'
-import { bytes, players, safeRedirect, statusText, vuePath } from './paths'
+import { bytes, nativePath, nativeTab, nativeStatus, players, safeRedirect, statusText, vuePath } from './paths'
 
 function ErrorNotice({ error, retry }: { error: unknown; retry?: () => void }) {
   const failure = error instanceof ApiError ? error : null
@@ -39,7 +40,7 @@ export function App() {
     // Revalidate once on route entry, including after returning from Vue.
   }, [location.pathname, attempt])
   if (checking || checkedPath !== location.pathname) return <main className="session-loading" role="status">正在恢复会话…</main>
-  if (error) return <main className="session-loading"><ErrorNotice error={error} retry={() => setAttempt(value => value + 1)} /><a href="/login">返回 Vue 登录</a></main>
+  if (error) return <main className="session-loading"><ErrorNotice error={error} retry={() => setAttempt(value => value + 1)} /></main>
   return <Routes>
     <Route path="/login" element={user ? <Navigate replace to={safeRedirect(new URLSearchParams(location.search).get('redirect')).replace('/react', '')} /> : <Login onLogin={setUser} />} />
     <Route path="/dashboard" element={user ? <Shell user={user} onLogout={expire} title="仪表盘"><DashboardPage onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
@@ -52,9 +53,9 @@ export function App() {
     <Route path="/gamerules" element={user ? <Shell user={user} onLogout={expire} title="世界规则"><GamerulesPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/whitelist" element={user ? <Shell user={user} onLogout={expire} title="白名单管理"><WhitelistPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/backups" element={user ? <Shell user={user} onLogout={expire}><Backups onExpired={expire} role={user.role} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
-    <Route path="/native-runtime" element={user ? <Shell user={user} onLogout={expire} title="原生实例"><NativeRuntimePage user={user} onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
+    <Route path="/native-runtime/:id?" element={user ? <Shell user={user} onLogout={expire} title={location.pathname === '/native-runtime' ? '原生实例' : '实例详情'}><NativeRuntimePage user={user} onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/" element={<Navigate replace to="/dashboard" />} />
-    <Route path="*" element={<main className="session-loading"><h1>页面不存在</h1><Link to="/servers">React 实例列表</Link> · <a href="/dashboard">返回 Vue</a></main>} />
+    <Route path="*" element={<main className="session-loading"><h1>页面不存在</h1><Link to="/servers">返回实例列表</Link></main>} />
   </Routes>
 }
 function Login({ onLogin }: { onLogin: (user: User) => void }) {
@@ -70,7 +71,24 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
       navigate(safeRedirect(new URLSearchParams(location.search).get('redirect')).replace('/react', ''), { replace: true })
     } catch (failure) { setError(failure) } finally { setBusy(false) }
   }
-  return <main className="login-page"><section className="login-panel"><div className="login-brand"><Brand /></div><p className="eyebrow">服务器管理控制台 · React</p><h1>登录管理面板</h1><p className="muted">使用管理员或只读账号继续。</p><form className="login-form" onSubmit={submit}><label>用户名<input name="username" autoComplete="username" maxLength={64} required autoFocus /></label><label>密码<input name="password" type="password" autoComplete="current-password" maxLength={256} required /></label>{error != null && <ErrorNotice error={error} />}<button className="primary-button" disabled={busy}>{busy ? '登录中…' : '登录'}</button></form><p className="stage-note">与 Vue 共用登录会话。</p><a href="/login?legacy=vue">返回 Vue 登录</a></section></main>
+  return <main className="login-page">
+    <div className="login-layout">
+      <aside className="login-story">
+        <div className="login-brand"><Brand /></div>
+        <h2>你的世界，<br />由你掌管。</h2>
+      </aside>
+      <section className="login-panel">
+        <h1>登录管理面板</h1>
+        <p className="muted">使用管理员或只读账号继续。</p>
+        <form className="login-form" onSubmit={submit}>
+          <label>用户名<input name="username" placeholder="请输入用户名" autoComplete="username" maxLength={64} required autoFocus /></label>
+          <label>密码<input name="password" placeholder="请输入密码" type="password" autoComplete="current-password" maxLength={256} required /></label>
+          {error != null && <ErrorNotice error={error} />}
+          <button className="primary-button" disabled={busy}>{busy ? '登录中…' : '登录'}<span aria-hidden="true">→</span></button>
+        </form>
+      </section>
+    </div>
+  </main>
 }
 const groups = [
   { label: '总览', items: [['仪表盘', '/dashboard', '▦'], ['服务器', '/servers', '▤'], ['原生实例', '/native-runtime', '◇']] },
@@ -85,8 +103,14 @@ function Shell({ user, onLogout, children, title = '服务器' }: { user: User; 
     if (busy) return; setBusy(true); setError(null)
     try { await logout(); onLogout() } catch (failure) { setError(failure) } finally { setBusy(false) }
   }
+  const nativeId = /^\/native-runtime\/([a-z0-9][a-z0-9-]{0,47})$/.exec(location.pathname)?.[1]
+  function destination(path: string) {
+    const tab = nativeTab(path.slice(1))
+    if (tab === 'overview') return path
+    return nativeId ? nativePath(nativeId, tab) : vuePath(path, id)
+  }
   const activeServers = location.pathname === '/servers' || /^\/servers\/[1-9]\d*$/.test(location.pathname)
-  return <div className="app-shell">{open && <button className="sidebar-backdrop" aria-label="关闭导航" onClick={() => setOpen(false)} />}<aside className={`sidebar${open ? ' open' : ''}`}><Link className="brand" to="/dashboard"><Brand /></Link><nav className="navigation" aria-label="主导航">{groups.map(group => <div className="navigation-group" key={group.label}><p className="navigation-label">{group.label}</p>{group.items.map(([label, path, symbol]) => <Link key={path} className={`navigation-link${(path === '/servers' ? activeServers : location.pathname === path) ? ' active' : ''}`} to={path === '/players' || path === '/tools' || path === '/gamerules' || path === '/whitelist' || path === '/catalog' || path === '/backups' ? vuePath(path, id) : path}><span className="navigation-symbol" aria-hidden="true">{symbol}</span>{label}</Link>)}</div>)}</nav>{error != null && <div className="logout-error"><ErrorNotice error={error} /></div>}<div className="sidebar-footer"><div className="user-avatar">{user.username.slice(0, 1).toUpperCase()}</div><div className="user-summary"><strong>{user.username}</strong><span>{user.role === 'viewer' ? '只读账号' : '管理员'}</span></div><button className="icon-button" aria-label="退出登录" disabled={busy} onClick={exit}>↪</button></div></aside><main className="main-content"><header className="topbar"><div className="topbar-title"><button className="icon-button menu-toggle" aria-label="打开导航" aria-expanded={open} onClick={() => setOpen(true)}>☰</button><div><p className="topbar-context">MC MANAGER / 控制台</p><h1>{id ? '服务器详情' : title}</h1></div></div><span className="system-indicator">React 预览</span></header><section className="page-content">{children}</section></main></div>
+  return <div className="app-shell">{open && <button className="sidebar-backdrop" aria-label="关闭导航" onClick={() => setOpen(false)} />}<aside className={`sidebar${open ? ' open' : ''}`}><Link className="brand" to="/dashboard"><Brand /></Link><nav className="navigation" aria-label="主导航">{groups.map(group => <div className="navigation-group" key={group.label}><p className="navigation-label">{group.label}</p>{group.items.map(([label, path, symbol]) => <Link key={path} className={`navigation-link${(path === '/servers' ? activeServers : location.pathname === path || (path === '/native-runtime' && nativeId)) ? ' active' : ''}`} to={destination(path)} onClick={() => setOpen(false)}><span className="navigation-symbol" aria-hidden="true">{symbol}</span>{label}</Link>)}</div>)}</nav>{error != null && <div className="logout-error"><ErrorNotice error={error} /></div>}<div className="sidebar-footer"><div className="user-avatar">{user.username.slice(0, 1).toUpperCase()}</div><div className="user-summary"><strong>{user.username}</strong><span>{user.role === 'viewer' ? '只读账号' : '管理员'}</span></div><button className="icon-button" aria-label="退出登录" disabled={busy} onClick={exit}>↪</button></div></aside><main className="main-content"><header className="topbar"><div className="topbar-title"><button className="icon-button menu-toggle" aria-label="打开导航" aria-expanded={open} onClick={() => setOpen(true)}>☰</button><div><p className="topbar-context">MC MANAGER / 控制台</p><h1>{id ? '服务器详情' : title}</h1></div></div><span className="system-indicator">管理面板</span></header><section className="page-content">{children}</section></main></div>
 }
 function ServerList({ onExpired }: { onExpired: () => void }) {
   const [data, setData] = useState<Server[] | null>(null); const [native, setNative] = useState<import('./api/client').NativeInstance[] | null>(null); const [error, setError] = useState<unknown>(null); const [attempt, setAttempt] = useState(0)
@@ -102,8 +126,8 @@ function ServerList({ onExpired }: { onExpired: () => void }) {
     }); return () => controller.abort()
   }, [attempt])
   const total = (data?.length ?? 0) + (native?.length ?? 0)
-  return <><div className="page-intro"><div><p className="eyebrow">实例总览</p><h2>全部服务器</h2><p className="muted">统一查看原生运行时与已连接的 MCSManager 实例。</p></div><div className="detail-toolbar"><Link className="secondary-button button-link" to="/native-runtime">创建原生实例</Link><Link className="secondary-button button-link" to="/nodes">节点设置</Link></div></div>{error && <ErrorNotice error={error} retry={() => setAttempt(value => value + 1)} />}{data === null && native === null && !error ? <p role="status">正在加载实例…</p> : !total && !error ? <div className="empty-state"><h3>暂无服务器实例</h3><p className="muted">创建原生实例，或连接 MCSManager 节点。</p><Link className="primary-button button-link" to="/native-runtime">创建原生实例</Link></div> : <>
-    {!!native?.length && <section className="detail-section"><h3>原生实例 <span className="muted">{native.length}</span></h3><div className="table-scroll"><table className="data-table"><thead><tr><th>名称</th><th>版本</th><th>状态</th><th>运行服务</th><th>实例 ID</th></tr></thead><tbody>{native.map(instance => <tr key={`native:${instance.id}`}><td className="server-name"><Link className="table-link" to={`/native-runtime?instance=${encodeURIComponent(instance.id)}`}>{instance.name}</Link></td><td>{instance.version || 'Java 服务端'}</td><td><span className={`server-status${instance.state === 'running' ? ' running' : ''}`}>{instance.state === 'running' ? '运行中' : instance.state === 'stopped' ? '已停止' : instance.state}</span></td><td>Go 运行时</td><td className="id-cell">{instance.id}</td></tr>)}</tbody></table></div></section>}
+  return <><div className="page-intro"><div><p className="eyebrow">实例总览</p><h2>全部服务器</h2><p className="muted">统一查看原生运行时与已连接的 MCSManager 实例。</p></div><div className="detail-toolbar"><Link className="secondary-button button-link" to="/native-runtime?create=1">创建原生实例</Link><Link className="secondary-button button-link" to="/nodes">节点设置</Link></div></div>{error && <ErrorNotice error={error} retry={() => setAttempt(value => value + 1)} />}{data === null && native === null && !error ? <p role="status">正在加载实例…</p> : !total && !error ? <div className="empty-state"><h3>暂无服务器实例</h3><p className="muted">创建原生实例，或连接 MCSManager 节点。</p><Link className="primary-button button-link" to="/native-runtime?create=1">创建原生实例</Link></div> : <>
+    {!!native?.length && <section className="detail-section"><h3>原生实例 <span className="muted">{native.length}</span></h3><div className="table-scroll"><table className="data-table"><thead><tr><th>名称</th><th>版本</th><th>状态</th><th>运行服务</th><th>实例 ID</th></tr></thead><tbody>{native.map(instance => <tr key={`native:${instance.id}`}><td className="server-name"><Link className="table-link" to={nativePath(instance.id)}>{instance.name}</Link></td><td>{instance.version || 'Java 服务端'}</td><td><span className={`server-status${instance.state === 'running' ? ' running' : ''}`}>{nativeStatus(instance.state)}</span></td><td>Go 运行时</td><td className="id-cell">{instance.id}</td></tr>)}</tbody></table></div></section>}
     {!!data?.length && <section className="detail-section"><h3>MCSManager 实例 <span className="muted">{data.length}</span></h3><div className="table-scroll"><table className="data-table"><thead><tr><th>名称</th><th>版本</th><th>状态</th><th>实例 ID</th><th>守护进程 ID</th></tr></thead><tbody>{data.map(server => <tr key={`mcsm:${server.id}`}><td className="server-name"><Link className="table-link" to={`/servers/${server.id}`}>{server.name}</Link></td><td>{server.reported_version || '未识别'}</td><td><span className={`server-status${server.last_status === '3' ? ' running' : ''}`}>{statusText(server.last_status)}</span></td><td className="id-cell">{server.remote_instance_id}</td><td className="id-cell">{server.remote_daemon_id}</td></tr>)}</tbody></table></div></section>}
   </>}</>
 }
@@ -196,7 +220,7 @@ function Backups({ onExpired, role }: { onExpired: () => void; role: User['role'
   }
   const labels: Record<string, string> = { queued: '等待执行', running: '备份中', succeeded: '已完成', failed: '失败', unknown: '结果未知' }
   return <><div className="page-intro"><div><p className="eyebrow">世界文件</p><h2>备份</h2><p className="muted">选择世界目录，通过 MCSManager 创建 ZIP 归档。</p></div></div>
-    <div className="management-toolbar"><label>服务器<select aria-label="服务器" value={serverId} disabled={sending} onChange={event => setServerId(event.target.value)}><option value="">选择服务器</option>{servers.map(server => <option key={server.id} value={server.id}>{server.name}</option>)}</select></label><button className="secondary-button" disabled={!parsedId || busy} onClick={() => void refresh()}>{loading ? '正在读取…' : '刷新能力和任务'}</button></div>
+    <div className="management-toolbar"><ServerPicker label="服务器" servers={servers} value={serverId} onChange={setServerId} disabled={sending} /><button className="secondary-button" disabled={!parsedId || busy} onClick={() => void refresh()}>{loading ? '正在读取…' : '刷新能力和任务'}</button></div>
     {error != null && <ErrorNotice error={error} retry={() => void refresh()} />}{notice && <p role="status" className="notice-banner">{notice}</p>}{role !== 'admin' && <p className="muted">当前账号为只读用户，可以查看备份能力和任务。</p>}{capability && <p className={capability.available ? 'notice-banner' : 'remote-warning'}>{capability.message}</p>}
     {role === 'admin' && !!capability?.directories?.length && <form className="form-panel management-form" onSubmit={submit}><h3>选择世界文件夹</h3><fieldset className="form-fields backup-directories" disabled={busy || active || !!pending}>{capability.directories.map(name => <label className="checkbox-label" key={name}><input type="checkbox" checked={selected.includes(name)} onChange={event => setSelected(current => event.target.checked ? [...current, name] : current.filter(value => value !== name))} />{name}</label>)}</fieldset><p className="field-help">请选中相关维度的目录。归档只包含已选文件夹，不包含服务器配置和程序文件。</p><p className="field-help">备份开始前服务器必须停止。创建中的任务会阻止启动、重启和节点删除。</p><button className="primary-button" disabled={!capability.available || !selected.length || active || busy}>{sending ? '正在提交…' : pending ? '核对后重试原请求' : '创建备份'}</button></form>}
     <section className="detail-section"><h3>最近备份任务</h3>{!jobs.length ? <p className="muted">{loading ? '正在读取任务…' : '暂无备份任务。'}</p> : <ul className="backup-jobs">{jobs.map(job => <li className="detail-card" key={job.id}><div className="action-bar"><strong>{labels[job.status] || job.status}</strong><time>{new Date(job.created_at).toLocaleString()}</time></div><p className="backup-path">{job.archive}</p><p>目录：{job.directories.join('、')}</p><p className={job.status === 'failed' || job.status === 'unknown' ? 'form-error' : 'muted'}>{job.message}</p></li>)}</ul>}<p className="field-help">可在 MCSManager 文件管理中检查归档。结果未知的任务不能视为有效备份。</p></section>
