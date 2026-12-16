@@ -37,12 +37,12 @@ describe('session and page contracts', () => {
     mount('/servers')
     expect(await screen.findByText('正在加载实例…')).toBeTruthy()
     resolve(json([]))
-    expect(await screen.findByText('还没有同步服务器')).toBeTruthy()
+    expect(await screen.findByText('暂无服务器实例')).toBeTruthy()
     cleanup()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/auth/me') ? json(user) : json({ code: 'HTTP_403', message: '拒绝访问', request_id: 'reference' }, 403)))
     mount('/servers')
     expect(await screen.findByText(/权限不足：拒绝访问/)).toBeTruthy()
-    expect(screen.queryByText('还没有同步服务器')).toBeNull()
+    expect(screen.queryByText('暂无服务器实例')).toBeNull()
   })
   it('expires on a protected API 401 and does not pretend a failed logout succeeded', async () => {
     let initialSession = true

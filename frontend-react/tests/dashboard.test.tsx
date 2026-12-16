@@ -23,6 +23,7 @@ describe('React dashboard page', () => {
       if (url.endsWith('/health')) return json({ status: 'ok', database: 'ok' })
       if (url.endsWith('/nodes')) return json([node])
       if (url.endsWith('/servers')) return json(servers)
+      if (url.endsWith('/runtime/instances')) return json([])
       return json({})
     }))
 
@@ -44,6 +45,7 @@ describe('React dashboard page', () => {
       if (url.endsWith('/health')) return json({ status: 'ok', database: 'ok' })
       if (url.endsWith('/nodes')) return json([])
       if (url.endsWith('/servers')) return json([])
+      if (url.endsWith('/runtime/instances')) return json([])
       return json({})
     }))
 
@@ -61,6 +63,7 @@ describe('React dashboard page', () => {
       if (url.endsWith('/health')) return json({ status: 'ok', database: 'ok' })
       if (url.endsWith('/nodes')) return json([node])
       if (url.endsWith('/servers')) return json(servers)
+      if (url.endsWith('/runtime/instances')) return json([])
       return json({})
     }))
 

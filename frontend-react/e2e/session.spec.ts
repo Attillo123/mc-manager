@@ -60,7 +60,7 @@ for (const role of ['admin', 'viewer'] as const) {
     // navigating the other tab. Clicking submit alone does not await login.
     await expect(vue.getByRole('heading', { name: '服务器实例' })).toBeVisible()
     await page.goto('/react/servers')
-    await expect(page.getByRole('heading', { name: '服务器实例' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '全部服务器' })).toBeVisible()
     await vue.getByRole('button', { name: '退出登录' }).click()
     await page.reload()
     await expect(page).toHaveURL(/\/react\/login/)
