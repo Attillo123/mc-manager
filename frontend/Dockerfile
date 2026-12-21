@@ -19,4 +19,5 @@ ENV API_UPSTREAM=backend-ts:3000 NGINX_ENVSUBST_FILTER='^API_UPSTREAM$'
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY --from=react-build /workspace/frontend-react/dist /usr/share/nginx/html/react
 COPY --chmod=644 frontend/nginx.conf /etc/nginx/templates/default.conf.template
+RUN chmod 755 /etc/nginx/templates
 EXPOSE 8080
