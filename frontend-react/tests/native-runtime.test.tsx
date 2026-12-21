@@ -12,7 +12,7 @@ const admin = { ...viewer, role: 'admin' } as const
 const instance = { id: 'survival-east', name: 'Survival East', jar: 'server.jar', memory_mb: 2048, port: 25565, state: 'running', ready: true, pid: 411, exit_code: null, recovery_required: false }
 const health = { service: 'mc-runtime', api_version: 'v1', status: 'ok', capabilities: ['instances', 'logs', 'players', 'backup', 'lifecycle', 'console', 'restore'] }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-const mount = (user: typeof viewer | typeof admin, onExpired?: () => void) => render(<MemoryRouter initialEntries={['/native-runtime']}><ConfirmProvider><Routes>
+const mount = (user: typeof viewer | typeof admin, onExpired?: () => void, initialEntry = '/native-runtime') => render(<MemoryRouter initialEntries={[initialEntry]}><ConfirmProvider><Routes>
   <Route path="/native-runtime/:id?" element={<NativeRuntimePage user={user} onExpired={onExpired} />} />
 </Routes></ConfirmProvider></MemoryRouter>)
 
@@ -51,6 +51,29 @@ describe('native runtime page', () => {
     expect(screen.queryByText('暂无已登记的原生实例。')).toBeNull()
   })
 
+  it('opens the linked installer and switches between instance forms without losing input', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/health')) return json({ ...health, capabilities: [...health.capabilities, 'install'] })
+      if (url.endsWith('/instances')) return json([instance])
+      return json([])
+    }))
+    mount(admin, undefined, '/native-runtime?create=1')
+    const create = await screen.findByRole('button', { name: '创建原生实例' })
+    const register = screen.getByRole('button', { name: '登记已有目录' })
+    expect(create.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(register)
+    expect(create.getAttribute('aria-expanded')).toBe('false')
+    expect(register.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.change(screen.getByRole('textbox', { name: '显示名称' }), { target: { value: 'South' } })
+    fireEvent.click(create)
+    expect(register.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(register)
+    expect((screen.getByRole('textbox', { name: '显示名称' }) as HTMLInputElement).value).toBe('South')
+    fireEvent.click(register)
+    expect(register.getAttribute('aria-expanded')).toBe('false')
+    expect(create.getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('shows read-only native instance details to viewers without exposing write controls', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url.endsWith('/health')) return json(health)
@@ -64,13 +87,21 @@ describe('native runtime page', () => {
       return json(instance)
     }))
     mount(viewer)
-    fireEvent.click(await screen.findByRole('link', { name: /Survival East/ }))
+    const link = await screen.findByRole('link', { name: /Survival East/ })
+    expect(screen.queryByRole('button', { name: '登记已有目录' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '创建原生实例' })).toBeNull()
+    fireEvent.click(link)
     expect(await screen.findByText('server.jar')).toBeTruthy()
     expect(await screen.findByText('Alex')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '启动' })).toBeNull()
     expect(screen.queryByRole('button', { name: '停止' })).toBeNull()
     expect(screen.queryByRole('button', { name: '登记实例' })).toBeNull()
     expect(screen.queryByRole('region', { name: '原生实例列表' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '保存端口' })).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: '玩家' }))
+    expect(screen.getByText('Alex')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '踢出' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: '玩家名称' })).toBeNull()
     fireEvent.click(screen.getByRole('link', { name: '文件管理' }))
     expect(screen.getByRole('heading', { name: '实例文件' })).toBeTruthy()
     fireEvent.click(screen.getByRole('link', { name: '终端' }))
@@ -78,6 +109,36 @@ describe('native runtime page', () => {
     expect(await screen.findByText('Done (1.2s)!')).toBeTruthy()
     fireEvent.click(screen.getByRole('link', { name: '备份' }))
     expect(await screen.findByText('1.0 MiB')).toBeTruthy()
+  })
+
+  it('locks the running port and preserves player actions on cancellation without sending a command', async () => {
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (options?.method === 'POST') return json({ success: true })
+      if (url.endsWith('/players')) return json({ players: ['Alex'], online_count: 1, max_players: 20, refreshed: true })
+      if (url.endsWith('/backups')) return json([])
+      if (url.endsWith('/survival-east')) return json(instance)
+      return json({})
+    })
+    vi.stubGlobal('fetch', fetcher)
+    mount(admin, undefined, '/native-runtime/survival-east')
+    expect((await screen.findByRole('spinbutton', { name: '游戏端口' }) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: '保存端口' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('link', { name: '玩家' }))
+    expect(screen.getAllByText('Alex')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: '查看终端回执' }).getAttribute('href')).toBe('/native-runtime/survival-east?tab=console')
+    fireEvent.click(screen.getByRole('button', { name: '踢出' }))
+    expect(screen.getByRole('alertdialog').textContent).toContain('kick Alex')
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    const player = screen.getByRole('textbox', { name: '玩家名称' }) as HTMLInputElement
+    const action = screen.getByRole('combobox', { name: '账号操作' }) as HTMLSelectElement
+    fireEvent.change(player, { target: { value: 'Steve' } })
+    fireEvent.change(action, { target: { value: 'pardon' } })
+    fireEvent.click(screen.getByRole('button', { name: '执行' }))
+    expect(screen.getByRole('alertdialog').textContent).toContain('pardon Steve')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '取消' })) })
+    expect(player.value).toBe('Steve')
+    expect(action.value).toBe('pardon')
+    expect(fetcher.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
   })
 
   it('requires a separate confirmation for each admin action, sends confirm true and never retries a failed write', async () => {

@@ -1,3 +1,4 @@
+import { PanelNote } from './PanelNote'
 import { useEffect, useRef, useState } from 'react'
 import { getNativeRules, getNativeGamerule, setNativeGamerule, type RuleDefinition } from './api/client'
 import { confirmAction } from './ConfirmDialog'
@@ -48,7 +49,7 @@ export function NativeGamerules({ id, version, running, busy, canManage }: {
   return <section className="detail-section native-rules">
     <div className="runtime-section-heading"><h3>世界规则 · {version || '未知版本'}</h3><span className="muted">{rows.length} 条</span></div>
     {!data?.available ? <p role="status">{message} {canRetry && <button className="secondary-button" onClick={reload}>重试</button>}</p> : <>
-      <p className="field-help">{running ? '当前值来自服务器回执。批量刷新会逐条读取筛选结果，保留未提交的编辑。' : '实例就绪后可读取当前值或修改规则。'}</p>
+      <PanelNote>{running ? '批量刷新会逐条读取筛选结果，保留未提交的编辑。' : '实例就绪后可读取当前值或修改规则。'}</PanelNote>
       <div className="action-bar"><input type="search" aria-label="搜索世界规则" placeholder="搜索名称、说明或规则 ID" value={query} onChange={e => search(e.target.value)} />
         <button className="secondary-button" disabled={disabled || !rows.length} onClick={() => void run(rows)}>刷新当前值（{rows.length}）</button></div>
       <p role="status">{active ? `等待回执：${active}` : feedback}</p>

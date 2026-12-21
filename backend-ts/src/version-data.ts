@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { versionPattern } from './catalog.js'
+import { needsIconSupplement, sharedCatalog, versionPattern } from './catalog.js'
 import { versionRoot } from './version-root.js'
 
 const generator = fileURLToPath(new URL('../../tools/version-data/generate.py', import.meta.url))
@@ -13,11 +13,11 @@ const failed = new Map<string, number>()
 let queue = Promise.resolve()
 
 // Only run for trusted instance/job versions. Serialize JVMs and keep backend secrets out of the child.
-export function prepareVersion(version: string | null) {
+export function prepareVersion(version: string | null, supplement = false) {
   const root = process.env.MC_VERSION_DATA
   if (!root || !version || !versionPattern.test(version) || versionRoot(version) !== root) return
   const folder = join(root, version)
-  if (existsSync(folder) && (!existsSync(join(folder, 'manifest.json')) || version.startsWith('1.') || existsSync(join(folder, 'gamerules.json')))) return
+  if (!supplement && existsSync(folder) && (!existsSync(join(folder, 'manifest.json')) || version.startsWith('1.') || existsSync(join(folder, 'gamerules.json')))) return
   if ((failed.get(version) ?? 0) > Date.now()) return 'failed'
   if (!active.has(version)) {
     active.add(version)
@@ -29,6 +29,7 @@ export function prepareVersion(version: string | null) {
           env: { PATH, SystemRoot, TEMP, HOME, JAVA_HOME, PYTHONDONTWRITEBYTECODE: '1' },
         })
         if (stderr.includes('Ignoring invalid client export:')) console.warn('Invalid client icon export; using vanilla textures for', version)
+        sharedCatalog.invalidate(version)
         failed.delete(version)
       } catch (error) {
         failed.set(version, Date.now() + 60_000)
@@ -40,7 +41,11 @@ export function prepareVersion(version: string | null) {
 }
 
 export function withPreparation<T extends { version: string | null; available: boolean }>(data: T) {
-  if (data.available) return data
+  if (data.available) {
+    if (!needsIconSupplement.has(data)) return data
+    const preparation = prepareVersion(data.version, true)
+    return preparation ? { ...data, preparation } : data
+  }
   const preparation = prepareVersion(data.version)
   if (!preparation) return data
   return { ...data, preparation, message: preparation === 'pending'

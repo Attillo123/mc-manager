@@ -151,14 +151,14 @@ export function NativeInstallWizard({ instances, onExpired, onOpen }: Props) {
       </div>}
       {step === 2 && <div className="runtime-register-fields">
         <label>原生实例 ID<input name="id" required maxLength={48} pattern="[a-z0-9][a-z0-9\-]{0,47}" placeholder="survival-east" value={id} onChange={e => { setId(e.target.value); setError('') }} />
-          <small>{id && idError ? idError : '最多 48 位，使用小写字母、数字和短横线。'}</small></label>
+          <small className={id && idError ? 'form-error' : undefined}>{id && idError ? idError : '最多 48 位，使用小写字母、数字和短横线。'}</small></label>
         <label>显示名称<input name="name" required maxLength={100} placeholder="生存服" value={name} onChange={e => setName(e.target.value)} /></label>
         <label>内存（MiB）<input name="memory_mb" type="number" required min={256} max={16384} step={1} value={memory} onChange={e => setMemory(e.target.value)} /></label>
-        <label>游戏端口<input name="port" type="number" required min={25565} max={25664} step={1} value={port} onChange={e => { setPort(e.target.value); setError('') }} /><small>可用范围 25565–25664，每个实例使用独立端口。</small></label>
+        <label>游戏端口<input name="port" type="number" required min={25565} max={25664} step={1} value={port} onChange={e => { setPort(e.target.value); setError('') }} /><small>可用范围 <code>25565–25664</code>，每个实例使用独立端口。</small></label>
       </div>}
       {step === 3 && <><dl className="runtime-facts install-summary">
-        <div><dt>实例名称</dt><dd>{name.trim()}</dd></div><div><dt>实例 ID</dt><dd>{id}</dd></div>
-        <div><dt>服务端</dt><dd>官方原版 {version}</dd></div><div><dt>运行环境</dt><dd>Java {check?.java_major} · {memory} MiB</dd></div><div><dt>游戏端口</dt><dd>{port}</dd></div></dl>
+        <div><dt>实例名称</dt><dd>{name.trim()}</dd></div><div><dt>实例 ID</dt><dd><code className="meta-badge">{id}</code></dd></div>
+        <div><dt>服务端</dt><dd>官方原版 {version}</dd></div><div><dt>运行环境</dt><dd>Java {check?.java_major} · {memory} MiB</dd></div><div><dt>游戏端口</dt><dd><code>{port}</code></dd></div></dl>
         <label className="runtime-eula"><input name="eula" type="checkbox" required checked={eula} disabled={busy} onChange={e => setEula(e.target.checked)} />
           <span>我已阅读并同意 <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">Minecraft EULA</a>，允许写入 eula=true。</span></label></>}
       {error && <div className="remote-warning" role="alert">{error} {step === 1 && <button type="button" className="secondary-button" onClick={() => setRetry(n => n + 1)}>重新读取</button>}</div>}

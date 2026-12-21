@@ -25,7 +25,7 @@ export function versionCache<T extends Data>(fetchData: (id: string) => Promise<
         try {
           const result = await entry.request
           if (version && result.version !== version) throw new Error('实例版本已变化，请刷新实例。')
-          if (result.available) entry.result = result
+          if (result.available && !result.preparation) entry.result = result
           else if (entries.get(key) === entry) entries.delete(key)
           if (disposed) return
           setData(result)

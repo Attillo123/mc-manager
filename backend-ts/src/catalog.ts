@@ -1,4 +1,4 @@
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { createHash, randomBytes } from 'node:crypto'
 import { versionRoot } from './version-root.js'
 import { join, relative, isAbsolute } from 'node:path'
@@ -29,6 +29,18 @@ function entry(value: unknown): Entry {
   for (const key of ['since', 'until']) if (result[key] !== null && (typeof result[key] !== 'string' || !versionPattern.test(result[key] as string))) throw new Error('Invalid release')
   return result as Entry
 }
+// Mark only legacy, auto-generated catalogs. Keep migration state out of the API schema.
+export const needsIconSupplement = new WeakSet<object>()
+async function addSupplement(folder: string, category: 'items' | 'blocks', rows: Entry[]) {
+  const prefix = `model-v1/${category}/minecraft`
+  const files = new Set(await readdir(join(folder, 'icons', prefix)).catch(() => []))
+  for (const row of rows) {
+    if (row.icon || !/^minecraft:[a-z0-9_-]+$/.test(row.id)) continue
+    const file = `${row.id.slice(10)}.png`
+    if (files.has(file)) row.icon = `${prefix}/${file}`
+  }
+}
+
 export function versionCatalog(dataRoot?: string) {
   const cache = new Map<string, { expires: number; pending: Promise<Options> }>()
   const approved = new WeakMap<Options, Set<string>>()
@@ -45,11 +57,19 @@ export function versionCatalog(dataRoot?: string) {
         if (new Set(entries.map(value => value.id)).size !== entries.length) throw new Error('Duplicate resource')
         result[category] = entries.filter(value => (!value.since || compare(value.since, version) <= 0) && (!value.until || compare(version, value.until) <= 0))
       }
+      const legacy = manifest.source === `Mojang Vanilla ${version}` && !manifest.icon_revision
+      const supplement = legacy && await stat(join(folder, 'icons/model-v1')).then(info => info.isDirectory(), () => false)
+      if (legacy && !supplement) needsIconSupplement.add(result)
+      if (supplement) {
+        await addSupplement(folder, 'items', result.items ?? [])
+        await addSupplement(folder, 'blocks', result.blocks ?? [])
+      }
       approved.set(result, new Set(categories.flatMap(key => result[key]?.map(row => row.icon || '') ?? []).filter(Boolean)))
       return result
     } catch { return empty(version, `缺少或无法读取 ${version} 版本数据，请导入对应版本注册表后刷新。`) }
   }
   return {
+    invalidate(version: string) { cache.delete(version) },
     async load(version: string | null): Promise<Options> {
       if (!version || !versionPattern.test(version)) return empty(version, '服务器未报告可识别的 Java 版本，无法选择版本数据。')
       const existing = cache.get(version)

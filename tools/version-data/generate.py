@@ -81,25 +81,74 @@ def rules(work, reports, version, zh, out):
     write(out / 'gamerules.json', {'version': version, 'source': 'Mojang Vanilla ' + version, 'rules': rows})
 
 
-def extract_icons(client, data, out, reports):
+def blockstate_textures(client, name):
+    """Resolve textures from every model referenced by a vanilla blockstate."""
+    state = read_json(client, f'assets/minecraft/blockstates/{name}.json')
+    models = set()
+
+    def collect(value):
+        if isinstance(value, dict):
+            model = value.get('model')
+            if isinstance(model, str):
+                models.add(model)
+            for child in value.values():
+                collect(child)
+        elif isinstance(value, list):
+            for child in value:
+                collect(child)
+
+    def resolve(model_id, visited):
+        if not isinstance(model_id, str) or model_id in visited or len(visited) >= 32:
+            return {}
+        visited.add(model_id)
+        model = read_json(client, asset_path(model_id, 'models', 'json'))
+        inherited = resolve(model.get('parent'), visited)
+        inherited.update({key: value for key, value in model.get('textures', {}).items()
+                          if isinstance(value, str)})
+        return inherited
+
+    collect(state)
+    textures = []
+    for identifier in sorted(models):
+        values = resolve(identifier, set())
+        # A particle-only model (e.g. banner) can reference an unrelated material.
+        for key in sorted(values, key=lambda k: k not in ('all', 'side', 'up', 'front')):
+            if key == 'particle':
+                continue
+            value = values[key]
+            seen = set()
+            while value.startswith('#') and value[1:] in values and value[1:] not in seen:
+                seen.add(value[1:])
+                value = values[value[1:]]
+            if not value.startswith('#'):
+                textures.append(value)
+    return list(dict.fromkeys(textures))
+
+
+def extract_icons(client, data, out, reports=None):
     names = set(client.namelist())
     for category in ('items', 'blocks', 'effects'):
         for row in data[category]:
-            name = row['id'].split(':')[1]
-            if not re.fullmatch('[a-z0-9_-]+', name):
+            namespace, name = row['id'].split(':', 1)
+            if row.get('icon') or namespace != 'minecraft' or not re.fullmatch('[a-z0-9_-]+', name):
                 continue
             textures = []
             if category == 'items':
-                components = reports / 'minecraft/components/item' / (name + '.json')
-                if components.exists():
+                components = reports and reports / 'minecraft/components/item' / (name + '.json')
+                if components and components.exists():
                     row['max_stack_size'] = json.loads(components.read_bytes())['components'].get('minecraft:max_stack_size')
                 textures.extend([flat_item_texture(client, row['id']), 'item/' + name])
             if category == 'effects':
                 textures.append('mob_effect/' + name)
             else:
                 textures.extend('block/' + name + suffix for suffix in ('', '_side', '_front', '_top', '_planks'))
+                if name.endswith('_banner'):
+                    textures.append('map/decorations/' + name.replace('_wall_banner', '_banner'))
+                if name.endswith('_bed'):
+                    textures.append('block/' + name + '_head_up')
+                textures.extend(blockstate_textures(client, name))
                 model = read_json(client, 'assets/minecraft/models/block/' + name + '.json')
-                textures.extend(model.get('textures', {}).values())
+                textures.extend(value for key, value in model.get('textures', {}).items() if key != 'particle')
             for texture in textures:
                 if not isinstance(texture, str) or texture.startswith('#'):
                     continue
@@ -114,6 +163,22 @@ def extract_icons(client, data, out, reports):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(png)
                 row['icon'] = icon
+                break
+
+
+def apply_block_icon_fallbacks(data):
+    """Reuse same-release item renders for block variants without their own icon."""
+    item_icons = {row['id']: row.get('icon') for row in data['items'] if row.get('icon')}
+    for block in data['blocks']:
+        if block.get('icon'):
+            continue
+        candidates = [block['id']]
+        wall_banner = re.fullmatch(r'(minecraft:[a-z0-9_]+)_wall_banner', block['id'])
+        if wall_banner:
+            candidates.append(wall_banner.group(1) + '_banner')
+        for identifier in candidates:
+            if item_icons.get(identifier):
+                block['icon'] = item_icons[identifier]
                 break
 
 
@@ -154,7 +219,7 @@ def with_rendered_icons(version, root, output):
         version_data_service.DATA_ROOT = original
 
 
-def generate(version, out, work):
+def release_metadata(version):
     if not VERSION_RE.fullmatch(version):
         raise ValueError('Unsupported version')
     releases = json.loads(fetch({'url': MANIFEST}))['versions']
@@ -162,6 +227,27 @@ def generate(version, out, work):
     meta = json.loads(fetch(release))
     if meta['id'] != version:
         raise ValueError('Wrong release')
+    return release, meta
+
+
+def supplement_icons(destination, work, client):
+    # Publish only new files, separately from imported PNGs and registry JSON.
+    icons = destination / 'icons'
+    if icons.is_symlink():
+        raise ValueError('Invalid icon directory')
+    icons.mkdir(exist_ok=True)
+    target = icons / 'model-v1'
+    if target.exists():
+        return
+    data = {key: json.loads((destination / (key + '.json')).read_bytes()) for key in ('items', 'blocks')}
+    data['effects'] = []
+    (work / 'icons').mkdir()
+    extract_icons(client, data, work)
+    (work / 'icons').rename(target)
+
+
+def generate(version, out, work):
+    release, meta = release_metadata(version)
     for side in ('server', 'client'):
         (work / (side + '.jar')).write_bytes(fetch(meta['downloads'][side], 128 << 20))
     index = json.loads(fetch(meta['assetIndex']))
@@ -186,6 +272,7 @@ def generate(version, out, work):
         data = convert_registries(raw, version, {'zh_cn': zh, 'en_us': read_json(client, 'assets/minecraft/lang/en_us.json')})
         add_labels(data, zh)
         extract_icons(client, data, out, reports)
+        apply_block_icon_fallbacks(data)
     for category, rows in data.items():
         write(out / (category + '.json'), rows)
     # Obfuscated releases may not expose the named Java API. Never invent defaults.
@@ -193,7 +280,7 @@ def generate(version, out, work):
         rules(work, reports, version, zh, out)
     counts = {key: len(rows) for key, rows in data.items()}
     write(out / 'manifest.json', {'version': version, 'command_profile': 'java-1.20+', 'source': 'Mojang Vanilla ' + version,
-                                     'metadata_sha1': release['sha1'], 'counts': counts})
+                                     'metadata_sha1': release['sha1'], 'counts': counts, 'icon_revision': 1})
     print(counts, {k: sum(bool(r['icon']) for r in v) for k, v in data.items()})
 
 
@@ -202,20 +289,33 @@ if __name__ == '__main__':
     if not VERSION_RE.fullmatch(version):
         raise ValueError('Invalid release')
     destination = Path(root).resolve() / version
-    # Publish atomically. For an existing catalog, only add the missing rule file;
-    # never replace manually imported registries, client-rendered icons or rules.
-    if destination.exists():
-        manifest = json.loads((destination / 'manifest.json').read_bytes())
-        if manifest.get('version') != version or destination.is_symlink():
+    existing = destination.exists()
+    if existing:
+        if destination.is_symlink():
             raise ValueError('Invalid existing catalog')
-        if (destination / 'gamerules.json').exists() or version.startswith('1.'):
+        manifest = json.loads((destination / 'manifest.json').read_bytes())
+        if manifest.get('version') != version:
+            raise ValueError('Invalid existing catalog')
+        need_rules = not version.startswith('1.') and not (destination / 'gamerules.json').exists()
+        need_icons = (manifest.get('source') == 'Mojang Vanilla ' + version and not manifest.get('icon_revision')
+                      and not (destination / 'icons/model-v1').exists())
+        if not need_rules and not need_icons:
             sys.exit(0)
     with tempfile.TemporaryDirectory(dir=root) as temp:
         work = Path(temp).resolve()
         output = work / version
         output.mkdir()
-        generate(version, output, work)
-        if destination.exists():
+        if not existing or need_rules:
+            generate(version, output, work)
+            if not existing:
+                with_rendered_icons(version, destination.parent, output).rename(destination)
+                sys.exit(0)
             os.link(output / 'gamerules.json', destination / 'gamerules.json')
-        else:
-            with_rendered_icons(version, destination.parent, output).rename(destination)
+        if need_icons:
+            if not need_rules:
+                _, meta = release_metadata(version)
+                (work / 'client.jar').write_bytes(fetch(meta['downloads']['client'], 128 << 20))
+            with ZipFile(work / 'client.jar') as client:
+                if read_json(client, 'version.json').get('id') != version:
+                    raise ValueError('Wrong client release')
+                supplement_icons(destination, work, client)

@@ -1,3 +1,5 @@
+import { QuickJump } from './QuickJump'
+import { PanelIcon, PanelNote } from './PanelNote'
 import { ServerPicker } from './ServerPicker'
 import { confirmAction } from './ConfirmDialog'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -52,7 +54,7 @@ export function App() {
     <Route path="/catalog" element={user ? <Shell user={user} onLogout={expire} title="物品图鉴 / Buff"><CatalogPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/gamerules" element={user ? <Shell user={user} onLogout={expire} title="世界规则"><GamerulesPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/whitelist" element={user ? <Shell user={user} onLogout={expire} title="白名单管理"><WhitelistPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
-    <Route path="/backups" element={user ? <Shell user={user} onLogout={expire}><Backups onExpired={expire} role={user.role} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
+    <Route path="/backups" element={user ? <Shell user={user} onLogout={expire} title="备份管理"><Backups onExpired={expire} role={user.role} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/native-runtime/:id?" element={user ? <Shell user={user} onLogout={expire} title={location.pathname === '/native-runtime' ? '原生实例' : '实例详情'}><NativeRuntimePage user={user} onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/" element={<Navigate replace to="/dashboard" />} />
     <Route path="*" element={<main className="session-loading"><h1>页面不存在</h1><Link to="/servers">返回实例列表</Link></main>} />
@@ -91,26 +93,96 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
   </main>
 }
 const groups = [
-  { label: '总览', items: [['仪表盘', '/dashboard', '▦'], ['服务器', '/servers', '▤'], ['原生实例', '/native-runtime', '◇']] },
-  { label: '服务器管理', items: [['玩家', '/players', '♙'], ['管理工具', '/tools', '⚒'], ['世界规则', '/gamerules', '≡'], ['白名单', '/whitelist', '◇'], ['备份', '/backups', '▣']] },
-  { label: '资源与设置', items: [['物品图鉴 / Buff', '/catalog', '▧'], ['节点设置', '/nodes', '⌘']] },
-]
+  { label: '总览', items: [['仪表盘', '/dashboard', 'dashboard'], ['服务器', '/servers', 'servers'], ['原生实例', '/native-runtime', 'cube']] },
+  { label: '服务器管理', items: [['玩家', '/players', 'players'], ['管理工具', '/tools', 'tools'], ['世界规则', '/gamerules', 'rules'], ['白名单', '/whitelist', 'shield'], ['备份', '/backups', 'archive']] },
+  { label: '资源与设置', items: [['物品图鉴 / Buff', '/catalog', 'book'], ['节点设置', '/nodes', 'nodes']] },
+] as const
+const railKey = 'mc-manager:compact-nav'
 function Shell({ user, onLogout, children, title = '服务器' }: { user: User; onLogout: () => void; children: ReactNode; title?: string }) {
-  const location = useLocation()
-  const id = /^\/servers\/([1-9]\d*)$/.exec(location.pathname)?.[1]
-  const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState<unknown>(null)
+  const { pathname, search } = useLocation()
+  const id = /^\/servers\/([1-9]\d*)$/.exec(pathname)?.[1]
+  const nativeId = /^\/native-runtime\/([a-z0-9][a-z0-9-]{0,47})$/.exec(pathname)?.[1]
+  const currentTab = nativeTab(nativeId ? new URLSearchParams(search).get('tab') : pathname.slice(1))
+  const [open, setOpen] = useState(false)
+  const [jump, setJump] = useState(false)
+  const [compact, setCompact] = useState(() => {
+    try { return localStorage.getItem(railKey) === '1' } catch { return false }
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  function toggleRail() {
+    setCompact(!compact)
+    try { localStorage.setItem(railKey, compact ? '0' : '1') } catch { /* optional preference */ }
+  }
+  useEffect(() => {
+    function handleKeys(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return
+      if (event.key === 'Escape') setOpen(false)
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey) return
+      if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return
+      event.preventDefault()
+      setOpen(false)
+      setJump(value => !value)
+    }
+    window.addEventListener('keydown', handleKeys)
+    return () => window.removeEventListener('keydown', handleKeys)
+  }, [])
   async function exit() {
     if (busy) return; setBusy(true); setError(null)
     try { await logout(); onLogout() } catch (failure) { setError(failure) } finally { setBusy(false) }
   }
-  const nativeId = /^\/native-runtime\/([a-z0-9][a-z0-9-]{0,47})$/.exec(location.pathname)?.[1]
   function destination(path: string) {
     const tab = nativeTab(path.slice(1))
     if (tab === 'overview') return path
     return nativeId ? nativePath(nativeId, tab) : vuePath(path, id)
   }
-  const activeServers = location.pathname === '/servers' || /^\/servers\/[1-9]\d*$/.test(location.pathname)
-  return <div className="app-shell">{open && <button className="sidebar-backdrop" aria-label="关闭导航" onClick={() => setOpen(false)} />}<aside className={`sidebar${open ? ' open' : ''}`}><Link className="brand" to="/dashboard"><Brand /></Link><nav className="navigation" aria-label="主导航">{groups.map(group => <div className="navigation-group" key={group.label}><p className="navigation-label">{group.label}</p>{group.items.map(([label, path, symbol]) => <Link key={path} className={`navigation-link${(path === '/servers' ? activeServers : location.pathname === path || (path === '/native-runtime' && nativeId)) ? ' active' : ''}`} to={destination(path)} onClick={() => setOpen(false)}><span className="navigation-symbol" aria-hidden="true">{symbol}</span>{label}</Link>)}</div>)}</nav>{error != null && <div className="logout-error"><ErrorNotice error={error} /></div>}<div className="sidebar-footer"><div className="user-avatar">{user.username.slice(0, 1).toUpperCase()}</div><div className="user-summary"><strong>{user.username}</strong><span>{user.role === 'viewer' ? '只读账号' : '管理员'}</span></div><button className="icon-button" aria-label="退出登录" disabled={busy} onClick={exit}>↪</button></div></aside><main className="main-content"><header className="topbar"><div className="topbar-title"><button className="icon-button menu-toggle" aria-label="打开导航" aria-expanded={open} onClick={() => setOpen(true)}>☰</button><div><p className="topbar-context">MC MANAGER / 控制台</p><h1>{id ? '服务器详情' : title}</h1></div></div><span className="system-indicator">管理面板</span></header><section className="page-content">{children}</section></main></div>
+  const navigation = groups.map(group => ({ ...group, items: group.items.map(([label, path, icon]) => ({
+    label, path, icon, to: destination(path), detail: group.label,
+  })) }))
+  const activePath = nativeId ? (['overview', 'console', 'files'].includes(currentTab) ? '/native-runtime' : `/${currentTab}`) : id ? '/servers' : pathname
+  const railLabel = compact ? '展开侧栏' : '收起侧栏'
+  return <div className={`app-shell${compact ? ' compact-nav' : ''}`}>
+    {open && <button className="sidebar-backdrop" aria-label="关闭导航" onClick={() => setOpen(false)} />}
+    <aside id="sidebar" className={`sidebar${open ? ' open' : ''}`}>
+      <Link className="brand" aria-label="MC Manager" to="/dashboard" onClick={() => setOpen(false)}><Brand /></Link>
+      <nav className="navigation" aria-label="主导航">
+        {navigation.map(group => <div className="navigation-group" key={group.label}>
+          <p className="navigation-label">{group.label}</p>
+          {group.items.map(({ label, path, icon, to }) => <Link key={path} aria-label={label} title={compact ? label : undefined}
+            className={`navigation-link${activePath === path ? ' active' : ''}`} aria-current={activePath === path ? 'page' : undefined}
+            to={to} onClick={() => setOpen(false)}>
+            <span className="navigation-symbol"><PanelIcon name={icon} /></span><span className="nav-text">{label}</span>
+          </Link>)}
+        </div>)}
+      </nav>
+      <div className="sidebar-footer">
+        <div className="user-avatar" title={user.username}>{user.username.slice(0, 1).toUpperCase()}</div>
+        <div className="user-summary"><strong>{user.username}</strong><span>{user.role === 'viewer' ? '只读账号' : '管理员'}</span></div>
+        <button className="icon-button" aria-label="退出登录" title="退出登录" disabled={busy} onClick={exit}><PanelIcon name="exit" /></button>
+      </div>
+    </aside>
+    <main className="main-content">
+      <header className="topbar">
+        <div className="topbar-title">
+          <button className="icon-button menu-toggle" aria-label="打开导航" aria-expanded={open} aria-controls="sidebar" onClick={() => setOpen(true)}>☰</button>
+          <button className="icon-button rail-toggle" title={railLabel} aria-label={railLabel} aria-controls="sidebar" aria-expanded={!compact} onClick={toggleRail}><PanelIcon name="sidebar" /></button>
+          <div><p className="topbar-context">MC MANAGER / 控制台</p><h1>{id ? '服务器详情' : title}</h1></div>
+        </div>
+        <button className="jump-trigger" aria-label="快速跳转" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" onClick={() => setJump(true)}>
+          <PanelIcon name="search" /><span>搜索页面或实例</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
+        </button>
+      </header>
+      <section className="page-content">{error != null && <ErrorNotice error={error} />}{children}</section>
+    </main>
+    {jump && <QuickJump tab={currentTab} onClose={() => setJump(false)} onExpired={onLogout} pages={[
+      ...(nativeId ? [
+        { label: '实例概览', to: nativePath(nativeId), icon: 'cube' as const, detail: nativeId },
+        { label: '终端', to: nativePath(nativeId, 'console'), icon: 'terminal' as const, detail: nativeId },
+        { label: '文件管理', to: nativePath(nativeId, 'files'), icon: 'folder' as const, detail: nativeId },
+      ] : []),
+      ...navigation.flatMap(group => group.items),
+    ]} />}
+  </div>
 }
 function ServerList({ onExpired }: { onExpired: () => void }) {
   const [data, setData] = useState<Server[] | null>(null); const [native, setNative] = useState<import('./api/client').NativeInstance[] | null>(null); const [error, setError] = useState<unknown>(null); const [attempt, setAttempt] = useState(0)
@@ -127,8 +199,8 @@ function ServerList({ onExpired }: { onExpired: () => void }) {
   }, [attempt])
   const total = (data?.length ?? 0) + (native?.length ?? 0)
   return <><div className="page-intro"><div><p className="eyebrow">实例总览</p><h2>全部服务器</h2><p className="muted">统一查看原生运行时与已连接的 MCSManager 实例。</p></div><div className="detail-toolbar"><Link className="secondary-button button-link" to="/native-runtime?create=1">创建原生实例</Link><Link className="secondary-button button-link" to="/nodes">节点设置</Link></div></div>{error && <ErrorNotice error={error} retry={() => setAttempt(value => value + 1)} />}{data === null && native === null && !error ? <p role="status">正在加载实例…</p> : !total && !error ? <div className="empty-state"><h3>暂无服务器实例</h3><p className="muted">创建原生实例，或连接 MCSManager 节点。</p><Link className="primary-button button-link" to="/native-runtime?create=1">创建原生实例</Link></div> : <>
-    {!!native?.length && <section className="detail-section"><h3>原生实例 <span className="muted">{native.length}</span></h3><div className="table-scroll"><table className="data-table"><thead><tr><th>名称</th><th>版本</th><th>状态</th><th>运行服务</th><th>实例 ID</th></tr></thead><tbody>{native.map(instance => <tr key={`native:${instance.id}`}><td className="server-name"><Link className="table-link" to={nativePath(instance.id)}>{instance.name}</Link></td><td>{instance.version || 'Java 服务端'}</td><td><span className={`server-status${instance.state === 'running' ? ' running' : ''}`}>{nativeStatus(instance.state)}</span></td><td>Go 运行时</td><td className="id-cell">{instance.id}</td></tr>)}</tbody></table></div></section>}
-    {!!data?.length && <section className="detail-section"><h3>MCSManager 实例 <span className="muted">{data.length}</span></h3><div className="table-scroll"><table className="data-table"><thead><tr><th>名称</th><th>版本</th><th>状态</th><th>实例 ID</th><th>守护进程 ID</th></tr></thead><tbody>{data.map(server => <tr key={`mcsm:${server.id}`}><td className="server-name"><Link className="table-link" to={`/servers/${server.id}`}>{server.name}</Link></td><td>{server.reported_version || '未识别'}</td><td><span className={`server-status${server.last_status === '3' ? ' running' : ''}`}>{statusText(server.last_status)}</span></td><td className="id-cell">{server.remote_instance_id}</td><td className="id-cell">{server.remote_daemon_id}</td></tr>)}</tbody></table></div></section>}
+    {!!native?.length && <section className="detail-section"><h3>原生实例 <span className="muted">{native.length}</span></h3><div className="table-scroll"><table className="data-table"><thead><tr><th>名称</th><th>版本</th><th>状态</th><th>运行服务</th><th>实例 ID</th></tr></thead><tbody>{native.map(instance => <tr key={`native:${instance.id}`}><td className="server-name"><Link className="table-link" to={nativePath(instance.id)}>{instance.name}</Link></td><td>{instance.version || 'Java 服务端'}</td><td><span className={`server-status${instance.state === 'running' ? ' running' : ''}`}>{nativeStatus(instance.state)}</span></td><td>Go 运行时</td><td className="id-cell"><code className="meta-badge">{instance.id}</code></td></tr>)}</tbody></table></div></section>}
+    {!!data?.length && <section className="detail-section"><h3>MCSManager 实例 <span className="muted">{data.length}</span></h3><div className="table-scroll"><table className="data-table"><thead><tr><th>名称</th><th>版本</th><th>状态</th><th>实例 ID</th><th>守护进程 ID</th></tr></thead><tbody>{data.map(server => <tr key={`mcsm:${server.id}`}><td className="server-name"><Link className="table-link" to={`/servers/${server.id}`}>{server.name}</Link></td><td>{server.reported_version || '未识别'}</td><td><span className={`server-status${server.last_status === '3' ? ' running' : ''}`}>{statusText(server.last_status)}</span></td><td className="id-cell"><code className="meta-badge">{server.remote_instance_id}</code></td><td className="id-cell">{server.remote_daemon_id}</td></tr>)}</tbody></table></div></section>}
   </>}</>
 }
 function Backups({ onExpired, role }: { onExpired: () => void; role: User['role'] }) {
@@ -222,8 +294,8 @@ function Backups({ onExpired, role }: { onExpired: () => void; role: User['role'
   return <><div className="page-intro"><div><p className="eyebrow">世界文件</p><h2>备份</h2><p className="muted">选择世界目录，通过 MCSManager 创建 ZIP 归档。</p></div></div>
     <div className="management-toolbar"><ServerPicker label="服务器" servers={servers} value={serverId} onChange={setServerId} disabled={sending} /><button className="secondary-button" disabled={!parsedId || busy} onClick={() => void refresh()}>{loading ? '正在读取…' : '刷新能力和任务'}</button></div>
     {error != null && <ErrorNotice error={error} retry={() => void refresh()} />}{notice && <p role="status" className="notice-banner">{notice}</p>}{role !== 'admin' && <p className="muted">当前账号为只读用户，可以查看备份能力和任务。</p>}{capability && <p className={capability.available ? 'notice-banner' : 'remote-warning'}>{capability.message}</p>}
-    {role === 'admin' && !!capability?.directories?.length && <form className="form-panel management-form" onSubmit={submit}><h3>选择世界文件夹</h3><fieldset className="form-fields backup-directories" disabled={busy || active || !!pending}>{capability.directories.map(name => <label className="checkbox-label" key={name}><input type="checkbox" checked={selected.includes(name)} onChange={event => setSelected(current => event.target.checked ? [...current, name] : current.filter(value => value !== name))} />{name}</label>)}</fieldset><p className="field-help">请选中相关维度的目录。归档只包含已选文件夹，不包含服务器配置和程序文件。</p><p className="field-help">备份开始前服务器必须停止。创建中的任务会阻止启动、重启和节点删除。</p><button className="primary-button" disabled={!capability.available || !selected.length || active || busy}>{sending ? '正在提交…' : pending ? '核对后重试原请求' : '创建备份'}</button></form>}
-    <section className="detail-section"><h3>最近备份任务</h3>{!jobs.length ? <p className="muted">{loading ? '正在读取任务…' : '暂无备份任务。'}</p> : <ul className="backup-jobs">{jobs.map(job => <li className="detail-card" key={job.id}><div className="action-bar"><strong>{labels[job.status] || job.status}</strong><time>{new Date(job.created_at).toLocaleString()}</time></div><p className="backup-path">{job.archive}</p><p>目录：{job.directories.join('、')}</p><p className={job.status === 'failed' || job.status === 'unknown' ? 'form-error' : 'muted'}>{job.message}</p></li>)}</ul>}<p className="field-help">可在 MCSManager 文件管理中检查归档。结果未知的任务不能视为有效备份。</p></section>
+    {role === 'admin' && !!capability?.directories?.length && <form className="form-panel management-form" onSubmit={submit}><h3>选择世界文件夹</h3><fieldset className="form-fields backup-directories" disabled={busy || active || !!pending}>{capability.directories.map(name => <label className="checkbox-label" key={name}><input type="checkbox" checked={selected.includes(name)} onChange={event => setSelected(current => event.target.checked ? [...current, name] : current.filter(value => value !== name))} />{name}</label>)}</fieldset><p className="field-help">归档只包含已选维度的目录，不包含服务器配置和程序文件。</p><PanelNote warning>备份前请先停服。备份期间无法启动、重启服务器或删除节点。</PanelNote><button className="primary-button" disabled={!capability.available || !selected.length || active || busy}>{sending ? '正在提交…' : pending ? '核对后重试原请求' : '创建备份'}</button></form>}
+    <section className="detail-section"><h3>最近备份任务</h3>{!jobs.length ? <p className="muted">{loading ? '正在读取任务…' : '暂无备份任务。'}</p> : <ul className="backup-jobs">{jobs.map(job => <li className="detail-card" key={job.id}><div className="action-bar"><strong>{labels[job.status] || job.status}</strong><time>{new Date(job.created_at).toLocaleString()}</time></div><p className="backup-path">{job.archive}</p><p className="muted">目录：{job.directories.join('、')}</p><p className={job.status === 'failed' || job.status === 'unknown' ? 'form-error' : 'muted'}>{job.message}</p></li>)}</ul>}<p className="field-help">可在 MCSManager 文件管理中检查归档。结果未知的任务不能视为有效备份。</p></section>
   </>
 }
 export function ServerDetail({ onExpired }: { onExpired: () => void }) {

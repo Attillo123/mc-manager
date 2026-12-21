@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { versionCatalog, categories } from '../src/catalog.js'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { versionCatalog, categories, needsIconSupplement } from '../src/catalog.js'
 
 test('packaged exact version registries and approved PNG bytes retain resource boundaries', async () => {
   const catalog = versionCatalog()
@@ -51,4 +54,31 @@ test('packaged exact version registries and approved PNG bytes retain resource b
     assert.equal((await app.inject({ url: '/api/v1/servers/1/tools/options', headers })).statusCode, 401)
     assert.equal(reads, 1)
   } finally { await app.close() }
+})
+
+
+test('legacy catalog supplements only missing registered icons and refreshes its cache', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'catalog-icons-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const folder = join(root, '26.4')
+  await mkdir(folder)
+  await writeFile(join(folder, 'manifest.json'), JSON.stringify({ version: '26.4', command_profile: 'java-1.20+', source: 'Mojang Vanilla 26.4' }))
+  for (const category of categories) {
+    const rows = category === 'blocks' ? [{ id: 'minecraft:brittle_ice' }, { id: 'minecraft:stone', icon: 'custom.png' }] : []
+    await writeFile(join(folder, `${category}.json`), JSON.stringify(rows))
+  }
+  const catalog = versionCatalog(root)
+  assert.ok(needsIconSupplement.has(await catalog.load('26.4')))
+  const prefix = 'model-v1/blocks/minecraft'
+  await mkdir(join(folder, 'icons', prefix), { recursive: true })
+  for (const name of ['brittle_ice', 'stone', 'unregistered']) {
+    await writeFile(join(folder, 'icons', prefix, name + '.png'), Buffer.from('89504e470d0a1a0a', 'hex'))
+  }
+  catalog.invalidate('26.4')
+  const data = await catalog.load('26.4')
+  assert.ok(!needsIconSupplement.has(data))
+  assert.equal(data.blocks?.[0].icon, `${prefix}/brittle_ice.png`)
+  assert.equal(data.blocks?.[1].icon, 'custom.png')
+  assert.equal((await catalog.icon('26.4', `${prefix}/brittle_ice.png`)).size, 8)
+  await assert.rejects(catalog.icon('26.4', `${prefix}/unregistered.png`))
 })
