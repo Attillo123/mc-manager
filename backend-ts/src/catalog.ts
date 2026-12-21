@@ -1,6 +1,6 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { createHash, randomBytes } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { versionRoot } from './version-root.js'
 import { join, relative, isAbsolute } from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import { currentUser, HttpFailure, pathInteger, type UserStore, type AuthSettings } from './users.js'
@@ -10,10 +10,9 @@ import type { components } from '../../frontend-react/src/api/schema.js'
 type Options = components['schemas']['ToolOptions']
 type Entry = components['schemas']['ResourceEntry']
 export const categories = ['items', 'blocks', 'effects', 'structures', 'biomes', 'pois'] as const
-const versionPattern = /^(?:1\.(?:2[0-9]|[3-9][0-9])(?:\.\d+)?|(?:2[6-9]|[3-9][0-9])\.\d+(?:\.\d+)?)(?![\s\S])/
+export const versionPattern = /^(?:1\.(?:2[0-9]|[3-9][0-9])(?:\.\d+)?|(?:2[6-9]|[3-9][0-9])\.\d+(?:\.\d+)?)(?![\s\S])/
 const resourcePattern = /^(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+(?![\s\S])/
 const iconPattern = /^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*\.png(?![\s\S])/
-const root = fileURLToPath(new URL('../../backend/app/data/minecraft/', import.meta.url))
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 const empty = (version: string | null, message: string): Options => ({ version, available: false, message, items: [], blocks: [], effects: [], structures: [], biomes: [], pois: [] })
 const release = (value: string) => value.split('.').map(Number).concat([0, 0]).slice(0, 3)
@@ -30,31 +29,44 @@ function entry(value: unknown): Entry {
   for (const key of ['since', 'until']) if (result[key] !== null && (typeof result[key] !== 'string' || !versionPattern.test(result[key] as string))) throw new Error('Invalid release')
   return result as Entry
 }
-export function versionCatalog(dataRoot = root) {
+export function versionCatalog(dataRoot?: string) {
+  const cache = new Map<string, { expires: number; pending: Promise<Options> }>()
+  const approved = new WeakMap<Options, Set<string>>()
+  async function read(version: string): Promise<Options> {
+    try {
+      const folder = join(dataRoot ?? versionRoot(version), version)
+      const manifest: unknown = JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8'))
+      if (!object(manifest) || manifest.version !== version || manifest.command_profile !== 'java-1.20+' || !manifest.source || Array.isArray(manifest.source) && !manifest.source.length || object(manifest.source) && !Object.keys(manifest.source).length) throw new Error('Invalid manifest')
+      const result: Options = { version, available: true, message: null, items: [], blocks: [], effects: [], structures: [], biomes: [], pois: [] }
+      for (const category of categories) {
+        const rows: unknown = JSON.parse(await readFile(join(folder, `${category}.json`), 'utf8'))
+        if (!Array.isArray(rows)) throw new Error('Invalid registry')
+        const entries = rows.map(entry)
+        if (new Set(entries.map(value => value.id)).size !== entries.length) throw new Error('Duplicate resource')
+        result[category] = entries.filter(value => (!value.since || compare(value.since, version) <= 0) && (!value.until || compare(version, value.until) <= 0))
+      }
+      approved.set(result, new Set(categories.flatMap(key => result[key]?.map(row => row.icon || '') ?? []).filter(Boolean)))
+      return result
+    } catch { return empty(version, `缺少或无法读取 ${version} 版本数据，请导入对应版本注册表后刷新。`) }
+  }
   return {
     async load(version: string | null): Promise<Options> {
       if (!version || !versionPattern.test(version)) return empty(version, '服务器未报告可识别的 Java 版本，无法选择版本数据。')
-      try {
-        const folder = join(dataRoot, version)
-        const manifest: unknown = JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8'))
-        if (!object(manifest) || manifest.version !== version || manifest.command_profile !== 'java-1.20+' || !manifest.source || Array.isArray(manifest.source) && !manifest.source.length || object(manifest.source) && !Object.keys(manifest.source).length) throw new Error('Invalid manifest')
-        const result: Options = { version, available: true, message: null, items: [], blocks: [], effects: [], structures: [], biomes: [], pois: [] }
-        for (const category of categories) {
-          const rows: unknown = JSON.parse(await readFile(join(folder, `${category}.json`), 'utf8'))
-          if (!Array.isArray(rows)) throw new Error('Invalid registry')
-          const entries = rows.map(entry)
-          if (new Set(entries.map(value => value.id)).size !== entries.length) throw new Error('Duplicate resource')
-          result[category] = entries.filter(value => (!value.since || compare(value.since, version) <= 0) && (!value.until || compare(version, value.until) <= 0))
-        }
-        return result
-      } catch { return empty(version, `缺少或无法读取 ${version} 版本数据，请导入对应版本注册表后刷新。`) }
+      const existing = cache.get(version)
+      if (existing && existing.expires > Date.now()) return existing.pending
+      const pending = read(version)
+      cache.set(version, { expires: Date.now() + 60_000, pending })
+      if (cache.size > 8) cache.delete(cache.keys().next().value!)
+      const data = await pending
+      if (!data.available && cache.get(version)?.pending === pending) cache.delete(version)
+      return data
     },
     async icon(version: string, icon: string): Promise<{ body: Buffer; size: number; modified: Date; etag: string }> {
       const data = await this.load(version)
-      if (!data.available || !categories.some(category => data[category]?.some(value => value.icon === icon))) throw new HttpFailure(404, '图标不存在')
+      if (!data.available || !approved.get(data)?.has(icon)) throw new HttpFailure(404, '图标不存在')
       let path: string
       try {
-        const base = await realpath(join(dataRoot, version, 'icons'))
+        const base = await realpath(join(dataRoot ?? versionRoot(version), version, 'icons'))
         path = await realpath(join(base, icon))
         const inside = relative(base, path)
         if (inside.startsWith('..') || isAbsolute(inside) || !(await stat(path)).isFile()) throw new Error('Invalid file')
@@ -68,13 +80,15 @@ export function versionCatalog(dataRoot = root) {
     },
   }
 }
-export function registerCatalog(app: FastifyInstance, nodes: NodesStore, users: UserStore, auth: AuthSettings, catalog = versionCatalog()) {
+export const sharedCatalog = versionCatalog()
+export function registerCatalog(app: FastifyInstance, nodes: NodesStore | undefined, users: UserStore, auth: AuthSettings, catalog = sharedCatalog) {
   const viewer = async (request: import('fastify').FastifyRequest) => { await currentUser(request, users, auth.secret) }
-  app.get('/api/v1/servers/:server_id/tools/options', { preHandler: viewer }, async request => catalog.load((await nodes.remoteDetail(pathInteger(request, 'server_id'))).reported_version))
+  if (nodes) app.get('/api/v1/servers/:server_id/tools/options', { preHandler: viewer }, async request => catalog.load((await nodes.remoteDetail(pathInteger(request, 'server_id'))).reported_version))
   app.get('/api/v1/catalog/:version/icons/*', { preHandler: viewer }, async (request, reply) => {
     const { version, '*': icon } = request.params as { version: string; '*': string }
     const file = await catalog.icon(version, icon)
     reply.header('Content-Type', 'image/png').header('Cache-Control', 'public, max-age=604800').header('Content-Length', file.size).header('Last-Modified', file.modified.toUTCString()).header('ETag', file.etag).header('Accept-Ranges', 'bytes')
+    if (request.headers['if-none-match'] === file.etag) return reply.code(304).removeHeader('Content-Length').send()
     const range = request.headers.range
     const useRange = !request.headers['if-range'] || request.headers['if-range'] === file.etag || request.headers['if-range'] === file.modified.toUTCString()
     if (range && useRange) {

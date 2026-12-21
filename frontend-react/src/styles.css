@@ -668,3 +668,11 @@ select option { color: var(--text); background: #11191d; }
   .runtime-detail .management-form > label { flex-basis: 100%; }
   .runtime-detail .console-search input { min-width: 0; }
 }
+
+.native-rules .rule-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:16px 0; border-top:1px solid #29383a; }
+.native-rules .rule-row > div:first-child { flex:1 1 320px; min-width:0; overflow-wrap:anywhere; }
+.native-rules .rule-row code,.native-rules .rule-row small { color:#9facab; font-size:12px; }
+.native-rules .rule-row form,.locate-result { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.native-rules input[type=number],.native-rules select { width:120px; }
+.locate-result { background:#192d26; border-left:3px solid #7eac78; padding:12px; margin:12px 0; gap:16px; overflow-wrap:anywhere; }
+.catalog-placeholder { width:32px; text-align:center; color:#84938b; font-size:24px; }

@@ -73,7 +73,7 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
       if (sharedMethods && path.includes('%') && !/^\/api\/v1\/servers\/[^/%]+\/gamerules\/[a-z0-9_.-]+%3[Aa][A-Za-z][A-Za-z0-9_]*\/?$/.test(path)) return reply.callNotFound()
       const backupMethods = settings.backups && /^\/api\/v1\/servers\/[^/?%]+\/backup\/[^/?%]+$/.test(canonical) ? ['GET']
         : settings.backups && /^\/api\/v1\/servers\/[^/?%]+\/(?:backups|backup(?:\/capability)?)$/.test(canonical) ? (canonical.endsWith('/backup') ? ['POST'] : ['GET']) : undefined
-      if (settings.nativeRuntime && path.includes('%') && path.startsWith('/api/v1/runtime/')) return reply.callNotFound()
+      if (settings.nativeRuntime && path.includes('%') && path.startsWith('/api/v1/runtime/') && !/^\/api\/v1\/runtime\/instances\/[^/%]+\/gamerules\/[a-z0-9_.-]+%3[Aa][A-Za-z][A-Za-z0-9_]*\/?$/.test(path)) return reply.callNotFound()
       const nativeMethods = settings.nativeRuntime && canonical === '/api/v1/runtime/health' ? ['GET']
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/versions(?:\/[^/?%]+)?$/.test(canonical) ? ['GET']
         : settings.nativeRuntime && canonical === '/api/v1/runtime/installs' ? ['GET', 'POST']
@@ -81,10 +81,10 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
         : settings.nativeRuntime && canonical === '/api/v1/runtime/instances' ? ['GET', 'POST']
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+$/.test(canonical) ? ['GET']
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/whitelist$/.test(canonical) ? ['GET','POST']
-        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/gamerules\/[^/?%]+$/.test(canonical) ? ['GET','PUT']
-        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:logs|players|console)$/.test(canonical) ? ['GET']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/gamerules\/[^/?]+$/.test(canonical) ? ['GET','PUT']
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:logs|players|console|catalog|gamerules)$/.test(canonical) ? ['GET']
         : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/backups$/.test(canonical) ? ['GET', 'POST']
-        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:start|stop|restart|command|backups|restore)$/.test(canonical) ? ['POST'] : undefined
+        : settings.nativeRuntime && /^\/api\/v1\/runtime\/instances\/[^/?%]+\/(?:start|stop|restart|command|locate|backups|restore)$/.test(canonical) ? ['POST'] : undefined
       const methods = sharedMethods || backupMethods || nativeMethods || (settings.nodes && canonical === '/api/v1/nodes' ? ['GET', 'POST']
         : settings.commands && /^\/api\/v1\/servers\/[^/]+\/(?:tools\/(?:give|effect|teleport|fill)|players\/[^/]+\/(?:kick|ban|pardon|message))$/.test(canonical) ? ['POST']
         : settings.catalog && /^\/api\/v1\/servers\/[^/]+\/tools\/options$/.test(canonical) ? ['GET']
@@ -124,11 +124,11 @@ export function createApp(settings: Config, store: { list(): Promise<Server[]>; 
     if (!store.userStore) throw new Error('Auth/users store required')
     registerUsers(app, store.userStore, settings.auth)
     if (settings.nativeRuntime) registerNativeRoutes(app, store.userStore, settings.auth, settings.nativeRuntime, fetchRuntime)
+    if (settings.catalog || settings.nativeRuntime) registerCatalog(app, settings.catalog ? store.nodes : undefined, store.userStore, settings.auth)
     if (settings.nodes) {
       if (!store.nodes) throw new Error('Node store required')
       registerNodes(app, store.nodes, store.userStore, settings.auth)
       if (settings.lifecycle) registerLifecycle(app, store.nodes, store.userStore, settings.auth)
-      if (settings.catalog) registerCatalog(app, store.nodes, store.userStore, settings.auth)
       if(settings.commands) registerCommands(app,store.nodes,store.userStore,settings.auth)
       if(settings.sharedGame) registerSharedGame(app,store.nodes,store.userStore,settings.auth)
       if(settings.backups) registerBackups(app,store.nodes,store.userStore,settings.auth)

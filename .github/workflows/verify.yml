@@ -248,7 +248,7 @@ jobs:
           }
           const defaultEntry = await fetch(origin, { redirect: 'manual' })
           assert.equal(defaultEntry.status, 302)
-          assert.equal(new URL(defaultEntry.headers.get('location')).pathname, '/react/')
+          assert.equal(new URL(defaultEntry.headers.get('location'), origin).pathname, '/react/')
           const reactApp = await fetch(`${origin}/react/`)
           assert.equal(reactApp.status, 200)
           assert.match(await reactApp.text(), /<div id="root"><\/div>/)

@@ -1,7 +1,9 @@
-import { versionCatalog } from './catalog.js'
+import { prepareVersion, withPreparation } from './version-data.js'
+import { sharedCatalog } from './catalog.js'
+import { loadRules, ruleName, requireRule, buildRule } from './game-rules.js'
 import websocket from '@fastify/websocket'
 import { setTimeout as delay } from 'node:timers/promises'
-﻿import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { NativeJavaAdapter, RuntimeError, type RuntimeInstance } from './native-runtime.js'
 import type { AuthSettings, UserStore } from './users.js'
 import { currentUser, HttpFailure } from './users.js'
@@ -144,6 +146,20 @@ export function registerNativeRoutes(app: FastifyInstance, users: UserStore, aut
     if (!/^\d+\.\d+(?:\.\d+)?$/.test(version)) throw new HttpFailure(422, '正式版本号无效。')
     return run(() => adapter.checkVersion(version))
   })
+  async function watchInstall(job: Awaited<ReturnType<typeof adapter.beginInstall>>) {
+    let failures = 0
+    for (let attempt = 0; attempt < 300; attempt++) {
+      if (job.state === 'failed') return
+      if (job.state === 'completed') { prepareVersion(job.version); return }
+      await delay(3000, undefined, { ref: false })
+      try {
+        job = await adapter.installStatus(job.id)
+        failures = 0
+      } catch {
+        if (++failures >= 5) return // First catalog/rules visit can still repair missing data.
+      }
+    }
+  }
   app.get('/api/v1/runtime/installs', { preHandler: admin }, () => run(() => adapter.installs()))
   app.post('/api/v1/runtime/installs', { preHandler: admin }, request => {
     const value = confirm(request, ['id','name','version','memory_mb','port','eula_accepted'])
@@ -155,7 +171,12 @@ export function registerNativeRoutes(app: FastifyInstance, users: UserStore, aut
     const port = gamePort(value)
     if (value.eula_accepted !== true) issues.push({ type:'value_error',loc:['body','eula_accepted'],msg:'Explicit EULA acceptance is required' })
     if (issues.length) throw new HttpFailure(422, issues)
-    return run(() => adapter.beginInstall({ id:value.id as string,name:value.name as string,version:value.version as string,memory_mb:value.memory_mb as number,port,eula_accepted:true }))
+    return run(async () => {
+      const job = await adapter.beginInstall({ id:value.id as string,name:value.name as string,version:value.version as string,memory_mb:value.memory_mb as number,port,eula_accepted:true })
+      // Independent of the browser and never part of the installation transaction.
+      if (process.env.MC_VERSION_DATA) void watchInstall(job)
+      return job
+    })
   })
   app.get('/api/v1/runtime/installs/:job_id', { preHandler: viewer }, request => {
     const job=(request.params as Record<string,string>).job_id
@@ -199,12 +220,39 @@ export function registerNativeRoutes(app: FastifyInstance, users: UserStore, aut
     if (typeof value.action !== 'string' || !['on','off','reload','add','remove'].includes(value.action) || (value.player !== undefined && (typeof value.player !== 'string' || !/^[A-Za-z0-9_]{3,16}$/.test(value.player))) || (['add','remove'].includes(String(value.action)) !== (typeof value.player === 'string'))) throw new HttpFailure(422, [{type:'value_error',loc:['body'],msg:'Invalid whitelist action or player'} satisfies Issue])
     return run(() => adapter.whitelistAction(id(request), value.action as string, value.player as string|undefined))
   })
-  app.get('/api/v1/runtime/instances/:instance_id/gamerules/:rule_name', { preHandler: viewer }, request => run(() => adapter.gamerule(id(request), (request.params as Record<string,string>).rule_name)))
-  app.put('/api/v1/runtime/instances/:instance_id/gamerules/:rule_name', { preHandler: admin }, request => {
-    const value = fields(request, ['value'], ['value']); const rule=(request.params as Record<string,string>).rule_name
-    if (!/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(rule) || typeof value.value !== 'string' || !/^[A-Za-z0-9_.-]{1,32}$/.test(value.value)) throw new HttpFailure(422, [{type:'value_error',loc:['body'],msg:'Invalid gamerule name or value'} satisfies Issue])
-    return run(() => adapter.gamerule(id(request), rule, value.value as string))
-  })
+  async function rulesFor(instance: string) {
+    const { ref } = await adapter.getInstance(instance)
+    return withPreparation(await loadRules(ref.version))
+  }
+  async function nativeRule(request: FastifyRequest, update: boolean) {
+    const instance = id(request)
+    const name = (request.params as Record<string, string>).rule_name
+    try { ruleName(name) } catch { throw new HttpFailure(422, '无效的规则名称。') }
+    const catalog = await rulesFor(instance)
+    const rule = requireRule(catalog, name)
+    if (!update) return adapter.gamerule(instance, name)
+    const { value } = fields(request, ['value'], ['value'])
+    if (typeof value !== 'string' || value.length > 64 || !/^(?:true|false|-?\d+(?:\.\d+)?)(?![\s\S])/.test(value)) throw new HttpFailure(422, '无效的规则值。')
+    let token: string
+    try {
+      const parsed = value === 'true' ? true : value === 'false' ? false : Number(value)
+      token = buildRule(rule, parsed, value.includes('.')).split(' ')[2]
+    } catch (error) { throw new HttpFailure(422, (error as Error).message) }
+    return adapter.gamerule(instance, name, token)
+  }
+  app.get('/api/v1/runtime/instances/:instance_id/gamerules', { preHandler: viewer }, request => run(() => rulesFor(id(request))))
+  app.get('/api/v1/runtime/instances/:instance_id/gamerules/:rule_name', { preHandler: viewer }, request => run(() => nativeRule(request, false)))
+  app.put('/api/v1/runtime/instances/:instance_id/gamerules/:rule_name', { preHandler: admin }, request => run(() => nativeRule(request, true)))
+  app.post('/api/v1/runtime/instances/:instance_id/locate', { preHandler: admin }, request => run(async () => {
+    const { kind, target } = confirm(request, ['kind', 'target'])
+    if ((kind !== 'structure' && kind !== 'biome' && kind !== 'poi') || typeof target !== 'string') throw new HttpFailure(422, '无效的定位请求。')
+    const instance = id(request)
+    const { ref } = await adapter.getInstance(instance)
+    const data = await sharedCatalog.load(ref.version)
+    const key = kind === 'structure' ? 'structures' : kind === 'poi' ? 'pois' : 'biomes'
+    if (!data.available || !data[key]?.some(entry => entry.id === target)) throw new HttpFailure(422, '该版本没有此定位目标。')
+    return adapter.locate(instance, kind, target)
+  }))
   app.get('/api/v1/runtime/instances/:instance_id/backups', { preHandler: viewer }, request => run(async () => (await adapter.backups(id(request))).map(value => ({ id: value.id, created_at: value.createdAt, bytes: value.sizeBytes, sha256: value.sha256 }))))
   app.get('/api/v1/runtime/instances/:instance_id/backup-schedule', { preHandler: viewer }, request => run(async () => { const value = await adapter.backupSchedule(id(request)); return { enabled: value.enabled, interval_hours: value.intervalHours, retention: value.retention, last_run: value.lastRun, next_run: value.nextRun, last_error: value.lastError } }))
   app.put('/api/v1/runtime/instances/:instance_id/backup-schedule', { preHandler: admin }, request => {
@@ -212,7 +260,7 @@ export function registerNativeRoutes(app: FastifyInstance, users: UserStore, aut
     if (typeof value.enabled !== 'boolean' || !Number.isInteger(value.interval_hours) || (value.interval_hours as number) < 1 || (value.interval_hours as number) > 720 || !Number.isInteger(value.retention) || (value.retention as number) < 1 || (value.retention as number) > 100) throw new HttpFailure(422, [{ type: 'value_error', loc: ['body'], msg: 'Interval must be 1?720 hours and retention 1?100 backups' } satisfies Issue])
     return run(async () => { const result = await adapter.backupSchedule(id(request), { enabled: value.enabled as boolean, interval_hours: value.interval_hours as number, retention: value.retention as number }); return { enabled: result.enabled, interval_hours: result.intervalHours, retention: result.retention, last_run: result.lastRun, next_run: result.nextRun, last_error: result.lastError } })
   })
-  app.get('/api/v1/runtime/instances/:instance_id/catalog', { preHandler: viewer }, request => run(async () => { const instance = await adapter.getInstance(id(request)); return versionCatalog().load(instance.ref.version) }))
+  app.get('/api/v1/runtime/instances/:instance_id/catalog', { preHandler: viewer }, request => run(async () => { const instance = await adapter.getInstance(id(request)); return withPreparation(await sharedCatalog.load(instance.ref.version)) }))
   app.get('/api/v1/runtime/instances/:instance_id/files', { preHandler: viewer }, request => {
     const query = request.query as Record<string, unknown>; const filePath = query.path ?? ''
     if (typeof filePath !== 'string' || filePath.length > 512) throw new HttpFailure(422, [{ type: 'value_error', loc: ['query', 'path'], msg: 'Invalid file path' } satisfies Issue])

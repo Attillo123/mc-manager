@@ -241,6 +241,17 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 		err := m.WhitelistAction(r.PathValue("id"), payload.Action, payload.Player)
 		respond(w, map[string]any{"success": err == nil}, err)
 	})
+	mux.HandleFunc("POST /v1/instances/{id}/locate", func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Kind   string `json:"kind"`
+			Target string `json:"target"`
+		}
+		if !decode(w, r, &payload) {
+			return
+		}
+		value, err := m.Locate(r.Context(), r.PathValue("id"), payload.Kind, payload.Target)
+		respond(w, value, err)
+	})
 	mux.HandleFunc("GET /v1/instances/{id}/gamerules/{name}", func(w http.ResponseWriter, r *http.Request) {
 		value, err := m.Gamerule(r.Context(), r.PathValue("id"), r.PathValue("name"), nil)
 		respond(w, value, err)

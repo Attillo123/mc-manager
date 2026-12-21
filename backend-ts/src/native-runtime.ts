@@ -132,6 +132,8 @@ export class NativeJavaAdapter {
       const safeCode: RuntimeError['info']['code'] = writeOutcomeUnknown ? 'RESULT_UNKNOWN'
         : response.status === 409 && ['INSTANCE_BUSY', 'INSTANCE_RUNNING'].includes(remoteCode) ? 'BUSY' : code
       const messages = new Map([
+        ['GAMERULE_QUERY_UNCONFIRMED', '没有收到匹配的规则回执，请重新读取当前值。'],
+        ['GAMERULE_LOG_GAP', '日志已截断，请重新读取当前值。'],
         ['PORT_UNAVAILABLE', '该游戏端口已被其他实例或安装任务占用，请更换端口。'],
         ['INSTANCE_MUST_BE_STOPPED', '请先停止实例，再修改游戏端口。'],
         ['INVALID_PORT', '游戏端口必须是 25565–25664 之间的整数。'],
@@ -299,10 +301,23 @@ export class NativeJavaAdapter {
     requireCapability(await this.provider(), 'whitelist.write')
     return this.request(`/v1/instances/${encodeURIComponent(instanceId)}/whitelist`, { method:'POST', body:{action,...(player?{player}:{})}, timeoutMs:7000 })
   }
+  async locate(instanceId: string, kind: string, target: string) {
+    requireCapability(await this.provider(), 'console.command')
+    const result = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/locate`, {
+      method: 'POST', body: { kind, target }, timeoutMs: 18000,
+    })
+    if (!record(result) || result.target !== target || typeof result.status !== 'string' ||
+      !['found', 'not_found', 'invalid', 'timeout', 'log_gap'].includes(result.status) ||
+      typeof result.coordinates !== 'string' || typeof result.distance !== 'string' ||
+      (result.status === 'found' && (!/^-?\d+ (~|-?\d+) -?\d+$/.test(result.coordinates) || !/^\d+$/.test(result.distance)))) {
+      throw new RuntimeError({ code: 'UNAVAILABLE', message: '定位服务返回的数据无效。', retryable: false })
+    }
+    return result
+  }
   async gamerule(instanceId:string, name:string, value?:string, signal?:AbortSignal) {
     requireCapability(await this.provider(signal), value === undefined ? 'gamerules.read' : 'gamerules.write')
     const body:unknown = await this.request(`/v1/instances/${encodeURIComponent(instanceId)}/gamerules/${encodeURIComponent(name)}`, { method:value===undefined?'GET':'PUT', ...(value===undefined?{}:{body:{value}}), signal, timeoutMs:7000 })
-    if (!record(body) || body.name !== name || typeof body.value !== 'string' || body.refreshed !== true) throw new RuntimeError({code:'UNAVAILABLE',message:'??????????????',retryable:false})
+    if (!record(body) || body.name !== name || typeof body.value !== 'string' || body.refreshed !== true) throw new RuntimeError({code:'UNAVAILABLE',message:'世界规则回执无效。',retryable:false})
     return body as {name:string;value:string;refreshed:true}
   }
 

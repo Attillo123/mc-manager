@@ -1,12 +1,11 @@
 import { readFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
+import { versionRoot } from './version-root.js'
 import { join } from 'node:path'
 import { HttpFailure } from './users.js'
 export type Rule = { name: string; name_zh: string; description: string; type: 'bool' | 'int' | 'float'; default: boolean | number; minimum: number | null; maximum: number | null }
 export type RuleCatalog = { version: string | null; available: boolean; rules: Rule[]; message: string | null }
 const rulePattern = /^(?:[a-z0-9_.-]+:)?[A-Za-z][A-Za-z0-9_]*(?![\s\S])/
 const versionPattern = /^(?:1\.(?:2[0-9]|[3-9][0-9])(?:\.\d+)?|(?:2[6-9]|[3-9][0-9])\.\d+(?:\.\d+)?)(?![\s\S])/
-const root = fileURLToPath(new URL('../../backend/app/data/minecraft/', import.meta.url))
 export function ruleName(name: string): string {
   if (name.length > 128 || !rulePattern.test(name)) throw new Error('世界规则名称格式无效')
   return name
@@ -20,11 +19,11 @@ export function ruleValue(rule: Rule, value: unknown, floatToken = false): boole
   }
   return value as boolean | number
 }
-export async function loadRules(version: string | null, dataRoot = root): Promise<RuleCatalog> {
+export async function loadRules(version: string | null, dataRoot?: string): Promise<RuleCatalog> {
   const empty = (message: string): RuleCatalog => ({ version, available: false, rules: [], message })
   if (!version || !versionPattern.test(version)) return empty('服务器未报告可识别的精确版本，世界规则不可用。')
   try {
-    const data = JSON.parse(await readFile(join(dataRoot, version, 'gamerules.json'), 'utf8'))
+    const data = JSON.parse(await readFile(join(dataRoot ?? versionRoot(version), version, 'gamerules.json'), 'utf8'))
     if (data.version !== version || typeof data.source !== 'string' || !data.source.trim() || !Array.isArray(data.rules) || !data.rules.length || data.rules.length > 512) throw new Error('Invalid catalog')
     const rules: Rule[] = data.rules.map((row: Record<string, unknown>) => {
       if (!row || typeof row !== 'object' || Object.keys(row).some(key => !['name','name_zh','description','type','default','minimum','maximum'].includes(key)) || typeof row.name !== 'string' || !['bool','int','float'].includes(String(row.type))) throw new Error('Invalid rule')

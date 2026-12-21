@@ -4,7 +4,9 @@ import { versionCatalog, categories } from '../src/catalog.js'
 
 test('packaged exact version registries and approved PNG bytes retain resource boundaries', async () => {
   const catalog = versionCatalog()
-  const data = await catalog.load('26.3')
+  const [data, concurrent] = await Promise.all([catalog.load('26.3'), catalog.load('26.3')])
+  assert.strictEqual(data, concurrent)
+  assert.strictEqual(data, await catalog.load('26.3'))
   assert.equal(data.available, true)
   assert.equal(data.items?.length, 1658)
   assert.equal(data.effects?.length, 40)
@@ -41,6 +43,9 @@ test('packaged exact version registries and approved PNG bytes retain resource b
     assert.equal(partial.statusCode, 206)
     assert.equal(partial.rawPayload.toString('hex'), '89504e470d0a1a0a')
     assert.ok(reply.headers.etag)
+    const unchanged = await app.inject({ url: '/api/v1/catalog/26.3/icons/' + icon, headers: { ...headers, 'if-none-match': String(reply.headers.etag) } })
+    assert.equal(unchanged.statusCode, 304)
+    assert.equal(unchanged.rawPayload.length, 0)
     assert.equal((await app.inject({ url: '/api/v1/catalog/26.3/icons/' + icon, headers: { ...headers, range: 'bytes=0-7', 'if-range': 'old-resource' } })).statusCode, 200)
     user.is_active = false
     assert.equal((await app.inject({ url: '/api/v1/servers/1/tools/options', headers })).statusCode, 401)

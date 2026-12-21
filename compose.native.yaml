@@ -1,5 +1,12 @@
 # Add to compose.yaml; provision the bind directory for UID/GID 65532 first.
+volumes:
+  mc_version_data:
 services:
+  backend-ts:
+    environment:
+      MC_VERSION_DATA: /version-data
+    volumes:
+      - mc_version_data:/version-data
   runtime:
     build:
       context: ./runtime

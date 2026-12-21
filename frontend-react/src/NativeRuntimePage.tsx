@@ -1,12 +1,13 @@
 import { firstFreePort, portError } from './nativePorts'
 import { NativeFiles } from './NativeFiles'
+import { NativeGamerules } from './NativeGamerules'
 import { NativeCatalog } from './NativeCatalog'
 import { NativeInstallWizard } from './NativeInstallWizard'
 import { NativeConsole } from './NativeConsole'
 import { confirmAction } from './ConfirmDialog'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, getNativeBackups, getNativeBackupSchedule, setNativeBackupSchedule, getNativeInstance, getNativeLogs, getNativePlayers, getNativeWhitelist, updateNativeWhitelist, getNativeGamerule, setNativeGamerule, getNativeRuntimeHealth, listNativeInstances, registerNativeInstance, changeNativePort, runNativeAction, type NativeWhitelist, type NativeGamerule, type NativeBackup, type NativeBackupSchedule, type NativeInstance, type NativeLogPage, type NativePlayers, type NativeRuntimeHealth, type User } from './api/client'
+import { ApiError, getNativeBackups, getNativeBackupSchedule, setNativeBackupSchedule, getNativeInstance, getNativeLogs, getNativePlayers, getNativeWhitelist, updateNativeWhitelist, getNativeRuntimeHealth, listNativeInstances, registerNativeInstance, changeNativePort, runNativeAction, type NativeWhitelist, type NativeBackup, type NativeBackupSchedule, type NativeInstance, type NativeLogPage, type NativePlayers, type NativeRuntimeHealth, type User } from './api/client'
 
 import { nativePath, nativeStatus, nativeTab, nativeTabs, type NativeTab } from './paths'
 
@@ -124,7 +125,6 @@ function InstanceDetail({ user, onExpired, selectedId, tab }: PageProps & { sele
   const [logs, setLogs] = useState<NativeLogPage | null>(null)
   const [players, setPlayers] = useState<NativePlayers | null>(null)
   const [whitelist, setWhitelist] = useState<NativeWhitelist | null>(null)
-  const [ruleState, setRuleState] = useState<NativeGamerule | null>(null)
   const [metrics,setMetrics]=useState<{cpu:number|null;rss:number|null}>({cpu:null,rss:null})
   const [backups, setBackups] = useState<NativeBackup[] | null>(null)
   const [backupSchedule, setBackupSchedule] = useState<NativeBackupSchedule | null>(null)
@@ -239,14 +239,6 @@ function InstanceDetail({ user, onExpired, selectedId, tab }: PageProps & { sele
     catch (failure) { if (!isExpired(failure)) setActionError(errorText(failure)) }
     finally { setBusy(false) }
   }
-  async function queryRule(name: string, value?: string) {
-    if (!selectedId || busy || (value !== undefined && user.role !== 'admin')) return
-    setBusy(true); setActionError('')
-    try { const result = value === undefined ? await getNativeGamerule(selectedId, name) : await setNativeGamerule(selectedId, name, value); setRuleState(result); setNotice(`服务器已确认 ${result.name} = ${result.value}`) }
-    catch (failure) { setRuleState(null); if (!isExpired(failure)) setActionError(errorText(failure)) }
-    finally { setBusy(false) }
-  }
-
   function submitCommand(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const command = String(new FormData(event.currentTarget).get('command'))
@@ -295,11 +287,10 @@ function InstanceDetail({ user, onExpired, selectedId, tab }: PageProps & { sele
           {user.role === 'admin' && <><div className="action-bar"><button className="secondary-button" disabled={busy || detail?.state !== 'running'} onClick={() => void manageWhitelist('on')}>启用</button><button className="secondary-button" disabled={busy || detail?.state !== 'running'} onClick={() => void manageWhitelist('off')}>关闭</button><button className="secondary-button" disabled={busy || detail?.state !== 'running'} onClick={() => void manageWhitelist('reload')}>重新加载</button></div><form className="management-form" onSubmit={event=>{event.preventDefault();const form=event.currentTarget;const player=String(new FormData(form).get('player')).trim();void manageWhitelist('add',player);form.reset()}}><label>玩家名称<input name="player" required pattern="[A-Za-z0-9_]{3,16}" minLength={3} maxLength={16} disabled={busy || detail?.state !== 'running'} /></label><button className="secondary-button" disabled={busy || detail?.state !== 'running'}>添加玩家</button></form></>}
         </section>
       </>}
-      {tab === 'gamerules' && <>
-        <section className="detail-section"><h3>世界规则</h3><p className="field-help">填写规则名称即可查询。如需修改，请同时填写新值。结果以服务器日志回执为准。</p><form className="management-form" onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget);const rule=String(form.get('rule')).trim();const value=String(form.get('value')).trim();if(/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(rule))void queryRule(rule,value||undefined)}}><label>规则名称<input name="rule" required maxLength={64} placeholder="doDaylightCycle" disabled={busy || detail?.state !== 'running'} /></label><label>新值（留空查询）<input name="value" maxLength={32} placeholder="true、false 或数字" disabled={user.role !== 'admin' || busy || detail.state !== 'running'} /></label><button className="secondary-button" disabled={busy || detail.state !== 'running'}>{user.role === 'admin' ? '查询或更新' : '查询规则'}</button></form>{ruleState && <p role="status"><code>{ruleState.name}</code> = <strong>{ruleState.value}</strong> · 服务器已确认</p>}</section>
-      </>}
+      {tab === 'gamerules' && <NativeGamerules key={`${selectedId}-${detail.version}-${detail.ready}`} id={selectedId} version={detail.version}
+        running={detail.state === 'running' && detail.ready} busy={busy || loading} canManage={user.role === 'admin'} />}
       {tab === 'tools' && <>
-        <NativeCatalog key={`catalog-${selectedId}`} id={selectedId} version={detail?.version} running={detail?.state === 'running' && detail.ready} busy={busy || loading} canManage={user.role === 'admin'} onCommand={async command => { await act('command', { command }) }} onError={setActionError} onNotice={setNotice} />
+        <NativeCatalog key={`catalog-${selectedId}-${detail.version}`} id={selectedId} version={detail?.version} running={detail?.state === 'running' && detail.ready} busy={busy || loading} canManage={user.role === 'admin'} onCommand={async command => { await act('command', { command }) }} onError={setActionError} onNotice={setNotice} />
       </>}
       {tab === 'files' && <NativeFiles key={`files-${selectedId}`} id={selectedId} canEdit={user.role === 'admin'} />}
       {tab === 'console' && <>

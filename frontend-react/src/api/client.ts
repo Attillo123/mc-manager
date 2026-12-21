@@ -119,10 +119,15 @@ export const getNativeLogs = (id: string, after = 0, epoch = '', signal?: AbortS
 export const getNativePlayers = (id: string, signal?: AbortSignal) => request<NativePlayers>(`/runtime/instances/${encodeURIComponent(id)}/players`, { signal })
 export const getNativeWhitelist = (id: string, signal?: AbortSignal) => request<NativeWhitelist>(`/runtime/instances/${encodeURIComponent(id)}/whitelist`, { signal })
 export const updateNativeWhitelist = (id: string, action: 'on'|'off'|'reload'|'add'|'remove', player?: string) => request<{success:boolean}>(`/runtime/instances/${encodeURIComponent(id)}/whitelist`, { method:'POST', body:JSON.stringify({action,...(player?{player}:{}),confirm:true}) })
+export type Preparation = { preparation?: 'pending' | 'failed' }
+export const getNativeRules = (id: string) => request<RuleCatalog & Preparation>(`/runtime/instances/${encodeURIComponent(id)}/gamerules`)
+export type LocationResult = { target: string; status: 'found' | 'not_found' | 'invalid' | 'timeout' | 'log_gap'; coordinates: string; distance: string }
+export const locateNative = (id: string, kind: 'structure' | 'biome' | 'poi', target: string) =>
+  request<LocationResult>(`/runtime/instances/${encodeURIComponent(id)}/locate`, { method: 'POST', body: JSON.stringify({ kind, target, confirm: true }), timeoutMs: 25000 })
 export const getNativeGamerule = (id: string, name: string) => request<NativeGamerule>(`/runtime/instances/${encodeURIComponent(id)}/gamerules/${encodeURIComponent(name)}`)
 export const setNativeGamerule = (id: string, name: string, value: string) => request<NativeGamerule>(`/runtime/instances/${encodeURIComponent(id)}/gamerules/${encodeURIComponent(name)}`, { method:'PUT', body:JSON.stringify({value}) })
 export const getNativeBackups = (id: string, signal?: AbortSignal) => request<NativeBackup[]>(`/runtime/instances/${encodeURIComponent(id)}/backups`, { signal })
-export const getNativeCatalog = (id: string, signal?: AbortSignal) => request<ToolOptions>(`/runtime/instances/${encodeURIComponent(id)}/catalog`, { signal })
+export const getNativeCatalog = (id: string, signal?: AbortSignal) => request<ToolOptions & Preparation>(`/runtime/instances/${encodeURIComponent(id)}/catalog`, { signal })
 export const getNativeBackupSchedule = (id: string, signal?: AbortSignal) => request<NativeBackupSchedule>(`/runtime/instances/${encodeURIComponent(id)}/backup-schedule`, { signal })
 export const setNativeBackupSchedule = (id: string, value: Pick<NativeBackupSchedule, 'enabled'|'interval_hours'|'retention'>) => request<NativeBackupSchedule>(`/runtime/instances/${encodeURIComponent(id)}/backup-schedule`, { method: 'PUT', body: JSON.stringify(value) })
 export const listNativeFiles = (id: string, path = '', signal?: AbortSignal) => request<NativeFileEntry[]>(`/runtime/instances/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`, { signal })

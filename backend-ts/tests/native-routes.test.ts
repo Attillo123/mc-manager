@@ -34,7 +34,7 @@ test('native routes enforce live admin permission, confirmation, validation, and
   const calls: { url: string; method: string; body?: string }[] = []
   const fetcher: typeof fetch = async (input, init) => {
     calls.push({ url: String(input), method: String(init?.method || 'GET'), body: typeof init?.body === 'string' ? init.body : undefined })
-    if (String(input).endsWith('/v1/health')) return new Response(JSON.stringify({ service: 'mc-runtime', api_version: 'v1', status: 'ok', capabilities: ['instances', 'lifecycle', 'logs', 'players', 'backup', 'restore'] }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/v1/health')) return new Response(JSON.stringify({ service: 'mc-runtime', api_version: 'v1', status: 'ok', capabilities: ['instances', 'lifecycle', 'logs', 'players', 'backup', 'restore', 'gamerules', 'console'] }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/installs')) {
       return Response.json({ success: true, data: { id: 'a'.repeat(32), instance_id: 'new', version: '26.4', state: 'queued', progress: 0, message: '', downloaded_bytes: 0, total_bytes: 0, bytes_per_second: 0, created_at: new Date().toISOString() } })
     }
@@ -48,7 +48,13 @@ test('native routes enforce live admin permission, confirmation, validation, and
       return new Response('[]', { headers: { 'content-type': 'application/json' } })
     }
     if (String(input).endsWith('/v1/instances/survival/start')) return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, port: 25565, state: 'starting', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
-    if (String(input).endsWith('/v1/instances/survival')) return new Response(JSON.stringify({ id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, port: 25565, state: 'stopped', ready: false, exit_code: null, recovery_required: false }), { headers: { 'content-type': 'application/json' } })
+    if (String(input).endsWith('/survival/gamerules/minecraft%3Aadvance_time')) {
+      return Response.json({ name: 'minecraft:advance_time', value: init?.method === 'PUT' ? JSON.parse(String(init.body)).value : 'true', refreshed: true })
+    }
+    if (String(input).endsWith('/survival/locate')) {
+      return Response.json({ target: 'minecraft:stronghold', status: 'found', coordinates: '-45 ~ 20', distance: '52' })
+    }
+    if (String(input).endsWith('/v1/instances/survival')) return new Response(JSON.stringify({ version: '26.3', id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, port: 25565, state: 'stopped', ready: false, exit_code: null, recovery_required: false }), { headers: { 'content-type': 'application/json' } })
     if (String(input).endsWith('/v1/instances/survival/backups') && init?.method === 'POST') return new Response(JSON.stringify({ success: true, data: { id: 'survival', name: 'Survival', jar: 'server.jar', memory_mb: 1024, port: 25565, state: 'stopped', ready: false, exit_code: null, recovery_required: false } }), { headers: { 'content-type': 'application/json' } })
     if (String(input).includes('/v1/instances/survival/console')) return new Response(JSON.stringify({ instance:{id:'survival',name:'Survival',jar:'server.jar',memory_mb:1024,port:25565,state:'running',ready:true,pid:77,exit_code:null,recovery_required:false},logs:{epoch:'abc123',next_cursor:5,truncated:false,lines:[{seq:5,text:'live line'}]},players:{players:['Steve'],online_count:1,max_players:20,refreshed:true},cpu_percent:4.5,rss_bytes:33554432 }), {headers:{'content-type':'application/json'}})
     if (String(input).endsWith('/v1/instances/survival/logs?after=0')) return new Response(JSON.stringify({ epoch: 'abc123', next_cursor: 4, truncated: false, lines: [{ seq: 3, text: 'line' }] }), { headers: { 'content-type': 'application/json' } })
@@ -125,6 +131,29 @@ test('native routes enforce live admin permission, confirmation, validation, and
     assert.equal(backupReceipt.json().success, true)
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/runtime/instances/survival/start', headers, payload: JSON.stringify({ confirm: true, shell: 'rm -rf /' }) })).statusCode, 422)
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/servers/1/start', headers, payload: {} })).statusCode, 404)
+    const base = '/api/v1/runtime/instances/survival'
+    const definitions = (await app.inject({ url: `${base}/gamerules`, headers })).json()
+    assert.equal(definitions.version, '26.3')
+    assert.equal(definitions.rules.length, 58)
+    const rule = `${base}/gamerules/minecraft%3Aadvance_time`
+    const put = (url: string, value: unknown) => app.inject({ method: 'PUT', url, headers, payload: JSON.stringify({ value }) })
+    assert.equal((await app.inject({ url: rule, headers })).json().value, 'true')
+    const updated = await put(rule, 'false')
+    assert.equal(updated.statusCode, 200, updated.body)
+    assert.equal(updated.json().value, 'false')
+    assert.equal((await put(rule, '1')).statusCode, 422)
+    assert.equal((await put(`${base}/gamerules/doDaylightCycle`, 'true')).statusCode, 422)
+    assert.equal((await put(`${base}/gamerules/minecraft%3Arandom_tick_speed`, '-1')).statusCode, 422)
+    assert.equal((await put(`${base}/gamerules/minecraft%2Fadvance_time`, 'true')).statusCode, 404)
+    const data = (await app.inject({ url: `${base}/catalog`, headers })).json()
+    const png = data.items.find((item: { icon: string }) => item.icon).icon
+    assert.equal((await app.inject({ url: '/api/v1/catalog/26.3/icons/' + png, headers })).statusCode, 200)
+    const locate = (target: string) => post(`${base}/locate`, JSON.stringify({ kind: 'structure', target, confirm: true }))
+    assert.equal((await locate('minecraft:stone')).statusCode, 422)
+    const found = await locate('minecraft:stronghold')
+    assert.equal(found.statusCode, 200, found.body)
+    assert.equal(found.json().coordinates, '-45 ~ 20')
+    assert.deepEqual(JSON.parse(calls.at(-1)!.body!), { kind: 'structure', target: 'minecraft:stronghold' })
     const callsBeforeInvalidPaths = calls.length
     assert.equal((await app.inject({ url: '/api/v1/runtime/instances/survival%2Fother', headers })).statusCode, 404)
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/runtime/health', headers, payload: '{}' })).statusCode, 405)
@@ -141,6 +170,8 @@ test('native routes reject viewer writes and remain absent without runtime confi
   const cookie = `mc_manager_session=${await signSession(user.username, settings.auth!.secret, Math.floor(Date.now() / 1000) + 60)}`
   try {
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/runtime/instances/survival/stop', headers: { cookie, 'content-type': 'application/json' }, payload: JSON.stringify({ confirm: true }) })).statusCode, 403)
+    assert.equal((await app.inject({ method: 'PUT', url: '/api/v1/runtime/instances/survival/gamerules/minecraft%3Aadvance_time', headers: { cookie }, payload: { value: 'true' } })).statusCode, 403)
+    assert.equal((await app.inject({ method: 'POST', url: '/api/v1/runtime/instances/survival/locate', headers: { cookie }, payload: { confirm: true, kind: 'structure', target: 'minecraft:stronghold' } })).statusCode, 403)
     assert.equal(calls, 0)
     const withoutNative = createApp(config({ PILOT_DATABASE_URL: settings.databaseUrl, AUTH_USERS_OWNER: 'typescript', APP_ENV: 'test' }), { userStore: store, async list() { return [] } })
     try { assert.equal((await withoutNative.inject({ url: '/api/v1/runtime/instances' })).statusCode, 404) } finally { await withoutNative.close() }

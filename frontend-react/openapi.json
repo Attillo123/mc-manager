@@ -309,6 +309,64 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Install": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "eula_accepted": {
+            "title": "Eula Accepted",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "memory_mb": {
+            "maximum": 16384.0,
+            "minimum": 256.0,
+            "title": "Memory Mb",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "maximum": 25664.0,
+                "minimum": 25565.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "version": {
+            "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm",
+          "id",
+          "name",
+          "version",
+          "memory_mb",
+          "eula_accepted"
+        ],
+        "title": "Install",
+        "type": "object"
+      },
       "LocateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -649,6 +707,27 @@
         "title": "PlayerSummary",
         "type": "object"
       },
+      "PortChange": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "port": {
+            "maximum": 25664.0,
+            "minimum": 25565.0,
+            "title": "Port",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "confirm",
+          "port"
+        ],
+        "title": "PortChange",
+        "type": "object"
+      },
       "Registration": {
         "additionalProperties": false,
         "properties": {
@@ -677,6 +756,19 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "maximum": 25664.0,
+                "minimum": 25565.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
           }
         },
         "required": [
@@ -2243,6 +2335,165 @@
         ]
       }
     },
+    "/api/v1/runtime/installs": {
+      "get": {
+        "operationId": "installs_api_v1_runtime_installs_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Installs",
+        "tags": [
+          "native instances"
+        ]
+      },
+      "post": {
+        "operationId": "install_api_v1_runtime_installs_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Install"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Install",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/installs/{job_id}": {
+      "get": {
+        "operationId": "install_status_api_v1_runtime_installs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Install Status",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
     "/api/v1/runtime/instances": {
       "get": {
         "operationId": "instances_api_v1_runtime_instances_get",
@@ -2729,6 +2980,73 @@
         ]
       }
     },
+    "/api/v1/runtime/instances/{instance_id}/port": {
+      "post": {
+        "operationId": "change_port_api_v1_runtime_instances__instance_id__port_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Port",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
     "/api/v1/runtime/instances/{instance_id}/restore": {
       "post": {
         "operationId": "restore_api_v1_runtime_instances__instance_id__restore_post",
@@ -2925,6 +3243,110 @@
           }
         },
         "summary": "Stop",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/versions": {
+      "get": {
+        "operationId": "versions_api_v1_runtime_versions_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Versions",
+        "tags": [
+          "native instances"
+        ]
+      }
+    },
+    "/api/v1/runtime/versions/{version}": {
+      "get": {
+        "operationId": "check_version_api_v1_runtime_versions__version__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$",
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "mc_manager_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mc Manager Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Version",
         "tags": [
           "native instances"
         ]
