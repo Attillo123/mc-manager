@@ -9,9 +9,11 @@ type Props = {
   onChange: (value: string) => void
   disabled?: boolean
   label?: string
+  emptyLabel?: string
+  onNativeChange?: (id: string) => void
 }
 
-export function ServerPicker({ servers, value, onChange, disabled, label = '服务器实例' }: Props) {
+export function ServerPicker({ servers, value, onChange, disabled, label = '服务器实例', emptyLabel = '选择服务器', onNativeChange }: Props) {
   const [native, setNative] = useState<NativeInstance[]>([])
   const [error, setError] = useState(false)
   const { pathname } = useLocation()
@@ -30,14 +32,17 @@ export function ServerPicker({ servers, value, onChange, disabled, label = '服�
   function select(key: string) {
     // Even entirely numeric native IDs must never enter the node API.
     const instance = native.find(row => `native:${row.id}` === key)
-    if (instance) navigate(nativePath(instance.id, nativeTab(pathname.slice(1))))
+    if (instance && onNativeChange) onNativeChange(instance.id)
+    else if (instance) navigate(nativePath(instance.id, nativeTab(pathname.slice(1))))
     else if (!key || servers.some(server => String(server.id) === key)) onChange(key)
   }
 
   return <label className="server-picker">
     <span>{label}</span>
     <select aria-label={label} value={value} onChange={event => select(event.target.value)} disabled={disabled}>
-      <option value="">选择服务器</option>
+      <option value="">{emptyLabel}</option>
+      {onNativeChange && value && !native.some(row => 'native:' + row.id === value) && !servers.some(row => String(row.id) === value) &&
+        <option disabled value={value}>实例暂不可用（{value}）</option>}
       {native.length > 0 && <optgroup label="原生实例">
         {native.map(row => <option key={row.id} value={`native:${row.id}`}>{row.name} · {nativeStatus(row.state)}（{row.id}）</option>)}
       </optgroup>}

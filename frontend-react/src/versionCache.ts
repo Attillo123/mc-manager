@@ -40,6 +40,6 @@ export function versionCache<T extends Data>(fetchData: (id: string) => Promise<
       return () => { disposed = true; clearTimeout(timer) }
     }, [key, id, version, attempt])
     return { data, message: error || data?.message || '正在读取版本数据…',
-      canRetry: !!error || data?.preparation === 'failed', reload: () => retry(n => n + 1) }
+      canRetry: !!error || data?.preparation === 'failed', reload: () => { entries.delete(key); retry(n => n + 1) } }
   }
 }

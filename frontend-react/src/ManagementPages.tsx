@@ -1,7 +1,9 @@
-import { PanelNote } from './PanelNote'
+import { CustomItemEditor, initialDraft } from './CustomItemEditor'
+import { canGive } from './ItemCatalogPicker'
+import { PanelIcon, PanelNote } from './PanelNote'
 import { ServerPicker } from './ServerPicker'
 import { confirmAction } from './ConfirmDialog'
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   ApiError, changeWhitelist, createNode, deleteNode, getPlayers, getRule, getRules, getServer,
@@ -91,10 +93,35 @@ export function ToolsPage({ user }: { user: User }) {
 
 export function CatalogPage({ user }: { user: User }) {
   const context=useServers(), [options,setOptions]=useState<ToolOptions|null>(null), [kind,setKind]=useState<'items'|'effects'>('items'), [search,setSearch]=useState(''), [category,setCategory]=useState(''), [iconsOnly,setIconsOnly]=useState(false), [page,setPage]=useState(1), [error,setError]=useState<unknown>(null), [attempt,setAttempt]=useState(0)
-  useEffect(()=>{setOptions(null);if(context.serverId)getToolOptions(Number(context.serverId)).then(setOptions).catch(setError)},[context.serverId,attempt])
+  const [customId, setCustomId] = useState('')
+  const anchor = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    setOptions(null)
+    setError(null)
+    setCustomId('')
+    if (!context.serverId) return
+    const controller = new AbortController()
+    getToolOptions(Number(context.serverId), controller.signal)
+      .then(data => { if (!controller.signal.aborted) setOptions(data) })
+      .catch(failure => { if (!controller.signal.aborted) setError(failure) })
+    return () => controller.abort()
+  }, [context.serverId, attempt])
+  useEffect(() => { if (customId) anchor.current?.scrollIntoView?.({ block: 'start' }) }, [customId])
+  const customItem = kind === 'items' && options?.items?.find(item => item.id === customId && canGive(item))
   const entries=(options?.available?(kind==='items'?options.items:options.effects):[])||[]; const categories=[...new Set(entries.map(entry=>entry.category||'uncategorized'))].sort(); const filtered=entries.filter(entry=>(!category||(entry.category||'uncategorized')===category)&&(!iconsOnly||!!entry.icon)&&`${entry.id} ${entry.name_zh} ${entry.name_en} ${(entry.aliases||[]).join(' ')}`.toLowerCase().includes(search.trim().toLowerCase())); const visible=filtered.slice((page-1)*60,page*60); const icons=entries.filter(entry=>entry.icon).length
   useEffect(()=>{setPage(1)},[search,category,kind,iconsOnly,context.serverId])
-  return <PageFrame title="物品图鉴与效果列表" eyebrow="版本资源" subtitle="按所选服务器的实际版本浏览；管理工具使用相同数据校验。"><><div className="management-toolbar"><ServerPicker servers={context.servers} value={context.serverId} onChange={context.setServerId}/><button className="secondary-button" disabled={!context.serverId} onClick={()=>setAttempt(v=>v+1)}>刷新图鉴</button></div>{(context.error||error)&&<PageError error={context.error||error} retry={()=>setAttempt(v=>v+1)}/ >}{options&&!options.available&&<p className="remote-warning">{options.message}</p>}{options?.available&&<><p className="muted">Minecraft {options.version||'版本未知'} · 物品 {options.items?.length||0} · Buff {options.effects?.length||0}</p><div className="tool-tabs"><button className="secondary-button" onClick={()=>setKind('items')}>物品</button><button className="secondary-button" onClick={()=>setKind('effects')}>Buff 效果</button></div><div className="catalog-filters"><label>搜索名称、ID 或别名<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>分类<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">全部分类</option>{categories.map(value=><option key={value} value={value}>{value==='uncategorized'?'未分类':value}</option>)}</select></label></div><div className="management-toolbar"><label><input type="checkbox" checked={iconsOnly} onChange={e=>setIconsOnly(e.target.checked)}/>仅显示有图标的资源</label><span className="muted">已收录图标 {icons} / {entries.length}</span></div><p className="muted">匹配 {filtered.length} 项</p><div className="catalog-grid">{visible.map(entry=><article className="catalog-card" key={entry.id}>{entry.icon&&options.version?<img src={resourceIconUrl(options.version,entry.icon)} alt="" loading="lazy"/>:<div className="catalog-placeholder">◇</div>}<h3>{entry.name_zh||entry.name_en||entry.id}</h3><p className="muted">{entry.name_en}</p><code>{entry.id}</code><p className="muted">分类：{entry.category||'未分类'}</p><p className="muted">{kind==='items'?`最大堆叠：${entry.max_stack_size??'未提供'}`:`命令等级上限：${entry.max_level}`}</p>{user.role==='admin'&&<Link className="secondary-button button-link" to={`/tools?server=${context.serverId}&tool=${kind==='items'?'give':'effect'}&resource=${encodeURIComponent(entry.id)}`}>{kind==='items'?'给予物品':'施加效果'}</Link>}</article>)}</div>{!filtered.length&&<p className="muted">没有匹配的资源。</p>}<div className="management-toolbar"><button className="secondary-button" disabled={page<=1} onClick={()=>setPage(page-1)}>上一页</button><span>{page} / {Math.max(1,Math.ceil(filtered.length/60))}</span><button className="secondary-button" disabled={page>=Math.ceil(filtered.length/60)} onClick={()=>setPage(page+1)}>下一页</button></div></>}</></PageFrame>
+  return <PageFrame title="物品图鉴与效果列表" eyebrow="版本资源" subtitle="按所选服务器的实际版本浏览；管理工具使用相同数据校验。"><><div className="management-toolbar"><ServerPicker servers={context.servers} value={context.serverId} onChange={context.setServerId}/><button className="secondary-button" disabled={!context.serverId} onClick={()=>setAttempt(v=>v+1)}>刷新图鉴</button></div>{(context.error||error)&&<PageError error={context.error||error} retry={()=>setAttempt(v=>v+1)}/ >}{options&&!options.available&&<p className="remote-warning">{options.message}</p>}{options?.available&&<><p className="muted">Minecraft {options.version||'版本未知'} · 物品 {options.items?.length||0} · Buff {options.effects?.length||0}</p><div className="tool-tabs"><button className="secondary-button" onClick={()=>setKind('items')}>物品</button><button className="secondary-button" onClick={()=>{setKind('effects');setCustomId('')}}>Buff 效果</button></div><div className="catalog-filters"><label>搜索名称、ID 或别名<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>分类<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">全部分类</option>{categories.map(value=><option key={value} value={value}>{value==='uncategorized'?'未分类':value}</option>)}</select></label></div><div className="management-toolbar"><label><input type="checkbox" checked={iconsOnly} onChange={e=>setIconsOnly(e.target.checked)}/>仅显示有图标的资源</label><span className="muted">已收录图标 {icons} / {entries.length}</span></div>
+    {user.role === 'admin' && customItem && <div ref={anchor} className="catalog-editor">
+      <CustomItemEditor item={customItem} items={options.items ?? []} onPick={setCustomId} version={options.version ?? undefined}
+        initial={initialDraft('', '1')} players={[]} disabled={false} onCancel={() => setCustomId('')} />
+    </div>}
+    <p className="muted">匹配 {filtered.length} 项</p><div className="catalog-grid">{visible.map(entry=><article className="catalog-card" key={entry.id}>{entry.icon&&options.version?<img src={resourceIconUrl(options.version,entry.icon)} alt="" loading="lazy"/>:<div className="catalog-placeholder">◇</div>}<h3>{entry.name_zh||entry.name_en||entry.id}</h3><p className="muted">{entry.name_en}</p><code>{entry.id}</code><p className="muted">分类：{entry.category||'未分类'}</p><p className="muted">{kind==='items'?`最大堆叠：${entry.max_stack_size??'未提供'}`:`命令等级上限：${entry.max_level}`}</p>
+      {user.role === 'admin' && (kind !== 'items' || canGive(entry)) && <div className="catalog-card-actions">
+        <Link className="secondary-button button-link" to={`/tools?server=${context.serverId}&tool=${kind==='items'?'give':'effect'}&resource=${encodeURIComponent(entry.id)}`}>{kind==='items'?'给予物品':'施加效果'}</Link>
+        {kind === 'items' && <button type="button" className="secondary-button" aria-expanded={customId === entry.id}
+          onClick={() => setCustomId(current => current === entry.id ? '' : entry.id)}><PanelIcon name="rules" />{customId === entry.id ? '收起自定义' : '自定义命令'}</button>}
+      </div>}
+    </article>)}</div>{!filtered.length&&<p className="muted">没有匹配的资源。</p>}<div className="management-toolbar"><button className="secondary-button" disabled={page<=1} onClick={()=>setPage(page-1)}>上一页</button><span>{page} / {Math.max(1,Math.ceil(filtered.length/60))}</span><button className="secondary-button" disabled={page>=Math.ceil(filtered.length/60)} onClick={()=>setPage(page+1)}>下一页</button></div></>}</></PageFrame>
 }
 
 export function GamerulesPage({ user }: { user: User }) {

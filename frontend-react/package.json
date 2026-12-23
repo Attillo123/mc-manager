@@ -10,6 +10,7 @@
     "dev": "vite",
     "preview": "vite preview",
     "build": "tsc --noEmit && vite build",
+    "build:nbt-preview": "vite build preview/nbt --config vite.config.ts --base /nbt/ --outDir ../../.test-tmp/nbt-preview/dist --emptyOutDir",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "api:generate": "node scripts/generate-api.mjs",
