@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { getNativeCatalog, resourceIconUrl, type ResourceEntry, locateNative, type LocationResult } from './api/client'
 
 import { versionCache } from './versionCache'
+import { canGive } from './ItemCatalogPicker'
+import { PanelIcon } from './PanelNote'
+import { CustomItemEditor, initialDraft } from './CustomItemEditor'
 
 // Some block states have no inventory entry. Only use related icons from this release.
 const related: Record<string, string> = {
@@ -42,6 +45,12 @@ export function NativeCatalog({ id, version, running, busy, canManage, players =
   const [query, setQuery] = useState('')
   const [player, setPlayer] = useState('')
   const [amount, setAmount] = useState('1')
+  const [customId, setCustomId] = useState('')
+  const customItem = catalog?.items?.find(entry => entry.id === customId && canGive(entry))
+  const editorAnchor = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (customItem) editorAnchor.current?.scrollIntoView?.({ block: 'start' })
+  }, [customItem?.id])
   const [effectPlayer, setEffectPlayer] = useState('')
   const [effectLevel, setEffectLevel] = useState('1')
   const [effectDuration, setEffectDuration] = useState('60')
@@ -50,6 +59,8 @@ export function NativeCatalog({ id, version, running, busy, canManage, players =
   const [submitting, setSubmitting] = useState(false)
   const selectedEffectPlayer = running && players.includes(effectPlayer) ? effectPlayer : ''
   useEffect(() => { if (!selectedEffectPlayer) setEffectPlayer('') }, [selectedEffectPlayer])
+  useEffect(() => { setCustomId('') }, [id, version, canManage])
+  const catalogVersion = catalog?.version ?? version
   const locked = !canManage || busy || submitting || !running
   async function refreshPlayerList() {
     if (!onRefreshPlayers || refreshingPlayers || locked) return
@@ -82,12 +93,17 @@ export function NativeCatalog({ id, version, running, busy, canManage, players =
     const needle = query.trim().toLocaleLowerCase()
     return values.filter(item => !needle || [item.id, item.name_zh, item.name_en, ...(item.aliases ?? [])].some(value => value.toLocaleLowerCase().includes(needle)))
   }, [catalog, blocks, category, query])
-  async function invoke(command: string) {
+  async function invoke(command: string): Promise<boolean> {
     setSubmitting(true)
     onError('')
-    try { if (await onCommand(command)) onNotice(`命令“${command}”已提交；请在实时控制台确认服务器回执。`) }
-    catch (error) { onError(error instanceof Error ? error.message : '命令发送失败。') }
-    finally { setSubmitting(false) }
+    try {
+      const accepted = await onCommand(command)
+      if (accepted) onNotice('命令已提交；请在实时控制台确认服务器回执。')
+      return accepted
+    } catch (error) {
+      onError(error instanceof Error ? error.message : '命令发送失败。')
+      return false
+    } finally { setSubmitting(false) }
   }
   function action(item: ResourceEntry) {
     if (locked || refreshingPlayers) return
@@ -113,8 +129,8 @@ export function NativeCatalog({ id, version, running, busy, canManage, players =
     }
   }
   return <section className="detail-section native-catalog">
-    <div className="runtime-section-heading"><div><h3>物品与世界图鉴</h3><p className="field-help">实例版本 <code>{catalog?.version ?? version ?? '未知'}</code></p></div><span className="muted">{catalog?.available ? `${rows.length} 项` : ''}</span></div>
-    <div className="native-catalog-tabs" role="tablist">{tabs.map(([key, label]) => <button type="button" role="tab" aria-selected={category === key} className={category === key ? 'active' : ''} key={key} onClick={() => { setCategory(key); setQuery('') }}>{label}<span>{catalog?.[key]?.length ?? 0}</span></button>)}</div>
+    <div className="runtime-section-heading"><div><h3>物品与世界图鉴</h3><p className="field-help">实例版本 <code className="meta-badge">{catalog?.version ?? version ?? '未知'}</code></p></div><span className="muted">{catalog?.available ? `${rows.length} 项` : ''}</span></div>
+    <div className="native-catalog-tabs" role="tablist">{tabs.map(([key, label]) => <button type="button" role="tab" aria-selected={category === key} className={category === key ? 'active' : ''} key={key} onClick={() => { setCategory(key); setQuery(''); setCustomId('') }}>{label}<span>{catalog?.[key]?.length ?? 0}</span></button>)}</div>
     <div className={category === 'effects' ? 'catalog-filters effect-filters' : 'catalog-filters'}><label>搜索目录<input value={query} onChange={event => setQuery(event.target.value)} placeholder="名称、别名或注册表 ID" /></label>
       {category === 'items' && <><label>目标玩家<input value={player} onChange={event => setPlayer(event.target.value)} placeholder="在线玩家名称" maxLength={16} /></label><label>数量<input type="number" min="1" max="64" value={amount} onChange={event => setAmount(event.target.value)} /></label></>}
       {category === 'effects' && <>
@@ -136,6 +152,10 @@ export function NativeCatalog({ id, version, running, busy, canManage, players =
     {catalog?.available && catalog.preparation === 'pending' && <p role="status">正在补充当前版本的图标，完成后将自动刷新。</p>}
     {catalog?.available && catalog.preparation === 'failed' && <p role="status">图标补充失败，仍可使用已有图鉴。<button className="secondary-button" onClick={reload}>重试</button></p>}
     {!catalog?.available && <p role="status">{message} {canRetry && <button className="secondary-button" onClick={reload}>重试</button>}</p>}
+    {canManage && customItem && category === 'items' && catalog?.available && <div ref={editorAnchor} className="catalog-editor"><CustomItemEditor
+      item={customItem} items={catalog.items ?? []} onPick={setCustomId}
+      version={catalogVersion} initial={initialDraft(player, amount)} players={players} disabled={locked}
+      onRefreshPlayers={onRefreshPlayers ? refreshPlayerList : undefined} onCancel={() => setCustomId('')} onSubmit={invoke} /></div>}
     {(locating || result || status) && <div className="locate-result" role="status">
       {locating && `正在定位 ${locating}…`}
       {result && <><code>{result.target}</code>{result.status === 'found' ? <>
@@ -152,7 +172,11 @@ export function NativeCatalog({ id, version, running, busy, canManage, players =
       return <article className="native-resource-card" key={item.id}>
       <CatalogIcon key={iconCandidates.join('|')} version={catalog.version ?? ''} icons={iconCandidates} title={iconSource ? `关联物品：${iconSource}` : undefined} placeholder={category === 'blocks' || category === 'items'} />
       <div className="native-resource-info"><strong>{item.name_zh || item.name_en || item.id}</strong><code>{item.id}</code><small>{item.name_zh && item.name_en}</small></div>
-      {['items','biomes','structures','pois','effects'].includes(category) && <button type="button" className="secondary-button" disabled={locked || !!locating || refreshingPlayers || (category === 'effects' && !selectedEffectPlayer)} onClick={() => action(item)}>{category === 'items' ? '发放' : category === 'effects' ? '施加效果' : '定位'}</button>}
+      {category === 'items' ? <div className="native-resource-actions">
+        <button type="button" className="secondary-button" disabled={locked || refreshingPlayers || !canGive(item)} onClick={() => action(item)}>发放</button>
+        <button type="button" className="secondary-button" aria-expanded={customItem?.id === item.id} disabled={!canManage || submitting || refreshingPlayers || !canGive(item)} onClick={() => setCustomId(current => current === item.id ? '' : item.id)}><PanelIcon name="rules" />{customItem?.id === item.id ? '收起自定义' : '自定义发放'}</button>
+      </div> : ['biomes','structures','pois','effects'].includes(category) && <button type="button" className="secondary-button" disabled={locked || !!locating || refreshingPlayers || (category === 'effects' && !selectedEffectPlayer)} onClick={() => action(item)}>{category === 'effects' ? '施加效果' : '定位'}</button>}
+
     </article>})}{rows.length === 0 && <p className="muted">没有匹配的目录项目。</p>}</div>}
   </section>
 }

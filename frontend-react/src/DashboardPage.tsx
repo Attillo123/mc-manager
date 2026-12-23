@@ -141,10 +141,11 @@ export function DashboardPage({ onExpired }: DashboardPageProps) {
         <div className="dashboard-server-list">{native.slice(0, 4).map(instance => <Link className="dashboard-server-row" to={nativePath(instance.id)} key={instance.id}><span className={`server-cube${instance.state === 'running' ? ' online' : ''}`} aria-hidden="true"><i/></span><span className="server-row-copy"><strong>{instance.name}</strong><small>{instance.version || 'Java 服务端'} <span>&#183;</span> {instance.id}</small></span><span className={`instance-state${instance.state === 'running' ? ' is-running' : ''}`}><i/>{nativeStatus(instance.state)}</span><span className="row-arrow" aria-hidden="true">&rarr;</span></Link>)}</div>
       </section>}
       <section className="overview-panel command-panel">
-        <div className="panel-heading"><div><p className="eyebrow">QUICK ACCESS</p><h3>管理工具</h3></div><span className="tool-count">04 <small>TOOLS</small></span></div>
+        <div className="panel-heading"><div><p className="eyebrow">QUICK ACCESS</p><h3>管理工具</h3></div><span className="tool-count">05 <small>TOOLS</small></span></div>
         <div className="command-links">
           <Link to={playersHref}><span className="command-icon">♙</span><span><strong>玩家管理</strong><small>在线状态与玩家操作</small></span><b>↗</b></Link>
           <Link to="/tools"><span className="command-icon">⌘</span><span><strong>游戏工具</strong><small>指令、定位与管理</small></span><b>↗</b></Link>
+          <Link to="/item-generator"><span className="command-icon">✧</span><span><strong>自定义物品生成器</strong><small>选择物品、配色与附魔</small></span><b>↗</b></Link>
           <Link to="/catalog"><span className="command-icon">▧</span><span><strong>物品图鉴</strong><small>按游戏版本浏览资源</small></span><b>↗</b></Link>
           <Link to={backupsHref}><span className="command-icon">▤</span><span><strong>世界备份</strong><small>查看备份任务与状态</small></span><b>↗</b></Link>
         </div>

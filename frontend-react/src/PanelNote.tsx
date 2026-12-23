@@ -5,6 +5,7 @@ const symbols = {
   servers: <><rect x="3" y="3" width="18" height="7" rx="2" /><rect x="3" y="14" width="18" height="7" rx="2" /><path d="M7 6.5h1m-1 11h1" /></>,
   cube: <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10" />,
   players: <><circle cx="9" cy="8" r="4" /><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v2" /></>,
+  wand: <path d="m3 18 12-12 3 3L6 21zM12 9l3 3M6 2v6M3 5h6M19 13v6m-3-3h6M20 2v3m-1.5-1.5h3" />,
   tools: <path d="M21 7a6 6 0 0 1-8 7L6 21a2.5 2.5 0 0 1-3-3l7-7a6 6 0 0 1 7-8l-4 4 4 4z" />,
   rules: <path d="M3 6h4m4 0h10M3 18h10m4 0h4M7 3v6m10 6v6M3 12h9m4 0h5m-9-3v6" />,
   shield: <path d="m12 2 8 3v7c0 4-4 8-8 10-4-2-8-6-8-10V5zM8 12l3 3 5-6" />,

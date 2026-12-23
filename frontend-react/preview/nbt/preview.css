@@ -1,0 +1,12 @@
+.nbt-demo { width: min(1080px, 94%); margin: 22px auto; }
+.nbt-toolbar { margin-bottom: 16px; display: flex; align-items: center; gap: 14px; }
+.nbt-toolbar > span { display: flex; align-items: center; gap: 9px; color: #caeeb5; font-size: 14px; font-weight: 600; }
+.nbt-toolbar > span::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 9px #9adb6999; }
+.nbt-toolbar .panel-note { padding: 7px 12px; }
+.nbt-toolbar a { order: 1; margin-left: auto; gap: 8px; font-size: 13px; border-radius: 8px; }
+.nbt-toolbar a svg { color: var(--primary); }
+@media (max-width: 720px) {
+  .nbt-toolbar { flex-wrap: wrap; gap: 10px; }
+  .nbt-toolbar a { order: 0; }
+  .nbt-toolbar > div { width: 100%; order: 2; }
+}

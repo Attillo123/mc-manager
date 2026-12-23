@@ -5,6 +5,7 @@ import { confirmAction } from './ConfirmDialog'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, listNativeInstances, createBackup, getBackup, getBackupCapability, getBackups, getServer, listServers, login, logout, me, type BackupCapability, type BackupJob, type Detail, type Server, type User } from './api/client'
+import { ItemGeneratorPage } from './ItemGeneratorPage'
 import { DashboardPage } from './DashboardPage'
 import { NativeRuntimePage } from './NativeRuntimePage'
 import { CatalogPage, GamerulesPage, NodesPage, PlayersPage, ServerDetailPage, ToolsPage, WhitelistPage } from './ManagementPages'
@@ -51,6 +52,7 @@ export function App() {
     <Route path="/servers/:id" element={user ? <Shell user={user} onLogout={expire}><ServerDetailPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/players" element={user ? <Shell user={user} onLogout={expire} title="玩家管理"><PlayersPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/tools" element={user ? <Shell user={user} onLogout={expire} title="管理工具"><ToolsPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
+    <Route path="/item-generator" element={user ? <Shell user={user} onLogout={expire} title="自定义物品生成器"><ItemGeneratorPage user={user} onExpired={expire} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/catalog" element={user ? <Shell user={user} onLogout={expire} title="物品图鉴 / Buff"><CatalogPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/gamerules" element={user ? <Shell user={user} onLogout={expire} title="世界规则"><GamerulesPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
     <Route path="/whitelist" element={user ? <Shell user={user} onLogout={expire} title="白名单管理"><WhitelistPage user={user} /></Shell> : <Navigate replace to={"/login?redirect=" + encodeURIComponent(safeRedirect("/react" + location.pathname + location.search))} />} />
@@ -95,7 +97,7 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
 const groups = [
   { label: '总览', items: [['仪表盘', '/dashboard', 'dashboard'], ['服务器', '/servers', 'servers'], ['原生实例', '/native-runtime', 'cube']] },
   { label: '服务器管理', items: [['玩家', '/players', 'players'], ['管理工具', '/tools', 'tools'], ['世界规则', '/gamerules', 'rules'], ['白名单', '/whitelist', 'shield'], ['备份', '/backups', 'archive']] },
-  { label: '资源与设置', items: [['物品图鉴 / Buff', '/catalog', 'book'], ['节点设置', '/nodes', 'nodes']] },
+  { label: '资源与设置', items: [['物品图鉴 / Buff', '/catalog', 'book'], ['自定义物品生成器', '/item-generator', 'wand'], ['节点设置', '/nodes', 'nodes']] },
 ] as const
 const railKey = 'mc-manager:compact-nav'
 function Shell({ user, onLogout, children, title = '服务器' }: { user: User; onLogout: () => void; children: ReactNode; title?: string }) {
@@ -132,6 +134,7 @@ function Shell({ user, onLogout, children, title = '服务器' }: { user: User; 
     try { await logout(); onLogout() } catch (failure) { setError(failure) } finally { setBusy(false) }
   }
   function destination(path: string) {
+    if (path === '/item-generator') return nativeId ? path + '?native=' + nativeId : vuePath(path, id)
     const tab = nativeTab(path.slice(1))
     if (tab === 'overview') return path
     return nativeId ? nativePath(nativeId, tab) : vuePath(path, id)

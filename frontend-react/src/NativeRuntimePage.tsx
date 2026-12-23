@@ -228,8 +228,8 @@ function InstanceDetail({ user, onExpired, selectedId, tab }: PageProps & { sele
   async function act(action: 'start' | 'stop' | 'restart' | 'command' | 'backups' | 'restore', extra: { command?: string; backup_id?: string } = {}) {
     if (!selectedId || busy || loading || !detail || user.role !== 'admin') return false
     const instanceName = detail?.name || selectedId
-    const description = action === 'start' ? '启动' : action === 'stop' ? '停止' : action === 'restart' ? '重启' : action === 'command' ? `发送单条命令“${extra.command}”` : action === 'backups' ? '创建备份' : action === 'restore' ? `恢复备份 ${extra.backup_id}` : '执行操作'
-    if (!await confirmAction(`确认在原生实例“${instanceName}”（ID ${selectedId}）执行：${description}？${action === 'restore' ? '恢复将覆盖实例目录中的全部文件，必须先停服。' : action === 'backups' ? '创建整个实例目录的停服快照，必须先停服。' : '此操作将发送给原生运行时。'}`)) return false
+    const description = action === 'start' ? '启动' : action === 'stop' ? '停止' : action === 'restart' ? '重启' : action === 'command' ? '发送单条命令' : action === 'backups' ? '创建备份' : action === 'restore' ? `恢复备份 ${extra.backup_id}` : '执行操作'
+    if (!await confirmAction(`确认在原生实例“${instanceName}”（ID ${selectedId}）执行：${description}？${action === 'restore' ? '恢复将覆盖实例目录中的全部文件，必须先停服。' : action === 'backups' ? '创建整个实例目录的停服快照，必须先停服。' : '此操作将发送给原生运行时。'}`, action === 'command' ? extra.command : undefined)) return false
     setBusy(true); setActionError(''); setNotice('')
     try {
       const receipt = await runNativeAction(selectedId, action, extra)
@@ -307,7 +307,7 @@ function InstanceDetail({ user, onExpired, selectedId, tab }: PageProps & { sele
 
   const backupButton = user.role === 'admin' && <button className="secondary-button" disabled={busy || loading || !detail} onClick={() => void act('backups')}>创建备份</button>
   return <section className="runtime-detail">
-    <Link className="instance-back" to="/native-runtime">← 返回实例列表</Link>
+    <Link className="instance-back secondary-button button-link" to="/native-runtime">← 返回实例列表</Link>
     <div className="instance-heading">
       <span className={`server-cube${detail?.state === 'running' ? ' online' : ''}`} aria-hidden="true"><i /></span>
       <div><h2>{detail?.name || selectedId}</h2><code className="meta-badge">{selectedId}</code></div>
@@ -352,7 +352,7 @@ function InstanceDetail({ user, onExpired, selectedId, tab }: PageProps & { sele
         <div className="port-description">
           <h3><label htmlFor="game-port">游戏端口</label></h3>
           {detail.state !== 'stopped' && <span className="port-lock"><PanelIcon name="lock" />停服后可修改</span>}
-          <p className="field-help" id="port-hint">可用范围 <code>25565–25664</code> · 下次启动时生效</p>
+          <p className="field-help" id="port-hint"><span>可用范围 <code className="meta-badge">25565–25664</code></span><span>下次启动时生效</span></p>
         </div>
         <div className="port-controls">
           <input id="game-port" aria-describedby="port-hint" name="port" type="number" min={25565} max={25664} step={1}
@@ -380,8 +380,11 @@ function InstanceDetail({ user, onExpired, selectedId, tab }: PageProps & { sele
           </li>)}</ul>}
       </section>}
       {tab === 'players' && user.role === 'admin' && <section className="detail-section">
-        <h3>玩家管理</h3>
-        <PanelNote>操作由控制台执行。<Link to={nativePath(selectedId, 'console')}>查看终端回执</Link></PanelNote>
+        <div className="runtime-section-heading">
+          <h3>玩家管理</h3>
+          <Link className="secondary-button button-link" to={nativePath(selectedId, 'console')}>查看终端回执</Link>
+        </div>
+        {playerLocked && !busy && !loading && <PanelNote>实例启动并就绪后才能执行玩家操作。</PanelNote>}
         <form className="management-form" onSubmit={submitPlayerAction}>
           <label>玩家名称<input name="player" placeholder="输入玩家名称" required pattern="[A-Za-z0-9_]{3,16}" minLength={3} maxLength={16} disabled={playerLocked} /></label>
           <label>账号操作<select name="action" disabled={playerLocked}>
