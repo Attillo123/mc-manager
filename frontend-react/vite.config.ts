@@ -9,6 +9,8 @@ const proxy = {
 }
 export default defineConfig({
   base: '/react/', plugins: [react()],
-  server: { host: '127.0.0.1', port: 5174, strictPort: true, proxy },
+  server: { host: '127.0.0.1', port: 5174, strictPort: true, proxy,
+    fs: { allow: ['.', '../shared/item-core', '../frontend/src/styles.css', '../backend/app/data/minecraft/26.3/items.json'] },
+  },
   preview: { host: '127.0.0.1', port: 4174, strictPort: true, proxy },
 })

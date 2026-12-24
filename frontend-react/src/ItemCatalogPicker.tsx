@@ -1,28 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
 import type { ResourceEntry } from './api/client'
+import { itemName, searchItems } from '../../shared/item-core/catalog'
 import { PanelIcon } from './PanelNote'
 
 export type CatalogItem = Pick<ResourceEntry, 'id' | 'name_zh' | 'name_en' | 'aliases' | 'icon'>
-export const itemName = (item: CatalogItem) => item.name_zh || item.name_en || item.id
-export const canGive = (item: CatalogItem) => item.id !== 'minecraft:air'
+export { canGive, itemName } from '../../shared/item-core/catalog'
 const pageSize = 24
-
-function searchItems(items: readonly CatalogItem[], search: string, selected: string) {
-  const query = search.trim().toLowerCase()
-  const exact: CatalogItem[] = [], rest: CatalogItem[] = []
-  for (const item of items) {
-    if (!canGive(item)) continue
-    if (!query) {
-      if (item.id === selected) exact.push(item)
-      else rest.push(item)
-      continue
-    }
-    const fields = [item.id, item.id.split(':')[1], item.name_zh, item.name_en, ...(item.aliases ?? [])].map(s => s?.toLowerCase())
-    if (fields.includes(query)) exact.push(item)
-    else if (fields.some(s => s?.includes(query))) rest.push(item)
-  }
-  return exact.concat(rest)
-}
 
 export function ItemIcon({ src, alt = '' }: { src?: string; alt?: string }) {
   const [failed, setFailed] = useState(false)

@@ -1,0 +1,38 @@
+{
+  "name": "mc-manager-cli",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "bin": {
+    "mcman": "dist/index.js"
+  },
+  "files": [
+    "dist/index.js",
+    "skills/mc-manager/SKILL.md",
+    "skills/mc-manager/references/commands.md",
+    "skills/mc-manager/references/items.md"
+  ],
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "prepack": "npm run build",
+    "test": "npm run build && node --import tsx --test tests/offline.test.mjs tests/panel.test.mjs",
+    "test:viewer": "npm run build && node --import tsx --test tests/viewer.test.mjs"
+  },
+  "devDependencies": {
+    "@inquirer/input": "4.3.1",
+    "@inquirer/password": "4.0.23",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/node": "22.20.8",
+    "commander": "14.0.3",
+    "esbuild": "0.27.7",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "zod": "4.6.7"
+  },
+  "optionalDependencies": {
+    "@napi-rs/keyring": "2.1.3"
+  }
+}

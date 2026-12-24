@@ -131,6 +131,21 @@ jobs:
       - run: mkdir -p data
       - run: python -m ruff check app alembic tests
       - run: python -m pytest -q
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: cli/package-lock.json
+      - run: npm --prefix cli ci
+      - run: npm --prefix cli test
+      - run: npm --prefix backend-ts ci
+      - run: npm --prefix cli run test:viewer
+      - run: npm pack ./cli --dry-run
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
