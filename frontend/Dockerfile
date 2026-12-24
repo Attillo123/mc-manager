@@ -11,6 +11,7 @@ WORKDIR /workspace/frontend-react
 COPY frontend-react/package.json frontend-react/package-lock.json ./
 RUN npm ci
 COPY frontend-react/ .
+COPY shared/item-core/ ../shared/item-core/
 COPY frontend/src/styles.css ../frontend/src/styles.css
 COPY backend/app/data/minecraft/26.3/items.json ../backend/app/data/minecraft/26.3/items.json
 RUN npm run build

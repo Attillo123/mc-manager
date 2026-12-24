@@ -1,0 +1,21 @@
+{
+  "draft": {
+    "itemId": "minecraft:netherite_sword",
+    "player": "Alex",
+    "amount": 1,
+    "name": "星河",
+    "rainbow": true,
+    "bold": true,
+    "lore": "第一行 \"剑\"\\\r\n第二行",
+    "enchantments": [
+      {
+        "id": "minecraft:sharpness",
+        "level": 255
+      }
+    ],
+    "unbreakable": true,
+    "hideTooltip": true
+  },
+  "command": "give Alex minecraft:netherite_sword[custom_name={text:\"\",italic:false,bold:true,extra:[{text:\"星\",color:\"#ff5555\"},{text:\"河\",color:\"#ffaa00\"}]},lore=[{text:\"第一行 \\\"剑\\\"\\\\\",italic:false},{text:\"第二行\",italic:false}],enchantments={\"minecraft:sharpness\":255},unbreakable={},tooltip_display={hide_tooltip:true}] 1",
+  "bytes": 322
+}

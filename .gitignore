@@ -29,3 +29,6 @@ backend-ts/dist/
 /native-data/
 /migration-backups/
 /native-migration-current
+cli/node_modules/
+cli/dist/
+cli/*.tgz

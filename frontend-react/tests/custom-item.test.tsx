@@ -3,13 +3,24 @@ import { CatalogPage } from '../src/ManagementPages'
 import { afterEach, expect, it, vi } from 'vitest'
 import { buildCustomGiveCommand, commandByteLength, ENCHANTMENTS, supportsDataComponents, type CustomItemDraft } from '../src/customItem'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { CustomItemEditor } from '../src/CustomItemEditor'
+import sword from '../../shared/item-core/sword.fixture.json'
+import { CustomItemEditor, initialDraft } from '../src/CustomItemEditor'
 import { enchantmentHints, enchantmentsConflict } from '../src/enchantmentCompatibility'
 import { NativeCatalog } from '../src/NativeCatalog'
 import { ConfirmProvider, confirmAction } from '../src/ConfirmDialog'
 
 const draft: CustomItemDraft = { player: 'Alex', amount: '1', name: '剑', color: '#ff5555', rainbow: true, bold: true, italic: false, underline: false, strikethrough: false, lore: '', enchantments: [{ id: 'minecraft:sharpness', level: '255' }], unbreakable: false, hideTooltip: false }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+it('keeps the original editor command and UTF-8 length for the offline fixture', () => {
+  const { itemId, amount, enchantments, ...fields } = sword.draft
+  const command = buildCustomGiveCommand(itemId, {
+    ...initialDraft(fields.player, String(amount)), ...fields,
+    enchantments: enchantments.map(({ id, level }) => ({ id, level: String(level) })),
+  })
+  expect(command).toBe(sword.command)
+  expect(commandByteLength(command)).toBe(sword.bytes)
+})
 
 it('builds modern rainbow-name and sharpness-255 component syntax', () => {
   const command = buildCustomGiveCommand('minecraft:netherite_sword', draft)

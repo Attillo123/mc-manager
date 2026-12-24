@@ -1,15 +1,12 @@
 import { useEffect, useId, useMemo, useState } from 'react'
-import { buildCustomGiveCommand, commandByteLength, NAME_COLORS, RAINBOW_COLORS, supportsDataComponents, ENCHANTMENTS, type CustomItemDraft } from './customItem'
+import { COMMAND_LIMIT_BYTES, buildCustomGiveCommand, commandByteLength, NAME_COLORS, RAINBOW_COLORS, supportsDataComponents, ENCHANTMENTS, type CustomItemDraft } from './customItem'
 import { enchantmentHints, enchantmentsConflict, hintLabels } from './enchantmentCompatibility'
 import { PanelIcon, PanelNote } from './PanelNote'
 import { resourceIconUrl } from './api/client'
 import { ItemCatalogPicker, ItemIcon, itemName, type CatalogItem } from './ItemCatalogPicker'
 import './CustomItemEditor.css'
 
-export const initialDraft = (player: string, amount: string): CustomItemDraft => ({
-  player, amount, name: '', color: '#ff5555', rainbow: false, bold: false, italic: false,
-  underline: false, strikethrough: false, lore: '', enchantments: [], unbreakable: false, hideTooltip: false,
-})
+export { initialDraft } from './customItem'
 
 const styles = [
   ['bold', 'B', '粗体'], ['italic', 'I', '斜体'], ['underline', 'U', '下划线'], ['strikethrough', 'S', '删除线'],
@@ -45,9 +42,9 @@ export function CustomItemEditor({ item, items, onPick, iconUrl = resourceIconUr
   const command = generated.command
   const bytes = command ? commandByteLength(command) : 0
   const supported = supportsDataComponents(version)
-  const withinLimit = bytes <= 512
+  const withinLimit = bytes <= COMMAND_LIMIT_BYTES
   const valid = !!command && withinLimit && supported
-  const previewError = !supported ? '自定义发放需要 Java 版 1.21.5 或更新版本。' : generated.error || (!withinLimit ? `超出 ${bytes - 512} 字节，请缩短名称、描述或减少附魔。` : '')
+  const previewError = !supported ? '自定义发放需要 Java 版 1.21.5 或更新版本。' : generated.error || (!withinLimit ? `超出 ${bytes - COMMAND_LIMIT_BYTES} 字节，请缩短名称、描述或减少附魔。` : '')
   const decoration = [draft.underline ? 'underline' : '', draft.strikethrough ? 'line-through' : ''].filter(Boolean).join(' ')
 
   function update<K extends keyof CustomItemDraft>(key: K, value: CustomItemDraft[K]) {
@@ -225,7 +222,7 @@ export function CustomItemEditor({ item, items, onPick, iconUrl = resourceIconUr
           </div>
           <textarea readOnly aria-label="命令预览" spellCheck={false} rows={6} value={command} placeholder="填写有效参数后生成命令" />
           <div className="ci-usage" data-over={!withinLimit}>
-            <progress max={512} value={bytes} aria-label="命令字节用量" /><span>{bytes} / 512 字节</span>
+            <progress max={COMMAND_LIMIT_BYTES} value={bytes} aria-label="命令字节用量" /><span>{bytes} / {COMMAND_LIMIT_BYTES} 字节</span>
           </div>
         </div>
         {(previewError || localError) && <div role="status"><PanelNote warning>{localError || previewError}</PanelNote></div>}
