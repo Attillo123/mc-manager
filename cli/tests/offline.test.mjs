@@ -19,12 +19,14 @@ before(() => {
   })
   const [pkg] = JSON.parse(npm(dirname(import.meta.dirname), 'pack', '--ignore-scripts', '--json', '--pack-destination', cwd))
   assert.deepEqual(pkg.files.map(f => f.path).sort(), [
-    'dist/index.js', 'package.json', 'skills/mc-manager/SKILL.md',
+    'README.md', 'dist/THIRD-PARTY-NOTICES.txt', 'dist/index.js', 'package.json', 'skills/mc-manager/SKILL.md',
     'skills/mc-manager/references/commands.md', 'skills/mc-manager/references/items.md',
   ])
   writeFileSync(join(cwd, 'package.json'), JSON.stringify({ private: true, scripts: { check: 'mcman --version' } }))
   npm(cwd, 'install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', join(cwd, pkg.filename))
   assert.equal(npm(cwd, 'run', '--silent', 'check').trim(), pkg.version)
+  const notices = readFileSync(join(dirname(bin), 'THIRD-PARTY-NOTICES.txt'), 'utf8')
+  assert.ok(notices.includes('@modelcontextprotocol/sdk@') && notices.includes('commander@'))
 })
 
 after(() => {
