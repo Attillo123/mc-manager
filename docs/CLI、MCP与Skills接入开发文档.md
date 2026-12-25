@@ -1,6 +1,6 @@
 # MC Manager：CLI、MCP 与 Skills 接入开发文档
 
-状态：**M1.1–M1.4 已本地验收，M2 已通过模拟发放与隔离 Fastify 验证；未真实发放、未发布** · 基线：`main` / `946a57e`（已合入自定义物品生成器） · 2026-12-24
+状态：**M1.1–M1.4 已本地验收，M2 已通过模拟发放与隔离 Fastify 验证；未真实发放；npm 已发布 `mc-manager-cli@0.2.0`** · 基线：`main` / `946a57e`（已合入自定义物品生成器） · 2026-12-25
 
 本文面向实现和验收人员。现有代码用相对链接标出；当前可用范围见第 6 节；未勾选阶段的命令、配置与工具仍为设计合同。首个版本必须支持自定义物品生成，不能只实现服务器管理。**生成命令和实际发放是两个独立动作。**
 
@@ -47,7 +47,7 @@ cli/
 shared/item-core/              # 无 React、DOM、HTTP 依赖的纯 TypeScript 模块
 ```
 
-沿用 Node.js `>=22 <25`、TypeScript、ESM 和 npm 锁文件。建议 Commander、Zod、官方 MCP TypeScript SDK 和 Node Fetch。先独立构建 `cli/`，不强制全仓迁移工作区。构建时将共享模块、所需类型和内置图鉴编入产物，不依赖用户机器上的仓库路径。包名待发布前确认。
+沿用 Node.js `>=22 <25`、TypeScript、ESM 和 npm 锁文件。建议 Commander、Zod、官方 MCP TypeScript SDK 和 Node Fetch。先独立构建 `cli/`，不强制全仓迁移工作区。构建时将共享模块、所需类型和内置图鉴编入产物，不依赖用户机器上的仓库路径。公开包为 [mc-manager-cli](https://www.npmjs.com/package/mc-manager-cli)，可执行入口为 `mcman`。
 
 ## 3. 先确定 SDK 合同
 
@@ -252,7 +252,7 @@ node cli/dist/index.js logout --profile home --json
 - `server list` 和 `player list` 支持 `limit`（默认及最大 50）与 `offset`。`server list` 在顶层返回分页信息，玩家和物品结果在 `data` 中返回。`RUNTIME_DISABLED` 表示明确未启用；原生列表 404 只提示接口缺失，不断言原因。`capabilities` 结合身份与列表或指定实例状态、图鉴判定；未探测的玩家查询能力为 `unknown`。
 - 查询只使用面板 GET；后端可能为玩家名单执行只读 `list` 查询，或为图鉴准备版本数据。准备中每次调用只请求一次，返回 `CATALOG_PENDING` 后由调用方间隔 4 秒重查，最多 3 次。普通登录下所有预览 `canDeliver:false`。
 
-若已本地安装生成的 npm 包，确认 `mcman --version` 可用。用户先在自己的终端登录，MCP 配置不写密码或令牌。Codex 的 TOML 示例：
+按 [Agent 安装协议](../frontend/public/install.md) 安装后，确认 `mcman --version` 可用。用户先在自己的终端登录，MCP 配置不写密码或令牌。Codex 的 TOML 示例：
 
 ```toml
 [mcp_servers.mc-manager]
@@ -356,6 +356,11 @@ args = ["C:/项目目录/mc-manager/cli/dist/index.js", "mcp", "--profile", "hom
 - 测试使用回环地址、临时用户、内存凭据库和模拟 Runtime。viewer 无游戏写入；管理员显式启用后，预览和取消均不提交，模拟确认后通过真实 Fastify 管理员路由仅转发一次 `give Alex minecraft:stone 1`，取消和已提交的标识均不可重用。未连接外部部署，未验证玩家收取。
 - 部署判断：M2 客户端复用基线已存在的 [原生命令路由](../backend-ts/src/native-routes.ts) 和 [Runtime 适配器](../backend-ts/src/native-runtime.ts)。先核对已部署版本、原生控制台能力和面板 HTTPS 地址；兼容时可直接使用本地构建的客户端，无需为发放测试重启服务。预览通过不等于写接口可用。
 - 实测前确认隔离原生实例 ID、在线测试玩家、物品与数量及一次发放授权。由管理员本人按上文操作，在 CLI 或 MCP 中选择一种方式确认一次，核对实例日志和玩家背包后再记录结果，最后退出测试登录。结果未知时停止，不重发。验收记录勿包含凭据、会话或预览标识。
+
+### npm 正式发布与验收（2026-12-25）
+
+- `mc-manager-cli@0.2.0` 已公开发布，发布时 `latest` 指向 `0.2.0`。包内共 7 个文件：入口、包元数据、README、第三方许可和三份 Skill 文档。此前各阶段的私有包记录仅为历史快照。
+- 经 npm 官方仓库核对 `dist.integrity` 与本地发布包一致。在 Windows / Node 24 下用空缓存和独立前缀安装，`mcman --version` 输出 `0.2.0`，临时用户的 Skill 状态为 `missing → installed → current`。真实 stdio MCP 列出 8 个只读工具，下界合金剑搜索结果与 CLI 一致，物品预览通过，未执行发放。
 
 ### 最小回归矩阵
 

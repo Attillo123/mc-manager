@@ -1,7 +1,18 @@
 {
   "name": "mc-manager-cli",
   "version": "0.2.0",
-  "private": true,
+  "description": "MC Manager CLI, stdio MCP server and Codex Skill for Minecraft Java item previews and panel access",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Attillo123/mc-manager.git",
+    "directory": "cli"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public",
+    "tag": "latest"
+  },
   "type": "module",
   "engines": {
     "node": ">=22 <25"
@@ -11,6 +22,7 @@
   },
   "files": [
     "dist/index.js",
+    "dist/THIRD-PARTY-NOTICES.txt",
     "skills/mc-manager/SKILL.md",
     "skills/mc-manager/references/commands.md",
     "skills/mc-manager/references/items.md"

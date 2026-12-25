@@ -30,6 +30,14 @@ MC Manager 是面向 Minecraft Java 版的中文服务器管理面板。你可�
 
 [安装协议原文](./frontend/public/install.md) 随前端镜像提供。旧版面板如尚未部署此文件，可直接把文档附给 Agent，并指定面板根地址。CLI 需要 Node.js 22–24；首次登录请在本机终端输入密码，不要发到聊天中。仅使用 CLI 不需要配置 MCP。
 
+手动安装 [mc-manager-cli](https://www.npmjs.com/package/mc-manager-cli) 和配套 Skill（无需克隆仓库）：
+
+```sh
+npm install -g --include=optional mc-manager-cli@0.2.0 --registry=https://registry.npmjs.org/
+mcman skill install --target codex
+mcman skill status
+```
+
 ## 快速部署
 
 先根据游戏进程在哪里运行选择配置。**只启动基础 Compose 不会安装 Java 运行时。** 启用原生实例后仍然可以添加 MCSManager 节点。
