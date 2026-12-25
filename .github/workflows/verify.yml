@@ -204,6 +204,9 @@ jobs:
           docker run -d --name react-nginx --network host --add-host backend:127.0.0.1 -e API_UPSTREAM=backend:8000 mc-react-preview
           docker exec react-nginx nginx -t
           for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/v1/health && break; sleep 1; done
+          curl -fsS -D /tmp/mc-install.headers http://127.0.0.1:8080/install.md -o /tmp/mc-install.md
+          grep -i '^content-type: text/markdown; charset=utf-8' /tmp/mc-install.headers
+          cmp frontend/public/install.md /tmp/mc-install.md
           E2E_BASE_URL=http://127.0.0.1:8080 npm --prefix frontend-react run test:e2e
       - name: Cleanup preview
         if: always()
